@@ -39,8 +39,28 @@ QNX-Twig runs the experiment **on the QNX target, inside the running loop**:
 | Item | State |
 |---|---|
 | Target code (`target/`) | Written against QNX SDP 8.0 APIs only. Not yet compiled with `qcc`: the SDP needs a myQNX licence that this repo's CI does not have. |
-| Host analyser (`host/`) | Implemented; 11 unit tests pass (`python3 -m pytest host/tests`). |
+| Host tooling (`host/`) | Implemented, standard library only; 25 unit tests pass (`python3 -m pytest host/tests`). Sarvam planner/Q&A and the Flagsmith read path were checked live against the real APIs, with a stand-in twigctl in place of the target. |
 | Numbers | **None are claimed yet.** Every figure in [Evidence](#evidence) comes from `scripts/target-run.sh` running on a QNX 8.0 target, along with a provenance file (git commit and binary SHA-256 hashes). |
+
+## Host tooling
+
+```bash
+cd host && python3 -m twig --target root@<qnx> flags
+```
+
+| Command | What it does |
+|---|---|
+| `plan "is kalman better? kill it fast if it overruns"` | An LLM (Sarvam by default) reads the live flag catalog and the QNX knowledge notes and proposes a spec. **twigd validates it on the target**; on rejection the planner gets every reason and revises. `--rules` plans offline; `--start` runs it. |
+| `ask "how do I notify a server without blocking?"` | Q&A grounded in `host/kb/` (curated QNX 8.0 notes, each linked to its QNX docs page). Citations to notes that were not retrieved are flagged. If no LLM is reachable, it returns the retrieved notes. |
+| `flagsmith-sync --identity car-17` | Pulls the device's Flagsmith values (`qnx_<flag>` features, segments and percentage splits included) and asks twigd to apply them. twigd refuses anything outside the schema or latched; `--report-refusals` writes refusals back as identity traits so a segment can exclude that device. |
+| `analyze events.jsonl --follow` | Live verdicts with always-valid p-values. |
+| `report events.jsonl -o report.html [--explain]` | Self-contained HTML dashboard (light and dark mode, hover tooltips, tables). `--explain` adds an LLM narrative that may not change the statistical verdict. |
+| `set / config / start / abort / clear / status / fetch` | Thin wrappers over on-target `twigctl`. |
+
+Credentials: `SARVAM_API_KEY` (or `TWIG_LLM_URL` + `TWIG_LLM_KEY` for any
+OpenAI-compatible endpoint), `FLAGSMITH_ENVIRONMENT_KEY`.
+
+The rule throughout: **AI proposes, the QNX target decides, statistics judge.**
 
 ## Architecture
 
@@ -163,6 +183,10 @@ target/demo/sensorfuse.c     500 Hz radar-fusion loop: ema | kalman | particle
 target/bench/twigbench.c     evidence benchmark
 scripts/                     deploy + on-target evidence suite
 host/twig_analyze.py         block-level statistics and verdicts (stdlib only)
+host/twig/                   CLI: target transport, planner, grounded Q&A, Flagsmith sync, HTML report
+host/kb/                     curated QNX 8.0 knowledge notes with doc links
+docs/codelab.md              30-minute tutorial
+docs/demo-script.md          3-minute video script
 ```
 
 ## Licence

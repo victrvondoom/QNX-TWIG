@@ -42,4 +42,5 @@ $SCP "$TARGET:$RDIR/out/*" "$OUT/"
 } > "$OUT/provenance.txt"
 
 python3 "$HERE/host/twig_analyze.py" "$OUT/events.jsonl" --markdown > "$OUT/report.md"
+(cd "$HERE/host" && python3 -m twig report "$OUT/events.jsonl" -o "$OUT/report.html" >/dev/null)
 echo "results: $OUT"

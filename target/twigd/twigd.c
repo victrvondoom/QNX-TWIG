@@ -409,10 +409,24 @@ static void exp_start(const twig_spec_t *sp)
     sched[sp->blocks] = 0;
     e->state = TWIG_EXP_RUNNING;
     set_guard(sp->guard_misses);
+    /* Human-readable values for reports: enum variant names, else numbers. */
+    const twig_decl_t *d = &S.tab->flags[e->flag].decl;
+    char cname[TWIG_VNAME_MAX + 24], tname[TWIG_VNAME_MAX + 24];
+    if (d->type == TWIG_ENUM) {
+        snprintf(cname, sizeof cname, "%s", d->variants[sp->control]);
+        snprintf(tname, sizeof tname, "%s", d->variants[sp->treatment]);
+    } else if (d->type == TWIG_BOOL) {
+        snprintf(cname, sizeof cname, "%s", sp->control ? "true" : "false");
+        snprintf(tname, sizeof tname, "%s", sp->treatment ? "true" : "false");
+    } else {
+        snprintf(cname, sizeof cname, "%" PRId64, sp->control);
+        snprintf(tname, sizeof tname, "%" PRId64, sp->treatment);
+    }
     ev("\"ev\":\"exp_start\",\"id\":\"%s\",\"key\":\"%s\",\"control\":%" PRId64 ",\"treatment\":%" PRId64 ","
+       "\"control_name\":\"%s\",\"treatment_name\":\"%s\","
        "\"blocks\":%u,\"block_ms\":%u,\"washout_cycles\":%u,\"guard_misses\":%u,"
        "\"seed\":%" PRIu64 ",\"schedule\":\"%s\"",
-       sp->id, sp->key, sp->control, sp->treatment, sp->blocks, sp->block_ms,
+       sp->id, sp->key, sp->control, sp->treatment, cname, tname, sp->blocks, sp->block_ms,
        sp->washout_cycles, sp->guard_misses, sp->seed, sched);
     exp_enter_block(twig_now_ns());
 }

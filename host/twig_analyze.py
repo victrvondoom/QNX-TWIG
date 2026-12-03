@@ -175,6 +175,8 @@ def pairs(blocks: list[dict], key: str) -> tuple[list[float], list[float], list[
 def analyse(x: Experiment, higher_is_better: bool = False) -> dict:
     r: dict = {"id": x.id, "key": x.spec.get("key"), "control": x.spec.get("control"),
                "treatment": x.spec.get("treatment"), "blocks_reported": len(x.blocks),
+               "control_name": x.spec.get("control_name", x.spec.get("control")),
+               "treatment_name": x.spec.get("treatment_name", x.spec.get("treatment")),
                "state": (x.end or {}).get("state", "incomplete"),
                "trips": (x.end or {}).get("trips", 0)}
     d, c, t = pairs(x.blocks, "metric_mean")
@@ -237,7 +239,7 @@ def markdown(s: dict) -> str:
     for r in s["experiments"]:
         m, l = r.get("metric", {}), r.get("latency_p99", {})
         fmt = lambda v, f: (f % v) if isinstance(v, (int, float)) else "–"
-        lines.append(f"| {r['id']} | {r['key']} | {r['control']}→{r['treatment']} | {r['pairs']} | "
+        lines.append(f"| {r['id']} | {r['key']} | {r['control_name']}→{r['treatment_name']} | {r['pairs']} | "
                      f"{fmt(m.get('delta_pct'), '%+.1f')} | {fmt(m.get('p'), '%.3g')} | "
                      f"{fmt(m.get('p_always_valid'), '%.3g')} | "
                      f"{fmt(l.get('control_ns', 0) / 1000 if l else None, '%.1f')}→"

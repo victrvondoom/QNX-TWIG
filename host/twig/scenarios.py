@@ -34,6 +34,10 @@ uname -a > "$O/uname.txt" 2>/dev/null
 TWIGD=$!
 "$B/twigctl" wait 300
 ctl() { name="$1"; shift; "$B/twigctl" "$@" > "$O/ctl-$name.json" 2>&1; }
+# Workloads are stated as a share of the cycle budget, calibrated on THIS
+# machine (absolute MPC horizons overrun on one CPU and not on another).
+CAL100=$("$B/ecu_thermal" -H 100 2>> "$O/calibration.jsonl")
+hp() { echo $((CAL100 * $1 / 100)); }
 '''
 
 EPILOGUE = r'''
@@ -303,19 +307,20 @@ _add(Scenario("B", "Feature enablement at a cycle boundary",
               "The new value is picked up at the next safe point, the feature runs, nothing is rolled back, "
               "and the application's view never changes inside a cycle.",
               f'{ECU} -d 8 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 2000\n'
-              'ctl set-horizon set mpc_horizon 200\nctl set-ctl set ctl mpc\nwait $APP\n', 9,
+              'ctl set-horizon set mpc_horizon $(hp 5)\nctl set-ctl set ctl mpc\nwait $APP\n', 9,
               [("set accepted", lambda e: ((e.ctl.get("set-ctl") or {}).get("ok") is True, e.ctl.get("set-ctl"))),
                ("picked up within two periods", _b_pickup), ("feature ran", _b_mpc_ran),
                ("view never changed mid-cycle", c_view_never_changed_mid_cycle), ("no rollback", c_no_rollback),
                ("feature still enabled at the end", c_final_flag("ctl", 1)), ("ledger verifies", c_ledger)]))
 
 _add(Scenario("C", "Gradual performance degradation",
-              "Raise the MPC horizon step by step so the deadline margin shrinks.",
+              "Raise the MPC horizon step by step, from 10 % to 160 % of the cycle budget (calibrated on the "
+              "machine under test), so the deadline margin shrinks.",
               "The target rolls the feature back on its own once the risk is too high (predictive or "
               "deterministic layer), restores pid, and refuses to re-enable the tripped value.",
               f'{ECU} -d 16 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1500\nctl set-ctl set ctl mpc\n'
-              'for h in 400 800 1200 1600 2000 2400 2800 3200 3600 4000 4500 5000 6000; do\n'
-              '  ctl set-h$h set mpc_horizon $h\n  "$B/twigctl" wait 1000\ndone\n'
+              'for p in 10 20 30 40 50 60 70 80 90 100 115 130 160; do\n'
+              '  ctl set-p$p set mpc_horizon $(hp $p)\n  "$B/twigctl" wait 1000\ndone\n'
               'ctl reenable set ctl mpc\nwait $APP\n', 17,
               [("feature rolled back by the target", _c_degradation), ("pid restored", c_final_flag("ctl", 0)),
                ("tripped value cannot be re-applied", _refused("reenable")), ("no telemetry loss", c_no_loss),
@@ -323,12 +328,12 @@ _add(Scenario("C", "Gradual performance degradation",
 
 _add(Scenario("D", "Burst interference",
               "A higher-priority competing process pinned to the ECU's CPU runs 3 ms bursts every 20 ms "
-              "while the feature computes for about 1 ms per cycle.",
+              "while the feature computes for about half the cycle budget (1 ms, calibrated).",
               "Bursts that land inside a cycle's compute phase show up as deadline misses; once they exceed "
               "the miss budget the deterministic layer rolls the optional feature back. (Bursts that only "
               "delay a cycle's start are release jitter, which twig does not measure.)",
               '"$B/ecu_thermal" -p $PRIO -c 0 -d 11 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
-              'ctl set-horizon set mpc_horizon 2500\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 2000\n'
+              'ctl set-horizon set mpc_horizon $(hp 50)\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 2000\n'
               '"$B/twigload" -p $LOADPRIO -c 0 -b 3000 -i 20 -j 15 -d 6 > "$O/load.out" 2>&1\nwait $APP\n', 12,
               [("interference reproduced", _d_interference), ("feature protected", _d_protected),
                ("no telemetry loss", c_no_loss), ("ledger verifies", c_ledger)]))
@@ -338,7 +343,7 @@ _add(Scenario("E", "Heavy-tail stress",
               "The predictive model reports a heavy tail (or dependence) and does not act on a Gumbel fit "
               "outside its domain; the deterministic layers roll the feature back.",
               '"$B/ecu_thermal" -p $PRIO -T 1.8 -d 15 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
-              'ctl set-horizon set mpc_horizon 200\nctl set-ctl set ctl mpc\nwait $APP\n', 16,
+              'ctl set-horizon set mpc_horizon $(hp 4)\nctl set-ctl set ctl mpc\nwait $APP\n', 16,
               [("predictive layer acts only with a valid model", _e_model), ("feature protected", _e_protected),
                ("ledger verifies", c_ledger)]))
 
@@ -370,11 +375,11 @@ _add(Scenario("G", "IPC pressure",
                ("no telemetry loss", c_no_loss), ("ledger verifies", c_ledger)]))
 
 _add(Scenario("H", "Automatic rollback with no host in the loop",
-              "Start a pid-vs-mpc switchback experiment where mpc overruns the budget, then issue no further command.",
+              "Start a pid-vs-mpc switchback experiment where mpc needs about 150 % of the budget (calibrated), then issue no further command.",
               "twigd detects the overrun, rolls back on the target, aborts the experiment, latches the value; "
               "no host command appears in the ledger between start and rollback.",
               f'{ECU} -d 10 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
-              'ctl set-horizon set mpc_horizon 6000\n'
+              'ctl set-horizon set mpc_horizon $(hp 150)\n'
               'ctl start start ctl pid mpc id=h1 blocks=8 block_ms=1000 washout=5 guard=3 seed=4\n'
               'wait $APP\n"$B/twigctl" validate ctl pid mpc id=h2 > "$O/ctl-revalidate.json" 2>&1\n', 11,
               [("experiment admitted", lambda e: ((e.ctl.get("start") or {}).get("ok") is True, e.ctl.get("start"))),
@@ -383,14 +388,14 @@ _add(Scenario("H", "Automatic rollback with no host in the loop",
                ("tripped treatment refused afterwards", _refused("revalidate")), ("ledger verifies", c_ledger)]))
 
 _add(Scenario("I", "Cycle-boundary correctness",
-              "Flip a flag 300 times as fast as twigctl can while the loop runs a 0.6 ms compute phase.",
+              "Flip a flag 300 times as fast as twigctl can while the loop runs a compute phase of about 30 % of the budget (calibrated).",
               "twigd publishes new generations in the middle of cycles, yet the application's view of its "
               "flags never changes inside a cycle (only at twig_cycle_begin). The guardrail is not under test "
               "here: warmup_guard and miss_budget are raised so one isolated deadline miss caused by host "
               "preemption (common on a shared Linux VM) cannot roll back and confound the result.",
               'ctl cfg-warm config warmup_guard 5\nctl cfg-budget config miss_budget 1000\n'
               f'{ECU} -d 8 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 500\n'
-              'ctl set-horizon set mpc_horizon 1500\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 1500\n'
+              'ctl set-horizon set mpc_horizon $(hp 30)\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 1500\n'
               'i=0; while [ $i -lt 150 ]; do "$B/twigctl" set fan_curve eco >/dev/null; '
               '"$B/twigctl" set fan_curve boost >/dev/null; i=$((i+1)); done\nwait $APP\n', 9,
               [("view never changed mid-cycle", c_view_never_changed_mid_cycle),

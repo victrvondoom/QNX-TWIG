@@ -9,7 +9,7 @@
  *
  *   ctl          enum {pid, mpc}       default pid  — "mpc" is the optional
  *                                                     model-predictive cooling feature
- *   mpc_horizon  int  [4, 50000]       default 32   — MPC cost grows linearly with it
+ *   mpc_horizon  int  [4, 2000000]     default 32   — MPC cost grows linearly with it
  *   fan_curve    enum {eco, std, boost} default std
  *   telemetry    bool                  default false (extra per-cycle statistics)
  *
@@ -26,12 +26,18 @@
  * how often the application's view changed in the middle of a cycle (must be 0),
  * plus the fallback record if twigd was lost (scenario F).
  *
+ * ecu_thermal -H PCT measures the MPC cost on THIS machine and prints the
+ * horizon whose compute takes about PCT % of the budget, then exits. Test
+ * scenarios use it so that "overruns the budget" means the same thing on a
+ * fast CI runner, a slow VM or a QNX board (absolute horizons do not).
+ *
  * usage: ecu_thermal [-p prio] [-P period_us] [-b budget_us] [-w window] [-d seconds]
  *                    [-s seed] [-T pareto_alpha] [-c cpu]
  */
 #include <twig/twig.h>
 
 #include <errno.h>
+#include <inttypes.h>
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
@@ -55,7 +61,7 @@ enum { CTL_PID, CTL_MPC };
 
 static const twig_decl_t FLAGS[] = {
     { .key = "ctl", .type = TWIG_ENUM, .nvariants = 2, .def = CTL_PID, .variants = { "pid", "mpc" } },
-    { .key = "mpc_horizon", .type = TWIG_INT, .min = 4, .max = 50000, .def = 32 },
+    { .key = "mpc_horizon", .type = TWIG_INT, .min = 4, .max = 2000000, .def = 32 },
     { .key = "fan_curve", .type = TWIG_ENUM, .nvariants = 3, .def = 1, .variants = { "eco", "std", "boost" } },
     { .key = "telemetry", .type = TWIG_BOOL, .def = 0 },
 };
@@ -123,6 +129,35 @@ static double run_mpc(double T, double I, double dt, int horizon, double work_sc
     return best_u;
 }
 
+static int cmp_u64(const void *a, const void *b)
+{
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+/* Median wall time of run_mpc at a fixed horizon, scaled to PCT % of the budget. */
+static long calibrate_horizon(double pct, uint64_t budget_us)
+{
+    enum { REPS = 15, H0 = 1000 };
+    uint64_t ns[REPS];
+    volatile double sink = 0;
+    for (int r = 0; r < REPS; r++) {
+        struct timespec a, b;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        sink += run_mpc(31.5, 30.0, 0.01, H0, 1.0, 1.0);
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        ns[r] = (uint64_t)(b.tv_sec - a.tv_sec) * 1000000000ull + (uint64_t)b.tv_nsec - (uint64_t)a.tv_nsec;
+    }
+    (void)sink;
+    qsort(ns, REPS, sizeof ns[0], cmp_u64);
+    double per_unit = (double)(ns[REPS / 2] ? ns[REPS / 2] : 1) / H0;
+    double h = pct / 100.0 * (double)budget_us * 1000.0 / per_unit;
+    fprintf(stderr, "{\"calibration\":\"ecu_thermal\",\"platform\":\"%s\",\"ns_per_horizon\":%.2f,"
+                    "\"budget_us\":%" PRIu64 ",\"pct\":%.1f,\"horizon\":%.0f}\n",
+            PLATFORM, per_unit, budget_us, pct, h);
+    return h < 4 ? 4 : h > 2000000 ? 2000000 : (long)h;
+}
+
 static void pin_cpu(int cpu)
 {
     if (cpu < 0) return;
@@ -142,8 +177,8 @@ int main(int argc, char **argv)
     int prio = 40, opt, cpu = -1;
     uint64_t period_us = 10000, budget_us = 2000;
     uint32_t window = 20;
-    double seconds = 0, alpha = 0;
-    while ((opt = getopt(argc, argv, "p:P:b:w:d:s:T:c:")) != -1) {
+    double seconds = 0, alpha = 0, cal_pct = -1;
+    while ((opt = getopt(argc, argv, "p:P:b:w:d:s:T:c:H:")) != -1) {
         switch (opt) {
         case 'p': prio = atoi(optarg); break;
         case 'P': period_us = strtoull(optarg, NULL, 10); break;
@@ -153,15 +188,21 @@ int main(int argc, char **argv)
         case 's': rng_s = strtoull(optarg, NULL, 10) | 1u; break;
         case 'T': alpha = atof(optarg); break;
         case 'c': cpu = atoi(optarg); break;
+        case 'H': cal_pct = atof(optarg); break;
         default:
             fprintf(stderr, "usage: ecu_thermal [-p prio] [-P period_us] [-b budget_us] [-w window] "
-                            "[-d s] [-s seed] [-T pareto_alpha] [-c cpu]\n");
+                            "[-d s] [-s seed] [-T pareto_alpha] [-c cpu] | -H pct_of_budget\n");
             return 2;
         }
     }
     if (period_us == 0 || budget_us == 0 || budget_us > period_us || window == 0 || (alpha != 0 && alpha <= 1.0)) {
         fprintf(stderr, "ecu_thermal: need 0 < budget <= period, window > 0, alpha > 1\n");
         return 2;
+    }
+    if (cal_pct >= 0) {
+        pin_cpu(cpu);
+        printf("%ld\n", calibrate_horizon(cal_pct, budget_us));
+        return 0;
     }
     pin_cpu(cpu);
     struct sched_param sp = { .sched_priority = prio };

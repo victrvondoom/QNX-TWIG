@@ -32,8 +32,8 @@ $(OUT)/libtwig.a: $(OUT)/libtwig.o
 	rm -f $@
 	$(AR) $@ $^
 
-$(OUT)/twigd: twigd/twigd.c $(OUT)/libtwig.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $< $(OUT)/libtwig.a
+$(OUT)/twigd: twigd/twigd.c twigd/evt.c twigd/evt.h twigd/sha256.c twigd/sha256.h $(OUT)/libtwig.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ twigd/twigd.c twigd/evt.c twigd/sha256.c $(OUT)/libtwig.a -lm
 
 $(OUT)/twigctl: twigctl/twigctl.c $(OUT)/libtwig.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $< $(OUT)/libtwig.a
@@ -48,3 +48,12 @@ clean:
 	rm -rf build
 
 .PHONY: all clean
+
+# Golden-vector test of the EVT module (run on the QNX target).
+$(OUT)/evt_test: tests/evt_test.c tests/evt_vectors.inc twigd/evt.c twigd/evt.h | $(OUT)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ tests/evt_test.c twigd/evt.c -lm
+
+test: $(OUT)/evt_test
+	@echo "copy $(OUT)/evt_test to the target and run it; it exits 0 on success"
+
+.PHONY: test

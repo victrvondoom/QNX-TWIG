@@ -5,7 +5,7 @@
  *   twigctl flags | clients | status | abort
  *   twigctl set KEY VALUE
  *   twigctl clear KEY
- *   twigctl config guard_misses|tick_ms VALUE      (live twigd tuning)
+ *   twigctl config guard_misses|tick_ms|tail_risk_ppm|tail_min_windows|tail_k_milli VALUE
  *   twigctl watch [EVENT ...]                      (live event stream)
  *   twigctl validate|start KEY CONTROL TREATMENT [id=] [block_ms=] [blocks=]
  *                                                [washout=] [guard=] [seed=]
@@ -192,7 +192,7 @@ static int usage(void)
     fprintf(stderr,
         "usage: twigctl flags|clients|status|abort\n"
         "       twigctl set KEY VALUE | clear KEY\n"
-        "       twigctl config guard_misses|tick_ms VALUE\n"
+        "       twigctl config guard_misses|tick_ms|tail_risk_ppm|tail_min_windows|tail_k_milli VALUE\n"
         "       twigctl watch [EVENT ...]\n"
         "       twigctl validate|start KEY CONTROL TREATMENT [id=exp] [block_ms=500]\n"
         "               [blocks=20] [washout=25] [guard=3] [seed=1]\n");

@@ -34,12 +34,41 @@ QNX-Twig runs the experiment **on the QNX target, inside the running loop**:
    mSPRT p-value, and a p99 latency non-inferiority test. A/A runs on the
    target measure the false-positive rate.
 
+7. **Predictive tail guardrail (pWCET on the target).** `twigd` fits a Gumbel
+   extreme-value model to the per-window maximum latency of the running variant
+   (measurement-based probabilistic WCET, as in MBPTA), checks independence with
+   a Wald–Wolfowitz runs test, and rolls back when the *lower* confidence bound
+   of P(window max > budget) exceeds `tail_risk_ppm`. The guardrail can act
+   **before the first deadline is missed** instead of after `guard` misses.
+   Rollback events record `mode: "predictive"` and `before_first_miss`.
+8. **Tamper-evident evidence.** Every event line carries `h`, a SHA-256 chain
+   over all previous lines. `python3 -m twig verify events.jsonl` detects any
+   edited, inserted, reordered or deleted event; `--head H` also detects a cut-off tail.
+
+### Predictive guardrail: simulation study (not a QNX measurement)
+
+`python3 -m twig.evt_study --runs 400` (in `host/`) runs the same trip rule as
+`target/twigd/evt.c` on synthetic latency streams: 400 runs × 400 windows of 50
+cycles, 1.5 ms budget, defaults `tail_risk_ppm=1000`, `tail_k_milli=1000`,
+`tail_min_windows=12`.
+
+| Variant | Runs with a real miss | Predictive trips | Trip before first miss | Median lead |
+|---|---|---|---|---|
+| risky: 600 µs + Exp(90 µs) | 241/400 | 396/400 | 327/400 | 6 888 cycles |
+| safe: 600 µs + Exp(60 µs) | 1/400 | 1/400 | 1/400 | – |
+| heavy tail: Pareto α=3 (outside Gumbel domain) | 397/400 | 399/400 | 108/400 | 3 636 cycles |
+
+Limits: Gumbel assumes a light tail, so heavy-tailed variants are caught later
+(the miss-count guardrail still applies); the runs test only rejects obvious
+dependence. The C fit is checked against the Python twin with golden vectors
+(`target/tests/evt_test.c`, `host/tests/test_host.py`).
+
 ## Status, stated plainly
 
 | Item | State |
 |---|---|
 | Target code (`target/`) | Written against QNX SDP 8.0 APIs only. Not yet compiled with `qcc`: the SDP needs a myQNX licence that this repo's CI does not have. |
-| Host tooling (`host/`) | Implemented, standard library only; 25 unit tests pass (`python3 -m pytest host/tests`). Sarvam planner/Q&A and the Flagsmith read path were checked live against the real APIs, with a stand-in twigctl in place of the target. |
+| Host tooling (`host/`) | Implemented, standard library only; 31 unit tests pass (`python3 -m pytest host/tests`). Sarvam planner/Q&A and the Flagsmith read path were checked live against the real APIs, with a stand-in twigctl in place of the target. |
 | Numbers | **None are claimed yet.** Every figure in [Evidence](#evidence) comes from `scripts/target-run.sh` running on a QNX 8.0 target, along with a provenance file (git commit and binary SHA-256 hashes). |
 
 ## Host tooling
@@ -143,6 +172,7 @@ Nothing has to be rebuilt or restarted to change behaviour:
 |---|---|
 | Any application flag (variant, tuning knob) | `twigctl set filter kalman`, `twigctl set ema_alpha 300`, `twigctl set kf_q 80` |
 | Guardrail threshold | `twigctl config guard_misses 4` (also per experiment: `guard=`) |
+| Predictive guardrail | `twigctl config tail_risk_ppm 500`, `tail_k_milli 1500`, `tail_min_windows 16` (`tail_risk_ppm 0` turns prediction off; the miss guardrail stays) |
 | twigd heartbeat/scheduler tick | `twigctl config tick_ms 5` (the client's staleness limit and the block-report grace follow it automatically) |
 | Experiments | `twigctl start/validate/abort/clear`, with id, blocks, block_ms, washout, guard and seed |
 | Live event stream | `twigctl watch` or `twigctl watch rollback block` |
@@ -170,6 +200,8 @@ back `twigbench.json`, `events.jsonl`, `uname.txt`, `pidin-info.txt`,
 | Detects a real improvement | `ab-kalman` | `SHIP_TREATMENT` | *pending* |
 | Unsafe specs refused | `twigctl validate ... blocks=3 block_ms=10 guard=0` | rejected, all reasons listed | *pending* |
 | Fail-safe on supervisor loss | kill `twigd` during the Kalman run | client reports fallback to defaults | *pending* |
+| Predictive rollback | `tail` + `rollback_applied` with `mode: predictive` on a risky variant | trip with `before_first_miss: true` | *pending* |
+| Evidence integrity | `twig verify events.jsonl` | `ok: true` | *pending* |
 | No telemetry loss | `drop` / `torn` events | 0 during experiments | *pending* |
 
 ## Repository layout
@@ -178,6 +210,9 @@ back `twigbench.json`, `events.jsonl`, `uname.txt`, `pidin-info.txt`,
 target/include/twig/twig.h   contract: shm layout, messages, client API
 target/libtwig/twig.c        client library (real-time path)
 target/twigd/twigd.c         server: admission, switchback, guardrail, stats
+target/twigd/evt.c           on-target Gumbel pWCET fit + runs test
+target/twigd/sha256.c        SHA-256 for the hash-chained event ledger
+target/tests/evt_test.c      golden-vector test (run on target)
 target/twigctl/twigctl.c     on-target CLI (JSON output)
 target/demo/sensorfuse.c     500 Hz radar-fusion loop: ema | kalman | particle
 target/bench/twigbench.c     evidence benchmark

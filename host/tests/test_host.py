@@ -141,3 +141,65 @@ class Report(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- EVT twin: must reproduce the C golden output (target/tests/evt_test.c) ---
+def _vectors():
+    import pathlib, re
+    src = (pathlib.Path(__file__).resolve().parents[2] / "target/tests/evt_vectors.inc").read_text()
+    return [float(v) for v in re.findall(r"-?\d+\.\d+(?:e[-+]?\d+)?", src)]
+
+
+def test_evt_twin_matches_c_golden():
+    from twig import evt
+    x = _vectors()
+    assert len(x) == 64
+    f = evt.fit(x, 140000.0, k=1.0)
+    assert abs(f.mu - 99930.991032) < 1e-3
+    assert abs(f.beta - 6155.532310) < 1e-3
+    assert abs(f.p_exceed / 1.488219348e-03 - 1) < 1e-6
+    assert abs(f.p_exceed_lo / 5.058577615e-04 - 1) < 1e-6
+    assert abs(f.pwcet_1e9 - 227493.723460) < 1e-2
+    assert f.independent and abs(f.runs_z + 0.252008) < 1e-5
+
+
+def test_evt_runs_gate_rejects_trend():
+    from twig import evt
+    ramp = [100000.0 + 500 * i + (i % 3) * 50 for i in range(40)]
+    assert not evt.fit(ramp, 140000.0).independent
+
+
+def test_evt_study_separates_risky_from_safe():
+    from twig import evt_study
+    r = evt_study.study(runs=40, windows=300, seed=3)
+    risky, safe = r["risky"], r["safe"]
+    assert risky["trips_before_first_miss"] >= 0.5 * 40
+    assert safe["predictive_trips"] <= 2
+
+
+# --- hash-chained ledger ---
+def test_ledger_valid_and_head():
+    from twig import ledger
+    lines = ledger.chain(['"t":1,"ev":"ledger","alg":"sha256-chain","pid":7',
+                          '"t":2,"ev":"set","key":"filter","value":1',
+                          '"t":3,"ev":"rollback_applied","key":"filter"'])
+    r = ledger.verify(lines)
+    assert r["ok"] and r["events"] == 3 and r["chains"] == 1
+    assert not ledger.verify(lines[:2], head=r["head"])["ok"]
+
+
+def test_ledger_detects_edit_delete_reorder():
+    from twig import ledger
+    lines = ledger.chain(['"t":1,"ev":"ledger","pid":7', '"t":2,"ev":"a"', '"t":3,"ev":"b"', '"t":4,"ev":"c"'])
+    edited = list(lines); edited[2] = edited[2].replace('"b"', '"x"')
+    assert ledger.verify(edited)["line"] == 3
+    assert ledger.verify(lines[:1] + lines[2:])["line"] == 2
+    assert ledger.verify([lines[0], lines[2], lines[1], lines[3]])["line"] == 2
+
+
+def test_ledger_matches_c_chain():
+    # twigd's ev(): h = sha256(prev_hex + prefix); first prev = 64 zeros
+    import hashlib
+    from twig import ledger
+    p = '{"t":5,"ev":"ledger","alg":"sha256-chain","pid":1'
+    assert ledger.chain([p[1:]])[0] == p + ',"h":"' + hashlib.sha256(("0" * 64 + p).encode()).hexdigest() + '"}'

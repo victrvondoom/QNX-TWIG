@@ -14,6 +14,7 @@ Fleet:
 Results:
   analyze EVENTS [--follow] [--markdown] [--alpha A] [--margin M]
   report EVENTS [-o report.html] [--explain]
+  verify EVENTS [--head H]                     check the SHA-256 hash-chained ledger
 """
 from __future__ import annotations
 
@@ -152,6 +153,16 @@ def main(argv=None) -> int:
             with open(o.out, "w", encoding="utf-8") as f:
                 f.write(page)
             print(o.out)
+        elif c == "verify":
+            from . import ledger
+            p = argparse.ArgumentParser(prog="twig verify")
+            p.add_argument("events")
+            p.add_argument("--head", help="expected final h, recorded out of band")
+            o = p.parse_args(rest)
+            with open(o.events, encoding="utf-8") as f:
+                r = ledger.verify(f, o.head)
+            _out(r)
+            return 0 if r["ok"] else 1
         else:
             ap.print_help()
             return 2

@@ -9,7 +9,8 @@
  * priority, a breach from a priority-50 control loop is handled at
  * priority 50 even though twigd itself runs at a normal priority.
  *
- * Usage: twigd [-n name] [-o events.jsonl] [-g default_guard_misses]
+ * Usage: twigd [-n name] [-o events.jsonl] [-g default_guard_misses] [-t tick_ms]
+ * Both guard and tick can be changed while running: twigctl config KEY VALUE.
  */
 #include <twig/twig.h>
 
@@ -32,10 +33,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define TICK_NS          (10ull * 1000000ull)
 #define MAX_BLOCKS       200
 #define MAX_LATCH        4
-#define GRACE_NS         (100ull * 1000000ull)
 
 typedef struct {
     int      active;
@@ -86,6 +85,8 @@ static struct {
     int            nlatch[TWIG_MAX_FLAGS];
     exp_t          exp;
     uint32_t       default_guard;
+    uint64_t       tick_ns;
+    timer_t        timer;
     FILE          *ev;
     uint64_t       cps;
     volatile sig_atomic_t stop;
@@ -316,6 +317,17 @@ static void client_down(int slot)
 
 /* --------------------------------------------------------- experiment ---- */
 
+/* How long to wait after a block ends before reporting it: long enough for
+ * the variant-pure window closed at the switch to arrive. Derived from the
+ * live tick and the slowest registered loop rather than fixed. */
+static uint64_t grace_ns(void)
+{
+    uint64_t g = 3 * S.tick_ns;
+    for (int i = 0; i < TWIG_MAX_CLIENTS; i++)
+        if (S.cl[i].active && 4 * S.cl[i].period_ns > g) g = 4 * S.cl[i].period_ns;
+    return g + 20000000ull;
+}
+
 static uint64_t splitmix64(uint64_t *s)
 {
     uint64_t z = (*s += 0x9E3779B97F4A7C15ull);
@@ -451,7 +463,7 @@ static void exp_tick(uint64_t now)
     /* Report a block only after a grace period, so the variant-pure window
      * that closed at the switch has arrived. */
     while (e->emitted < e->spec.blocks && e->end_ns[e->emitted] &&
-           now >= e->end_ns[e->emitted] + GRACE_NS) {
+           now >= e->end_ns[e->emitted] + grace_ns()) {
         emit_block(e->emitted, e->state == TWIG_EXP_ABORTED && e->emitted == e->block);
         e->emitted++;
     }
@@ -610,6 +622,32 @@ static void drain(int slot, uint64_t now)
     }
 }
 
+/* ------------------------------------------------------------- timer ---- */
+
+static int set_tick(uint64_t ns)
+{
+    struct itimerspec its = {
+        .it_value    = { (time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull) },
+        .it_interval = { (time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull) },
+    };
+    if (timer_settime(S.timer, 0, &its, NULL) == -1) return -1;
+    S.tick_ns = ns;
+    tab_begin();
+    S.tab->tick_us = (uint32_t)(ns / 1000ull);
+    tab_end();
+    return 0;
+}
+
+static int start_tick_timer(int chid, uint64_t ns)
+{
+    int coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
+    if (coid == -1) return -1;
+    struct sigevent sev;
+    SIGEV_PULSE_INIT(&sev, coid, SIGEV_PULSE_PRIO_INHERIT, TWIG_PULSE_TICK, 0);
+    if (timer_create(CLOCK_MONOTONIC, &sev, &S.timer) == -1) return -1;
+    return set_tick(ns);
+}
+
 /* ----------------------------------------------------------- commands ---- */
 
 static void fill_status(twig_reply_cmd_t *r)
@@ -678,6 +716,17 @@ static void do_command(rcvid_t rcvid, const twig_msg_cmd_t *m, const struct _msg
         ev("\"ev\":\"clear\",\"key\":\"%s\",\"by_pid\":%d", key, info->pid);
         break;
     }
+    case TWIG_MSG_CONFIG:
+        if (!strcmp(key, "guard_misses")) {
+            if (m->value < 1 || m->value > 100000) { addr(r.reason, "guard_misses must be 1..100000"); r.status = EINVAL; break; }
+            S.default_guard = (uint32_t)m->value;
+            if (S.exp.state != TWIG_EXP_RUNNING) set_guard(S.default_guard);
+        } else if (!strcmp(key, "tick_ms")) {
+            if (m->value < 1 || m->value > 1000) { addr(r.reason, "tick_ms must be 1..1000"); r.status = EINVAL; break; }
+            if (set_tick((uint64_t)m->value * 1000000ull) == -1) { addr(r.reason, "timer_settime failed"); r.status = errno; break; }
+        } else { addr(r.reason, "unknown parameter (guard_misses|tick_ms)"); r.status = ENOENT; break; }
+        ev("\"ev\":\"config\",\"key\":\"%s\",\"value\":%" PRId64 ",\"by_pid\":%d", key, m->value, info->pid);
+        break;
     case TWIG_MSG_STATUS:
         break;
     }
@@ -688,21 +737,6 @@ static void do_command(rcvid_t rcvid, const twig_msg_cmd_t *m, const struct _msg
 /* --------------------------------------------------------------- main ---- */
 
 static void on_signal(int sig) { (void)sig; S.stop = 1; }
-
-static int start_tick_timer(int chid)
-{
-    int coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
-    if (coid == -1) return -1;
-    struct sigevent sev;
-    SIGEV_PULSE_INIT(&sev, coid, SIGEV_PULSE_PRIO_INHERIT, TWIG_PULSE_TICK, 0);
-    timer_t tid;
-    if (timer_create(CLOCK_MONOTONIC, &sev, &tid) == -1) return -1;
-    struct itimerspec its = {
-        .it_value    = { 0, (long)TICK_NS },
-        .it_interval = { 0, (long)TICK_NS },
-    };
-    return timer_settime(tid, 0, &its, NULL);
-}
 
 typedef union {
     struct _pulse        pulse;
@@ -717,18 +751,23 @@ int main(int argc, char **argv)
     S.name = getenv("TWIG_NAME");
     if (!S.name || !*S.name) S.name = TWIG_DEFAULT_NAME;
     S.default_guard = 5;
+    uint64_t tick_ms = 10;
     int opt;
-    while ((opt = getopt(argc, argv, "n:o:g:")) != -1) {
+    while ((opt = getopt(argc, argv, "n:o:g:t:")) != -1) {
         switch (opt) {
         case 'n': S.name = optarg; break;
         case 'o': evpath = optarg; break;
         case 'g': S.default_guard = (uint32_t)strtoul(optarg, NULL, 10); break;
+        case 't': tick_ms = strtoull(optarg, NULL, 10); break;
         default:
-            fprintf(stderr, "usage: twigd [-n name] [-o events.jsonl|-] [-g guard_misses]\n");
+            fprintf(stderr, "usage: twigd [-n name] [-o events.jsonl|-] [-g guard_misses] [-t tick_ms]\n");
             return 2;
         }
     }
     if (!valid_name(S.name)) { fprintf(stderr, "twigd: invalid name\n"); return 2; }
+    if (S.default_guard < 1 || tick_ms < 1 || tick_ms > 1000) {
+        fprintf(stderr, "twigd: need -g >= 1 and -t 1..1000\n"); return 2;
+    }
     S.ev = strcmp(evpath, "-") == 0 ? stdout : fopen(evpath, "a");
     if (!S.ev) { perror("twigd: events"); return 1; }
 
@@ -746,7 +785,7 @@ int main(int argc, char **argv)
 
     S.att = name_attach(NULL, S.name, 0);
     if (!S.att) { perror("twigd: name_attach"); shm_unlink(shm); return 1; }
-    if (start_tick_timer(S.att->chid) == -1) { perror("twigd: timer"); return 1; }
+    if (start_tick_timer(S.att->chid, tick_ms * 1000000ull) == -1) { perror("twigd: timer"); return 1; }
 
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
@@ -756,8 +795,8 @@ int main(int argc, char **argv)
 
     S.cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
     ev("\"ev\":\"twigd_start\",\"version\":\"%s\",\"name\":\"%s\",\"pid\":%d,"
-       "\"cycles_per_sec\":%" PRIu64 ",\"guard_misses\":%u",
-       TWIG_VERSION, S.name, getpid(), S.cps, S.default_guard);
+       "\"cycles_per_sec\":%" PRIu64 ",\"guard_misses\":%u,\"tick_ms\":%" PRIu64,
+       TWIG_VERSION, S.name, getpid(), S.cps, S.default_guard, tick_ms);
 
     msg_t msg;
     struct _msg_info info;
@@ -804,6 +843,7 @@ int main(int argc, char **argv)
             break;
         case TWIG_MSG_SET: case TWIG_MSG_VALIDATE: case TWIG_MSG_START:
         case TWIG_MSG_ABORT: case TWIG_MSG_CLEAR: case TWIG_MSG_STATUS:
+        case TWIG_MSG_CONFIG:
             if (info.msglen < sizeof msg.cmd) { MsgError(rcvid, EBADMSG); break; }
             do_command(rcvid, &msg.cmd, &info);
             break;

@@ -4,6 +4,7 @@
 # QNX; the host only copies files and analyses them afterwards.
 #
 #   TARGET=root@192.168.122.10 ARCH=x86_64 scripts/target-run.sh
+#   TWIG_AA_RUNS=30 TWIG_PRIO=60 TARGET=... scripts/target-run.sh   # any TWIG_* is forwarded
 #
 # Produces results/<arch>-<timestamp>/{twigbench.json,events.jsonl,uname.txt,...}
 set -eu
@@ -25,7 +26,8 @@ mkdir -p "$OUT"
 $SSH "$TARGET" "rm -rf $RDIR && mkdir -p $RDIR"
 $SCP "$BIN/twigd" "$BIN/twigctl" "$BIN/sensorfuse" "$BIN/twigbench" \
      "$HERE/scripts/on-target.sh" "$TARGET:$RDIR/"
-$SSH "$TARGET" "sh $RDIR/on-target.sh $RDIR" | tee "$OUT/console.txt"
+ENVS=$(env | grep '^TWIG_[A-Z_]*=[A-Za-z0-9._-]*$' | tr '\n' ' ' || true)
+$SSH "$TARGET" "env $ENVS sh $RDIR/on-target.sh $RDIR" | tee "$OUT/console.txt"
 $SCP "$TARGET:$RDIR/out/*" "$OUT/"
 
 # Provenance: exactly which sources produced these numbers.

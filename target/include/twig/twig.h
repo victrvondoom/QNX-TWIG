@@ -79,6 +79,8 @@ typedef struct {
     uint32_t            gen;                /* bumps on every flag change    */
     uint32_t            nflags;
     uint32_t            guard_misses;       /* breach threshold per window   */
+    uint32_t            tick_us;            /* twigd heartbeat period        */
+    uint32_t            pad0;
     _Atomic uint64_t    heartbeat_ns;       /* CLOCK_MONOTONIC, outside lock */
     twig_flag_t         flags[TWIG_MAX_FLAGS];
     twig_client_info_t  clients[TWIG_MAX_CLIENTS];
@@ -120,7 +122,8 @@ enum {
     TWIG_MSG_START,
     TWIG_MSG_ABORT,
     TWIG_MSG_CLEAR,
-    TWIG_MSG_STATUS
+    TWIG_MSG_STATUS,
+    TWIG_MSG_CONFIG                         /* key = parameter, value        */
 };
 
 /* Pulse codes (user range _PULSE_CODE_MINAVAIL.._PULSE_CODE_MAXAVAIL). */
@@ -166,8 +169,8 @@ typedef struct {
 
 typedef struct {
     twig_hdr_t  hdr;
-    char        key[TWIG_KEY_MAX];          /* SET / CLEAR                   */
-    int64_t     value;                      /* SET                           */
+    char        key[TWIG_KEY_MAX];          /* SET / CLEAR / CONFIG          */
+    int64_t     value;                      /* SET / CONFIG                  */
     twig_spec_t spec;                       /* VALIDATE / START              */
 } twig_msg_cmd_t;
 

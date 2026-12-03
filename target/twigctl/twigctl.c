@@ -5,6 +5,8 @@
  *   twigctl flags | clients | status | abort
  *   twigctl set KEY VALUE
  *   twigctl clear KEY
+ *   twigctl config guard_misses|tick_ms VALUE      (live twigd tuning)
+ *   twigctl watch [EVENT ...]                      (live event stream)
  *   twigctl validate|start KEY CONTROL TREATMENT [id=] [block_ms=] [blocks=]
  *                                                [washout=] [guard=] [seed=]
  * VALUE/CONTROL/TREATMENT accept enum variant names, true/false, or integers.
@@ -18,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char *server_name(void)
@@ -97,7 +100,8 @@ static int cmd_flags(void)
 {
     twig_table_t t;
     if (snapshot(&t)) { printf("{\"ok\":false,\"error\":\"twigd not running: %s\"}\n", strerror(errno)); return 1; }
-    printf("{\"ok\":true,\"gen\":%u,\"guard_misses\":%u,\"flags\":[", t.gen, t.guard_misses);
+    printf("{\"ok\":true,\"gen\":%u,\"guard_misses\":%u,\"tick_us\":%u,\"flags\":[",
+           t.gen, t.guard_misses, t.tick_us);
     for (uint32_t i = 0; i < t.nflags; i++) {
         const twig_decl_t *d = &t.flags[i].decl;
         printf("%s{\"key\":\"%s\",\"type\":\"%s\",\"value\":%" PRId64 ",\"default\":%" PRId64
@@ -157,11 +161,39 @@ static int send_cmd(twig_msg_cmd_t *m)
     return rc == 0 ? 0 : 1;
 }
 
+/* Follow twigd's event log live ($TWIG_EVENTS, default
+ * /tmp/twig-events.jsonl), optionally keeping only the given event types. */
+static int cmd_watch(int n, char **types)
+{
+    const char *path = getenv("TWIG_EVENTS");
+    if (!path || !*path) path = "/tmp/twig-events.jsonl";
+    FILE *f = fopen(path, "r");
+    if (!f) { printf("{\"ok\":false,\"error\":\"%s: %s\"}\n", path, strerror(errno)); return 1; }
+    fseek(f, 0, SEEK_END);
+    char line[2048], pat[64];
+    for (;;) {
+        if (!fgets(line, sizeof line, f)) {
+            clearerr(f);
+            struct timespec ts = { 0, 100000000L };
+            nanosleep(&ts, NULL);
+            continue;
+        }
+        int keep = n == 0;
+        for (int i = 0; i < n && !keep; i++) {
+            snprintf(pat, sizeof pat, "\"ev\":\"%s\"", types[i]);
+            keep = strstr(line, pat) != NULL;
+        }
+        if (keep) { fputs(line, stdout); fflush(stdout); }
+    }
+}
+
 static int usage(void)
 {
     fprintf(stderr,
         "usage: twigctl flags|clients|status|abort\n"
         "       twigctl set KEY VALUE | clear KEY\n"
+        "       twigctl config guard_misses|tick_ms VALUE\n"
+        "       twigctl watch [EVENT ...]\n"
         "       twigctl validate|start KEY CONTROL TREATMENT [id=exp] [block_ms=500]\n"
         "               [blocks=20] [washout=25] [guard=3] [seed=1]\n");
     return 2;
@@ -173,6 +205,7 @@ int main(int argc, char **argv)
     const char *c = argv[1];
     if (!strcmp(c, "flags"))   return cmd_flags();
     if (!strcmp(c, "clients")) return cmd_clients();
+    if (!strcmp(c, "watch"))   return cmd_watch(argc - 2, argv + 2);
 
     twig_msg_cmd_t m;
     memset(&m, 0, sizeof m);
@@ -181,6 +214,14 @@ int main(int argc, char **argv)
     if (argc < 3) return usage();
     snprintf(m.key, sizeof m.key, "%s", argv[2]);
     if (!strcmp(c, "clear")) { m.hdr.type = TWIG_MSG_CLEAR; return send_cmd(&m); }
+    if (!strcmp(c, "config")) {
+        char *end;
+        if (argc != 4) return usage();
+        m.value = strtoll(argv[3], &end, 10);
+        if (*end) { printf("{\"ok\":false,\"error\":\"bad value\"}\n"); return 1; }
+        m.hdr.type = TWIG_MSG_CONFIG;
+        return send_cmd(&m);
+    }
 
     twig_table_t t;
     if (snapshot(&t)) { printf("{\"ok\":false,\"error\":\"twigd not running\"}\n"); return 1; }

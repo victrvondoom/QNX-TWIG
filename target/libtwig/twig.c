@@ -24,7 +24,13 @@
 #include <time.h>
 #include <unistd.h>
 
-#define TWIG_STALE_NS     (500ull * 1000000ull)  /* heartbeat age => orphan */
+/* Heartbeat age that means "twigd is gone": derived at run time from the
+ * tick twigd publishes (50 missed ticks), never below 100 ms. */
+static uint64_t stale_ns(const twig_table_t *tab)
+{
+    uint64_t ns = (uint64_t)tab->tick_us * 1000ull * 50ull;
+    return ns < 100000000ull ? 100000000ull : ns;
+}
 #define TWIG_SNAP_RETRIES 4
 
 struct twig {
@@ -199,7 +205,7 @@ static void publish(twig_t *t, int code)
     } else {
         uint64_t hb = atomic_load_explicit(&((twig_table_t *)t->tab)->heartbeat_ns,
                                            memory_order_relaxed);
-        if (t->w.t_end_ns > hb && t->w.t_end_ns - hb > TWIG_STALE_NS) orphan(t);
+        if (t->w.t_end_ns > hb && t->w.t_end_ns - hb > stale_ns(t->tab)) orphan(t);
     }
     window_reset(t);
 }

@@ -39,7 +39,7 @@ QNX-Twig runs the experiment **on the QNX target, inside the running loop**:
 | Item | State |
 |---|---|
 | Target code (`target/`) | Written against QNX SDP 8.0 APIs only. Not yet compiled with `qcc`: the SDP needs a myQNX licence that this repo's CI does not have. |
-| Host analyser (`host/`) | Implemented; 9 unit tests pass (`python3 -m pytest host/tests`). |
+| Host analyser (`host/`) | Implemented; 11 unit tests pass (`python3 -m pytest host/tests`). |
 | Numbers | **None are claimed yet.** Every figure in [Evidence](#evidence) comes from `scripts/target-run.sh` running on a QNX 8.0 target, along with a provenance file (git commit and binary SHA-256 hashes). |
 
 ## Architecture
@@ -114,6 +114,25 @@ On the target, by hand:
 ```bash
 ./twigctl status
 ```
+
+## Everything is live
+
+Nothing has to be rebuilt or restarted to change behaviour:
+
+| What | How, at run time |
+|---|---|
+| Any application flag (variant, tuning knob) | `twigctl set filter kalman`, `twigctl set ema_alpha 300`, `twigctl set kf_q 80` |
+| Guardrail threshold | `twigctl config guard_misses 4` (also per experiment: `guard=`) |
+| twigd heartbeat/scheduler tick | `twigctl config tick_ms 5` (the client's staleness limit and the block-report grace follow it automatically) |
+| Experiments | `twigctl start/validate/abort/clear`, with id, blocks, block_ms, washout, guard and seed |
+| Live event stream | `twigctl watch` or `twigctl watch rollback block` |
+| Live verdict | `python3 host/twig_analyze.py events.jsonl --follow` shows an always-valid p-value and says when it is safe to stop early |
+| Statistics policy | `--alpha 0.01 --margin 0.05` |
+| Demo scenario | `sensorfuse -n <noise m> -o <outlier prob> -P <period us> -b <budget us>` |
+| Benchmark shape | `twigbench -P <period us> -B <budget us> -X <overrun us> -w <window>` |
+| Evidence suite | any `TWIG_*` variable, e.g. `TWIG_AA_RUNS=30 TWIG_PRIO=60 scripts/target-run.sh` |
+
+Fixed-size tables (16 flags, 8 clients, 200 blocks) are compile-time on purpose: shared memory and real-time paths must not allocate.
 
 ## Evidence
 

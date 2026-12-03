@@ -8,9 +8,14 @@
  *   filter       enum {ema, kalman, particle}   default ema
  *   pf_particles int  [64, 50000]               default 1000
  *   gate         bool (Kalman innovation gate)  default false
+ *   ema_alpha    int  permille [10, 900]        default 150
+ *   kf_q         int  accel density x10 [1,1000] default 40
+ * Every tuning knob is a live flag: change it with twigctl set, or A/B it.
+ * The scenario (noise, outliers) is set on the command line.
  * Quality metric reported per cycle: squared range error (m^2).
  *
- * usage: sensorfuse [-p prio] [-P period_us] [-b budget_us] [-w window] [-d seconds] [-s seed]
+ * usage: sensorfuse [-p prio] [-P period_us] [-b budget_us] [-w window] [-d seconds]
+ *                   [-s seed] [-n noise_sd_m] [-o outlier_prob]
  */
 #include <twig/twig.h>
 
@@ -25,7 +30,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { F_FILTER, F_PARTICLES, F_GATE };
+enum { F_FILTER, F_PARTICLES, F_GATE, F_EMA_ALPHA, F_KF_Q };
 enum { EMA, KALMAN, PARTICLE };
 #define PF_MAX 50000
 
@@ -34,7 +39,10 @@ static const twig_decl_t FLAGS[] = {
       .variants = { "ema", "kalman", "particle" } },
     { .key = "pf_particles", .type = TWIG_INT, .min = 64, .max = PF_MAX, .def = 1000 },
     { .key = "gate", .type = TWIG_BOOL, .def = 0 },
+    { .key = "ema_alpha", .type = TWIG_INT, .min = 10, .max = 900, .def = 150 },
+    { .key = "kf_q", .type = TWIG_INT, .min = 1, .max = 1000, .def = 40 },
 };
+#define NFLAGS (sizeof FLAGS / sizeof FLAGS[0])
 
 static volatile sig_atomic_t stop;
 static void on_signal(int s) { (void)s; stop = 1; }
@@ -59,23 +67,22 @@ static struct { double d; int init; } ema;
 static struct { double d, v, P[2][2]; int init; } kf;
 static struct { double d[PF_MAX], v[PF_MAX], w[PF_MAX], nd[PF_MAX], nv[PF_MAX]; int init, n; } pf;
 
-static const double R = 0.8 * 0.8;          /* radar variance, m^2 */
+static double noise_sd = 0.8, outlier_p = 0.02, R = 0.64;  /* -n, -o */
 
-static double run_ema(double z)
+static double run_ema(double z, double alpha)
 {
     if (!ema.init) { ema.d = z; ema.init = 1; }
-    ema.d += 0.15 * (z - ema.d);
+    ema.d += alpha * (z - ema.d);
     return ema.d;
 }
 
-static double run_kalman(double z, double dt, int gate)
+static double run_kalman(double z, double dt, int gate, double q)
 {
     if (!kf.init) {
         kf.d = z; kf.v = 0;
         kf.P[0][0] = R; kf.P[0][1] = kf.P[1][0] = 0; kf.P[1][1] = 25;
         kf.init = 1;
     }
-    const double q = 4.0;                   /* accel spectral density */
     kf.d += kf.v * dt;
     double p00 = kf.P[0][0] + dt * (kf.P[1][0] + kf.P[0][1]) + dt * dt * kf.P[1][1] + q * dt * dt * dt / 3;
     double p01 = kf.P[0][1] + dt * kf.P[1][1] + q * dt * dt / 2;
@@ -95,7 +102,7 @@ static double run_kalman(double z, double dt, int gate)
 static double run_particle(double z, double dt, int n)
 {
     if (!pf.init || pf.n != n) {
-        for (int i = 0; i < n; i++) { pf.d[i] = z + 0.8 * nrand(); pf.v[i] = 2.0 * nrand(); }
+        for (int i = 0; i < n; i++) { pf.d[i] = z + noise_sd * nrand(); pf.v[i] = 2.0 * nrand(); }
         pf.n = n; pf.init = 1;
     }
     double wsum = 0, est = 0;
@@ -127,7 +134,7 @@ int main(int argc, char **argv)
     uint32_t window = 50;
     double seconds = 0;
     rng_s = 0x9E3779B97F4A7C15ull;
-    while ((opt = getopt(argc, argv, "p:P:b:w:d:s:")) != -1) {
+    while ((opt = getopt(argc, argv, "p:P:b:w:d:s:n:o:")) != -1) {
         switch (opt) {
         case 'p': prio = atoi(optarg); break;
         case 'P': period_us = strtoull(optarg, NULL, 10); break;
@@ -135,19 +142,26 @@ int main(int argc, char **argv)
         case 'w': window = (uint32_t)strtoul(optarg, NULL, 10); break;
         case 'd': seconds = atof(optarg); break;
         case 's': rng_s = strtoull(optarg, NULL, 10) | 1u; break;
+        case 'n': noise_sd = atof(optarg); break;
+        case 'o': outlier_p = atof(optarg); break;
         default:
-            fprintf(stderr, "usage: sensorfuse [-p prio] [-P period_us] [-b budget_us] [-w window] [-d s] [-s seed]\n");
+            fprintf(stderr, "usage: sensorfuse [-p prio] [-P period_us] [-b budget_us] [-w window] [-d s] [-s seed] [-n noise] [-o outlier_p]\n");
             return 2;
         }
     }
 
+    if (noise_sd <= 0 || outlier_p < 0 || outlier_p > 1 || period_us == 0 || budget_us == 0) {
+        fprintf(stderr, "sensorfuse: invalid parameters\n");
+        return 2;
+    }
+    R = noise_sd * noise_sd;
     struct sched_param sp = { .sched_priority = prio };
     int rc = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
     if (rc) fprintf(stderr, "sensorfuse: SCHED_FIFO %d: %s (continuing)\n", prio, strerror(rc));
 
     twig_app_t app = {
         .app = "sensorfuse", .period_ns = period_us * 1000, .budget_ns = budget_us * 1000,
-        .window_cycles = window, .nflags = 3, .flags = FLAGS,
+        .window_cycles = window, .nflags = NFLAGS, .flags = FLAGS,
     };
     twig_t *t = twig_open(&app);
     if (!t) { perror("sensorfuse: twig_open"); return 1; }
@@ -173,14 +187,14 @@ int main(int argc, char **argv)
 
         /* lead vehicle: weaving range plus periodic hard braking */
         double truth = 40.0 + 12.0 * sin(0.35 * sim_t) - 8.0 * (fmod(sim_t, 20.0) > 15.0 ? fmod(sim_t, 20.0) - 15.0 : 0.0);
-        double z = truth + 0.8 * nrand();
-        if (urand() < 0.02) z += 12.0;       /* multipath outlier */
+        double z = truth + noise_sd * nrand();
+        if (urand() < outlier_p) z += 15.0 * noise_sd;       /* multipath outlier */
 
         double est;
         switch (twig_get(t, F_FILTER)) {
-        case KALMAN:   est = run_kalman(z, dt, (int)twig_get(t, F_GATE)); break;
+        case KALMAN:   est = run_kalman(z, dt, (int)twig_get(t, F_GATE), twig_get(t, F_KF_Q) / 10.0); break;
         case PARTICLE: est = run_particle(z, dt, (int)twig_get(t, F_PARTICLES)); break;
-        default:       est = run_ema(z); break;
+        default:       est = run_ema(z, twig_get(t, F_EMA_ALPHA) / 1000.0); break;
         }
         twig_metric(t, (est - truth) * (est - truth));
 

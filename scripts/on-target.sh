@@ -9,6 +9,17 @@
 #                          deadline and must be rolled back on target
 set -u
 D="${1:-/tmp/twig}"
+# Every parameter can be overridden from the environment (target-run.sh
+# forwards TWIG_* variables), e.g. TWIG_AA_RUNS=30 TWIG_PRIO=60.
+AA_RUNS="${TWIG_AA_RUNS:-10}"
+PRIO="${TWIG_PRIO:-50}"
+BUDGET_US="${TWIG_BUDGET_US:-1500}"
+GUARD="${TWIG_GUARD:-3}"
+DEFAULT_GUARD="${TWIG_DEFAULT_GUARD:-5}"
+TICK_MS="${TWIG_TICK_MS:-10}"
+AB_BLOCKS="${TWIG_AB_BLOCKS:-30}"
+PF_PARTICLES="${TWIG_PF_PARTICLES:-50000}"
+TRIALS="${TWIG_ROLLBACK_TRIALS:-50}"
 cd "$D"
 mkdir -p out
 EV="$D/out/events.jsonl"
@@ -16,15 +27,15 @@ EV="$D/out/events.jsonl"
 uname -a > out/uname.txt
 pidin info > out/pidin-info.txt 2>/dev/null || true
 
-./twigd -o "$EV" -g 5 &
+./twigd -o "$EV" -g "$DEFAULT_GUARD" -t "$TICK_MS" &
 TWIGD=$!
 sleep 1
 
 echo "== twigbench"
-./twigbench -o out/twigbench.json -t 50 || echo "twigbench reported failures"
+./twigbench -o out/twigbench.json -t "$TRIALS" -p "$PRIO" || echo "twigbench reported failures"
 cat out/twigbench.json
 
-./sensorfuse -p 50 -b 1500 > out/sensorfuse.log 2>&1 &
+./sensorfuse -p "$PRIO" -b "$BUDGET_US" > out/sensorfuse.log 2>&1 &
 SF=$!
 sleep 2
 ./twigctl clients
@@ -39,27 +50,33 @@ wait_done() {
     echo "timeout"; return 1
 }
 
-echo "== A/A calibration (10 experiments)"
+echo "== A/A calibration ($AA_RUNS experiments)"
 ./twigctl set filter ema
 n=1
-while [ $n -le 10 ]; do
-    ./twigctl start gate false true id=aa$n block_ms=400 blocks=20 washout=25 guard=3 seed=$n
+while [ $n -le "$AA_RUNS" ]; do
+    ./twigctl start gate false true id=aa$n block_ms=400 blocks=20 washout=25 guard=$GUARD seed=$n
     wait_done
     n=$((n + 1))
 done
 
 echo "== A/B: ema vs kalman"
-./twigctl start filter ema kalman id=ab-kalman block_ms=500 blocks=30 washout=50 guard=3 seed=42
+./twigctl start filter ema kalman id=ab-kalman block_ms=500 blocks=$AB_BLOCKS washout=50 guard=$GUARD seed=42
 wait_done
 
-echo "== Guardrail: ema vs particle(50000)"
-./twigctl set pf_particles 50000
-./twigctl start filter ema particle id=guard-pf block_ms=500 blocks=10 washout=25 guard=3 seed=7
+echo "== Guardrail: ema vs particle($PF_PARTICLES)"
+./twigctl set pf_particles "$PF_PARTICLES"
+./twigctl start filter ema particle id=guard-pf block_ms=500 blocks=10 washout=25 guard=$GUARD seed=7
 wait_done
 ./twigctl flags
 
 echo "== Admission control (must be rejected)"
 ./twigctl validate filter ema particle id=again blocks=3 block_ms=10 guard=0 || true
+
+echo "== Live reconfiguration"
+./twigctl config guard_misses 4
+./twigctl config tick_ms 5
+./twigctl set ema_alpha 300
+./twigctl flags
 
 echo "== Fail-safe: kill twigd, client must fall back to safe defaults"
 ./twigctl clear filter

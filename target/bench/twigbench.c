@@ -12,7 +12,8 @@
  *                            the QNX target, no host in the loop.
  *
  * usage: twigbench [-n overhead_iters] [-r rtt_iters] [-t rollback_trials]
- *                  [-p prio] [-o results.json]
+ *                  [-p prio] [-o results.json] [-P period_us] [-B budget_us]
+ *                  [-X burn_us] [-w window]
  */
 #include <twig/twig.h>
 
@@ -29,10 +30,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define PERIOD_NS 1000000ull       /* 1 kHz loop                        */
-#define BUDGET_NS  200000ull       /* 200 us deadline budget            */
-#define BURN_NS    400000ull       /* the bad variant takes 2x budget   */
-#define WINDOW     50
+/* Loop shape, all overridable: -P period_us -B budget_us -X burn_us -w window */
+static uint64_t PERIOD_NS = 1000000ull, BUDGET_NS = 200000ull, BURN_NS = 400000ull;
+static uint32_t WINDOW = 50;
 
 static const twig_decl_t FLAGS[] = { { .key = "bench_burn", .type = TWIG_BOOL, .def = 0 } };
 
@@ -128,19 +128,27 @@ int main(int argc, char **argv)
     int prio = 50, opt;
     const char *out = "/tmp/twigbench.json";
     rb_trials = 50;
-    while ((opt = getopt(argc, argv, "n:r:t:p:o:")) != -1) {
+    while ((opt = getopt(argc, argv, "n:r:t:p:o:P:B:X:w:")) != -1) {
         switch (opt) {
         case 'n': n_over = atol(optarg); break;
         case 'r': n_rtt = atol(optarg); break;
         case 't': rb_trials = atoi(optarg); break;
         case 'p': prio = atoi(optarg); break;
         case 'o': out = optarg; break;
+        case 'P': PERIOD_NS = strtoull(optarg, NULL, 10) * 1000ull; break;
+        case 'B': BUDGET_NS = strtoull(optarg, NULL, 10) * 1000ull; break;
+        case 'X': BURN_NS = strtoull(optarg, NULL, 10) * 1000ull; break;
+        case 'w': WINDOW = (uint32_t)strtoul(optarg, NULL, 10); break;
         default:
             fprintf(stderr, "usage: twigbench [-n iters] [-r rtt_iters] [-t trials] [-p prio] [-o file]\n");
             return 2;
         }
     }
-    if (n_over < 1 || n_rtt < 1 || rb_trials < 1) return 2;
+    if (n_over < 1 || n_rtt < 1 || rb_trials < 1 || !PERIOD_NS || !BUDGET_NS ||
+        BUDGET_NS > PERIOD_NS || BURN_NS <= BUDGET_NS || BURN_NS >= PERIOD_NS || !WINDOW) {
+        fprintf(stderr, "twigbench: need 0 < budget < burn < period and window > 0\n");
+        return 2;
+    }
     cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
 
     coid = twig_connect(NULL);

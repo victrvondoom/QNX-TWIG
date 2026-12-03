@@ -21,7 +21,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
+import time
 from dataclasses import dataclass, field
 
 ALPHA = 0.05
@@ -248,12 +250,56 @@ def markdown(s: dict) -> str:
     return "\n".join(lines)
 
 
+def follow(path: str, higher_is_better: bool, interval: float, once: bool = False) -> None:
+    """Live view while experiments run. Uses the always-valid p-value, so
+    watching continuously and stopping early does not inflate false
+    positives; the fixed-horizon p is shown only for reference."""
+    seen: dict[str, tuple] = {}
+    last_size = -1
+    while True:
+        size = os.path.getsize(path) if os.path.exists(path) else -1
+        if size != last_size:
+            last_size = size
+            if size > 0:
+                for r in summarise(path, higher_is_better)["experiments"]:
+                    m = r.get("metric", {})
+                    key = (r["pairs"], r["state"], r["trips"])
+                    if seen.get(r["id"]) == key:
+                        continue
+                    seen[r["id"]] = key
+                    pav = m.get("p_always_valid")
+                    hint = ""
+                    if r["state"] == "incomplete" and pav is not None and pav < ALPHA:
+                        hint = "  << decision reached: safe to stop early (twigctl abort)"
+                    print(f"[{r['id']}] state={r['state']} pairs={r['pairs']} "
+                          f"delta%={m.get('delta_pct', float('nan')):+.2f} "
+                          f"p_av={pav if pav is not None else float('nan'):.4g} "
+                          f"trips={r['trips']} verdict={r['verdict']}{hint}", flush=True)
+        if once:
+            return
+        time.sleep(interval)
+
+
 def main(argv=None) -> int:
+    global ALPHA, NONINF_MARGIN
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("events", help="events.jsonl written by twigd")
     ap.add_argument("--higher-is-better", action="store_true")
     ap.add_argument("--markdown", action="store_true")
+    ap.add_argument("--alpha", type=float, default=ALPHA, help="significance level (default 0.05)")
+    ap.add_argument("--margin", type=float, default=NONINF_MARGIN,
+                    help="p99 non-inferiority margin as a fraction of control (default 0.10)")
+    ap.add_argument("--follow", action="store_true", help="live: re-analyse as the log grows")
+    ap.add_argument("--interval", type=float, default=1.0)
     a = ap.parse_args(argv)
+    if not 0 < a.alpha < 1 or a.margin < 0:
+        ap.error("need 0 < alpha < 1 and margin >= 0")
+    ALPHA, NONINF_MARGIN = a.alpha, a.margin
+    if a.follow:
+        try:
+            follow(a.events, a.higher_is_better, a.interval)
+        except KeyboardInterrupt:
+            return 0
     s = summarise(a.events, a.higher_is_better)
     print(markdown(s) if a.markdown else json.dumps(s, indent=2))
     return 0

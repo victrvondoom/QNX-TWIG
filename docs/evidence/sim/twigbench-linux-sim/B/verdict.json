@@ -1,0 +1,100 @@
+{
+  "scenario": "B",
+  "title": "Feature enablement at a cycle boundary",
+  "verdict": "PASS",
+  "platform": "linux-sim",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "set accepted",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "gen": 2,
+        "exp": {
+          "id": "",
+          "state": "idle",
+          "block": 0,
+          "blocks": 0,
+          "trips": 0
+        },
+        "ledger": {
+          "seq": 14,
+          "head": "e5520034648b1164a67f38242bef3b6db5e51ae7d33e8361b05d3f80fb67ccb8"
+        }
+      }
+    },
+    {
+      "criterion": "picked up within two periods",
+      "ok": true,
+      "evidence": "first cycle at gen 2 began 3.3 ms after the set (period 10 ms)"
+    },
+    {
+      "criterion": "feature ran",
+      "ok": true,
+      "evidence": "599 cycles ran the mpc feature"
+    },
+    {
+      "criterion": "view never changed mid-cycle",
+      "ok": true,
+      "evidence": {
+        "view_changed_mid_cycle": 0,
+        "published_mid_cycle": 0,
+        "safe_point_changes": 1
+      }
+    },
+    {
+      "criterion": "no rollback",
+      "ok": true,
+      "evidence": "0 rollback events"
+    },
+    {
+      "criterion": "feature still enabled at the end",
+      "ok": true,
+      "evidence": "ctl = 1, want 1"
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 51,
+        "chains": 1,
+        "head": "ec655b028fcb4581c37613fe60d2c831daa57a60daed263e4050ae215a5c8c70",
+        "seq": 50,
+        "anchor": {
+          "seq": 49,
+          "head": "49fb8b565176bc2e2a8cc811ae04ae7c37a499827e2dd43ee3526ef670c9fc84"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 41,
+    "cycles": 800,
+    "deadline_misses": 0,
+    "max_cycle_us": 759.831,
+    "p99_window_p99_us": 786.432,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 51,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "linux-sim",
+      "cycles": 800,
+      "mpc_cycles": 599,
+      "safe_point_changes": 1,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 2.30522,
+      "final_temp_c": 30.942
+    }
+  },
+  "seconds": 8.3
+}

@@ -1,0 +1,85 @@
+# Hackathon evidence
+
+## Category
+
+- **Entered: Developer Tooling & Host Tools.** The entry is **TwigBench** plus
+  the twig host tooling: a workbench that builds, deploys, runs and judges
+  real-time feature experiments on a QNX target. It turns a target's
+  hash-chained evidence into pass/fail verdicts.
+- **Bonus target: Best Use of QNX-specific Technologies.** The target side is
+  built on QNX primitives: message passing, pulses with priority inheritance,
+  `name_attach`, `_PULSE_CODE_DISCONNECT`, `ConnectClientInfo`, timer pulses
+  and `ClockCycles`. The claim is about the design and the code. *No QNX run
+  has been made yet*, so no QNX measurement is claimed.
+- **Not entered:**
+  - *Low-level Software*: there is no DDK or driver work;
+  - *Robotics & Medical*: the demo is a simulated vehicle ECU, not a
+    robotics or medical system.
+
+## What can be checked today, without QNX
+
+Every command below runs on a plain Linux machine. Each result is labelled
+**linux-sim** or **SIMULATION**: the Linux emulation of QNX IPC runs the real
+target code, but it is not QNX.
+
+```bash
+make -C target PLATFORM=linux-sim
+```
+
+```bash
+make -C target PLATFORM=linux-sim check
+```
+
+```bash
+python3 -m pytest -q host/tests
+```
+
+```bash
+cd host && python3 -m twig bench run all --platform linux-sim
+```
+
+| Claim | Evidence | Where |
+|---|---|---|
+| A new feature is enabled only at a cycle boundary; an application never sees a mid-cycle change | scenarios B and I: during 300 flag flips, 7 publications landed mid-cycle and the application's view still changed only at safe points (`view_changed_mid_cycle = 0`, 52 safe-point changes) | `docs/evidence/sim/twigbench-linux-sim/{B,I}/` |
+| The target rolls back a degrading feature with no host in the loop | scenarios C, D and H: rollback, latch, experiment aborted, no host command before the rollback | `.../{C,D,H}/events.jsonl` |
+| The predictive layer stands down when its model is invalid | scenario E: `model: heavy_tail`, 0 predictive rollbacks, protected by the budget layer | `.../E/` |
+| The guardrail's trip rules work against ground truth | 400-run studies with Wilson CIs: 0/400 safe rollbacks, 391/400 risky detected (329 before any miss); the limits are stated | STATISTICAL_VALIDATION.md, `docs/evidence/sim/guardrail_study_*.json` |
+| The analyser's p-values are calibrated and never 0 | A/A rejection ≤ 5 % in the realistic cases; floor 1e-300 | `docs/evidence/sim/analyser_calibration.json` |
+| Fail-safe on supervisor loss | scenarios F and F2: defaults restored, the loop keeps its 600 cycles | `.../{F,F2}/app.out` |
+| IPC abuse is bounded | scenario G: pulse flood counted, not logged per pulse; twigd stays responsive | `.../G/` |
+| Only authorised users can change state | scenario K: another uid gets EPERM and is logged; status stays open | `.../K/` |
+| Evidence cannot be silently cut or rewritten after the host saw it | ledger anchors in the host journal; `twig verify --device` | `host/tests/test_hardening.py`, SECURITY_MODEL.md |
+| The host console is safe under concurrency and failure | per-run locks, device leases, cancellation, ID-bound abort, no tokens in URLs, key off the database | `host/tests/test_hardening.py` |
+
+## What is not claimed
+
+- **No QNX measurement.** No numbers for overhead, rollback latency, MsgSend
+  round trip or priority inheritance. These come from
+  `twig bench run all --target root@<qnx>` (QNX_TARGET_VERIFICATION.md).
+- No production ECU, and no real vehicle data.
+- The older README figures (a 396/400 study table, and in-code "82 % / 0.25 %"
+  claims) are withdrawn. They were not reproducible with the current code.
+- Live Sarvam/Flagsmith integration was not re-checked in this pass.
+
+## Open-source contribution
+
+**NOT READY.** No port of an existing open-source project to QNX was done,
+and no upstream pull request exists. A real port would be a separate
+repository with its own build under `qcc`, its own tests on QNX, and a PR to
+the upstream project. None of that can be honestly claimed now.
+
+## Video
+
+**Not recorded.** `docs/demo-script.md` has the outline. Record it on a QNX
+target, because a linux-sim recording would have to be labelled as
+simulation.
+
+## Status summary
+
+| Area | Status |
+|---|---|
+| Target code builds and passes its tests (linux-sim, gcc and clang, ASan/UBSan) | verified on host |
+| Target code builds with qcc | **BLOCKED** (licence) |
+| Scenarios A–K | **12/12 PASS on linux-sim**, not run on QNX |
+| Host tests | 82/82 pass |
+| CI | GitHub Actions: build matrix, sanitizers, pytest, non-gating TwigBench |

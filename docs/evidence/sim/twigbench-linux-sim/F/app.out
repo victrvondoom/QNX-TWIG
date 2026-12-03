@@ -1,0 +1,3 @@
+ecu_thermal: linux-sim, 100 Hz, budget 2000 us, prio 40
+ecu_thermal: twigd lost; ran on declared safe defaults
+{"app":"ecu_thermal","platform":"linux-sim","cycles":600,"mpc_cycles":160,"safe_point_changes":2,"published_mid_cycle":0,"view_changed_mid_cycle":0,"orphaned":1,"fallback":{"cycle":261,"values_are_defaults":1},"metric_mean":2.61964,"final_temp_c":31.346}

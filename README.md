@@ -1,6 +1,14 @@
 # QNX-Twig
 
-**Live, guarded A/B experiments for QNX 8.0 real-time loops.**
+**Live, guarded A/B experiments for QNX 8.0 real-time loops, and TwigBench,
+the host workbench that proves they are safe.**
+
+> **Evidence status.** Nothing has been compiled with `qcc` or run on QNX
+> yet: that needs the QNX SDP 8.0 licence and a target. Every result in this
+> repository comes from the Linux simulation build (`PLATFORM=linux-sim`,
+> which runs the real target code over an emulation of QNX message passing)
+> or from Monte-Carlo simulation, and is labelled that way. See
+> [docs/QNX_TARGET_VERIFICATION.md](docs/QNX_TARGET_VERIFICATION.md).
 
 Picking between two versions of a real-time component (an EMA or a Kalman
 filter, two scheduling strategies, two codecs) usually means offline
@@ -19,9 +27,14 @@ QNX-Twig runs the experiment **on the QNX target, inside the running loop**:
    telemetry window covers one variant only, and washout cycles after every
    switch are excluded from the statistics.
 3. **Deadline guardrail with no host in the loop.** When a treatment overruns its
-   per-cycle budget, the client sends a breach pulse. `twigd` handles it at the
-   *client's* priority (QNX pulse priority inheritance), rolls the flag back, and
-   records the bad value so it can't be re-applied until an operator clears it.
+   per-cycle budget, the client sends a breach pulse. By design, `twigd` handles
+   it at the *client's* priority (QNX pulse priority inheritance; not yet
+   measured on QNX). It rolls the flag back and records the bad value, so it
+   can't be re-applied until an operator clears it. The deterministic layer
+   cannot be disabled. It rolls back on:
+   - ≥ `guard` misses in one window;
+   - any miss while a new configuration warms up;
+   - ≥ `miss_budget` misses in 64 windows.
 4. **Deterministic admission control.** An experiment spec is accepted whole or
    rejected with every reason listed. Flag values must lie inside the schema the
    application declared, and the guardrail can't be turned off. This holds
@@ -36,40 +49,69 @@ QNX-Twig runs the experiment **on the QNX target, inside the running loop**:
 
 7. **Predictive tail guardrail (pWCET on the target).** `twigd` fits a Gumbel
    extreme-value model to the per-window maximum latency of the running variant
-   (measurement-based probabilistic WCET, as in MBPTA), checks independence with
-   a Wald–Wolfowitz runs test, and rolls back when the *lower* confidence bound
-   of P(window max > budget) exceeds `tail_risk_ppm`. The guardrail can act
-   **before the first deadline is missed** instead of after `guard` misses.
-   Rollback events record `mode: "predictive"` and `before_first_miss`.
-8. **Tamper-evident evidence.** Every event line carries `h`, a SHA-256 chain
-   over all previous lines. `python3 -m twig verify events.jsonl` detects any
-   edited, inserted, reordered or deleted event; `--head H` also detects a cut-off tail.
+   (measurement-based probabilistic WCET, as in MBPTA). It rolls back when the
+   *lower* confidence bound of P(window max > budget) exceeds `tail_risk_ppm`,
+   which can be **before the first deadline is missed**. It acts only when its
+   model checks pass:
+   - runs test;
+   - lag-1 autocorrelation;
+   - GEV shape ξ ≤ 0.2 (light tail);
+   - non-zero variance.
 
-### Predictive guardrail: simulation study (not a QNX measurement)
+   Otherwise it stands down, and the deterministic layer stays in charge.
+   Every `tail` event records the model status.
+8. **Tamper-evident evidence.** Every event line carries `seq` and `h`, a SHA-256
+   chain over all previous lines. Every twigctl reply carries the current
+   `{seq, head}`, and the host anchors it in its own hash-chained journal.
+   `python3 -m twig verify events.jsonl --device D` detects edited, inserted,
+   reordered or deleted events, and a log cut or rewritten after the host saw it.
+9. **Sender authorisation.** State-changing commands are accepted only from
+   root, twigd's uid, or the `-G` group, checked with `ConnectClientInfo()` on
+   the sender's connection.
 
-`python3 -m twig.evt_study --runs 400` (in `host/`) runs the same trip rule as
-`target/twigd/evt.c` on synthetic latency streams: 400 runs × 400 windows of 50
-cycles, 1.5 ms budget, defaults `tail_risk_ppm=1000`, `tail_k_milli=1000`,
-`tail_min_windows=12`.
+### What the simulations show (not QNX measurements)
 
-| Variant | Runs with a real miss | Predictive trips | Trip before first miss | Median lead |
-|---|---|---|---|---|
-| risky: 600 µs + Exp(90 µs) | 241/400 | 396/400 | 327/400 | 6 888 cycles |
-| safe: 600 µs + Exp(60 µs) | 1/400 | 1/400 | 1/400 | – |
-| heavy tail: Pareto α=3 (outside Gumbel domain) | 397/400 | 399/400 | 108/400 | 3 636 cycles |
-
-Limits: Gumbel assumes a light tail, so heavy-tailed variants are caught later
-(the miss-count guardrail still applies); the runs test only rejects obvious
-dependence. The C fit is checked against the Python twin with golden vectors
-(`target/tests/evt_test.c`, `host/tests/test_host.py`).
+| Question | Result | Source |
+|---|---|---|
+| Safe variant rolled back? | 0/400 runs (95 % CI 0–0.95 %) | [STATISTICAL_VALIDATION.md](docs/STATISTICAL_VALIDATION.md) |
+| Risky variant (true risk 2.3e-3 per window) caught? | 391/400 runs; 329 of them before any deadline miss | same |
+| Cost near the threshold | a variant at a third of the risk threshold is rolled back in 34/400 runs (8.5 %) at the default k = 1; k = 2 lowers that to 3/400 but catches only 158/400 risky runs | same |
+| Heavy tail (Pareto α = 3) | caught in 206/400 runs within 300 windows: **the main known limitation** | same |
+| A/A false-positive rate of the analyser | ≤ 5 % (within CI) for symmetric, skewed-block and drifting A/A cases | same |
+| Scenarios A–K (simulated vehicle ECU) | 12/12 PASS on linux-sim | [docs/DEMO_SCENARIOS.md](docs/DEMO_SCENARIOS.md) |
 
 ## Status, stated plainly
 
 | Item | State |
 |---|---|
-| Target code (`target/`) | Written against QNX SDP 8.0 APIs only. Not yet compiled with `qcc`: the SDP needs a myQNX licence that this repo's CI does not have. |
-| Host tooling (`host/`) | Implemented, standard library only; 67 tests pass (43 host + 24 system/acceptance) (`python3 -m pytest host/tests`). Sarvam planner/Q&A and the Flagsmith read path were checked live against the real APIs, with a stand-in twigctl in place of the target. |
-| Numbers | **None are claimed yet.** Every figure in [Evidence](#evidence) comes from `scripts/target-run.sh` running on a QNX 8.0 target, along with a provenance file (git commit and binary SHA-256 hashes). |
+| Target code (`target/`) | Written against QNX SDP 8.0 APIs. **Not yet compiled with `qcc`** (needs the licence). It builds `-Werror`-clean with gcc and clang for the Linux simulation, and its tests pass there under ASan/UBSan. |
+| TwigBench (`host/twig/bench.py`) | `doctor`, `build`, `run` (local simulation or a QNX target over ssh), `report`, `compare`; 12 scenarios with pass/fail criteria read from the target's own ledger. |
+| Host tooling (`host/`) | Standard library only; 82 tests pass (`python3 -m pytest host/tests`). Sarvam and Flagsmith integrations exist but were not re-checked against the live APIs in this pass. |
+| QNX numbers | **None are claimed.** They come from `twig bench run all --target root@<qnx>`, with provenance (git commit, binary SHA-256). |
+| Findings and fixes | [docs/ENGINEERING_FINDINGS.md](docs/ENGINEERING_FINDINGS.md), each with a status label |
+
+## Try it without QNX (Linux simulation)
+
+```bash
+make -C target PLATFORM=linux-sim
+```
+
+```bash
+make -C target PLATFORM=linux-sim check
+```
+
+```bash
+cd host && python3 -m twig bench run all --platform linux-sim
+```
+
+```bash
+python3 -m pytest -q host/tests
+```
+
+Every result says `platform: "linux-sim"`. The simulation runs the real
+twigd/libtwig code, but it has no priority inheritance, uses the Linux
+scheduler and times with `CLOCK_MONOTONIC`, so its timings say nothing about
+QNX.
 
 ## Host tooling
 
@@ -107,8 +149,9 @@ goes through one policy gateway (signed run-scoped grants, approvals for
 anything that touches a target, schema checks, budgets, redaction,
 injection flags, kill switch). Results land in a bi-temporal knowledge graph
 with provenance. The view is generated from validated components, and every
-event is in a hash-chained journal. See [docs/architecture.md](docs/architecture.md)
-for the design and the 15-track map, including what was deliberately not built.
+event is in a hash-chained journal. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+for the design, the known duplication and what was deliberately not built, and
+[docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) for the threat model.
 
 | CLI | |
 |---|---|
@@ -138,23 +181,12 @@ MCP client config (e.g. `.mcp.json`):
 {"mcpServers": {"qnx-twig": {"command": "python3", "args": ["-m", "twig", "--target", "root@qnx", "mcp"], "cwd": "host"}}}
 ```
 
-### Which hackathon themes this covers
+### Hackathon category
 
-QNX-Twig was extended with the themes from the WeMakeDevs archive that fit a QNX
-real-time target. Themes outside that domain (weddings, contact apps, climate
-monitoring, generative UI, video agents) are deliberately left out.
-
-| Archive theme | Where |
-|---|---|
-| Feature flags, A/B experiments, experiment-driven rollout, safe progressive deployment, automated incident rollback | switchback experiments in twigd, `rollout` |
-| Stale-flag detection, flag-debt elimination | `debt` |
-| Human-approved rollouts and agents, audit trails | rollout stage approval, MCP write gating, hash-chained ledgers |
-| AI SRE, root-cause investigation, observability, self-healing | `incident`, on-target predictive and reactive guardrails |
-| Agent memory (remember, recall, improve, forget), knowledge graph | `memory` |
-| MCP tools, agent harness, sandboxed and secure tool access | `mcp` |
-| RAG over docs with citations | `ask` (BM25 over `host/kb/`, citation checking) |
-| Multilingual AI | `--lang` / `TWIG_LANG` |
-| Open-source engineering, CI, docs | Apache-2.0, GitHub Actions, codelab |
+Entered in **Developer Tooling & Host Tools** (TwigBench and the twig host
+tools), with **Best Use of QNX-specific Technologies** as the bonus target.
+Not entered in Low-level Software or Robotics & Medical. The claims and the
+evidence for each are in [docs/HACKATHON_EVIDENCE.md](docs/HACKATHON_EVIDENCE.md).
 
 ## Architecture
 
@@ -191,6 +223,8 @@ monitoring, generative UI, video agents) are deliberately left out.
 | `timer_create()` + `SIGEV_PULSE_INIT` | `twigd/twigd.c` `start_tick_timer()` | Block boundaries and heartbeat as pulses into the same loop |
 | `ClockCycles()` + `SYSPAGE_ENTRY(qtime)->cycles_per_sec` | `libtwig/twig.c`, `bench/twigbench.c` | Cycle-accurate per-cycle timing |
 | `sched_param.sched_curpriority` | `twigd/twigd.c` `handler_prio()` | Records the inherited priority in every rollback event, as evidence |
+| `ConnectClientInfo()` | `twigd/twigd.c` `authorized()` | Kernel-reported sender credentials for state-changing commands |
+| `ThreadCtl(_NTO_TCTL_RUNMASK)` | `demo/ecu_thermal.c`, `demo/twigload.c` | CPU pinning for the demo and the interference generator |
 | POSIX shm + `SCHED_FIFO` + `clock_nanosleep(TIMER_ABSTIME)` | all | Deterministic periodic loop and zero-copy telemetry |
 
 ## Build and run (QNX SDP 8.0)
@@ -237,6 +271,8 @@ Nothing has to be rebuilt or restarted to change behaviour:
 |---|---|
 | Any application flag (variant, tuning knob) | `twigctl set filter kalman`, `twigctl set ema_alpha 300`, `twigctl set kf_q 80` |
 | Guardrail threshold | `twigctl config guard_misses 4` (also per experiment: `guard=`) |
+| Warm-up guard and miss budget | `twigctl config warmup_guard 1`, `twigctl config miss_budget 3` (both ≥ 1: cannot be turned off) |
+| Who may change state | `twigd -G <gid>` adds a group besides root and twigd's own uid |
 | Predictive guardrail | `twigctl config tail_risk_ppm 500`, `tail_k_milli 1500`, `tail_min_windows 16` (`tail_risk_ppm 0` turns prediction off; the miss guardrail stays) |
 | twigd heartbeat/scheduler tick | `twigctl config tick_ms 5` (the client's staleness limit and the block-report grace follow it automatically) |
 | Experiments | `twigctl start/validate/abort/clear`, with id, blocks, block_ms, washout, guard and seed |
@@ -250,6 +286,14 @@ Nothing has to be rebuilt or restarted to change behaviour:
 Fixed-size tables (16 flags, 8 clients, 200 blocks) are compile-time on purpose: shared memory and real-time paths must not allocate.
 
 ## Evidence
+
+**Simulation evidence (committed):** `docs/evidence/sim/`. It contains the
+TwigBench run of scenarios A–K on linux-sim with raw ledgers, the guardrail
+studies and the analyser calibration. It is labelled SIMULATION everywhere.
+
+**QNX evidence:** none yet. Two ways to produce it:
+- `cd host && python3 -m twig bench run all --target root@<qnx>` (scenarios A–K);
+- the original suite below.
 
 `scripts/target-run.sh` runs `scripts/on-target.sh` on the target and copies
 back `twigbench.json`, `events.jsonl`, `uname.txt`, `pidin-info.txt`,
@@ -272,12 +316,16 @@ back `twigbench.json`, `events.jsonl`, `uname.txt`, `pidin-info.txt`,
 ## Repository layout
 
 ```
+target/sim/                  Linux emulation of QNX IPC (PLATFORM=linux-sim; never QNX evidence)
+target/demo/ecu_thermal.c    simulated vehicle ECU (battery thermal, 100 Hz): the scenario demo
+target/demo/twigload.c       interference generator: CPU bursts, pulse floods
+target/tests/unit_test.c     SHA-256 vectors, histogram, schema, protocol layout
 target/include/twig/twig.h   contract: shm layout, messages, client API
 target/libtwig/twig.c        client library (real-time path)
 target/twigd/twigd.c         server: admission, switchback, guardrail, stats
 target/twigd/evt.c           on-target Gumbel pWCET fit + runs test
 target/twigd/sha256.c        SHA-256 for the hash-chained event ledger
-target/tests/evt_test.c      golden-vector test (run on target)
+target/tests/evt_test.c      golden-vector test of the EVT fit and its model checks
 target/twigctl/twigctl.c     on-target CLI (JSON output)
 target/demo/sensorfuse.c     500 Hz radar-fusion loop: ema | kalman | particle
 target/bench/twigbench.c     evidence benchmark
@@ -285,7 +333,12 @@ scripts/                     deploy + on-target evidence suite
 host/twig_analyze.py         block-level statistics and verdicts (stdlib only)
 host/twig/                   CLI: target transport, planner, grounded Q&A, Flagsmith sync, HTML report,
                              memory, incident, debt, rollout, mcp, ledger, evt (+ evt_study)
+host/twig/bench.py, scenarios.py   TwigBench and scenarios A–K
+host/twig/calibration.py     Monte-Carlo calibration of the analyser's tests
 host/kb/                     curated QNX 8.0 knowledge notes with doc links
+docs/                        ENGINEERING_FINDINGS, TEST_MATRIX, QNX_TARGET_VERIFICATION,
+                             STATISTICAL_VALIDATION, SECURITY_MODEL, ARCHITECTURE,
+                             DEMO_SCENARIOS, HACKATHON_EVIDENCE; evidence/sim/
 docs/codelab.md              30-minute tutorial
 docs/demo-script.md          3-minute video script
 ```

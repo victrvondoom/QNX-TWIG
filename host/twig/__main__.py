@@ -59,11 +59,38 @@ def _out(obj) -> None:
 
 def _target(a) -> Target:
     if a.local:
-        return Target(local_runner(), a.bindir)
-    host = a.target or os.environ.get("TWIG_TARGET")
-    if not host:
-        sys.exit("twig: set --target user@host (or TWIG_TARGET), or use --local on the QNX target")
-    return Target(ssh_runner(host), a.bindir)
+        t, device = Target(local_runner(), a.bindir), "local"
+    else:
+        device = a.target or os.environ.get("TWIG_TARGET")
+        if not device:
+            sys.exit("twig: set --target user@host (or TWIG_TARGET), or use --local on the QNX target")
+        t = Target(ssh_runner(device), a.bindir)
+    _anchor_into_store(t, device)
+    return t
+
+
+def _anchor_into_store(t: Target, device: str) -> None:
+    """Every ledger head this CLI sees is anchored in the host store
+    ($TWIG_DB, default ~/.twig/twig.db) under the device name, so
+    `twig verify events.jsonl --device <same name>` can check it later.
+    TWIG_NO_ANCHOR=1 turns this off (e.g. on a read-only host)."""
+    if os.environ.get("TWIG_NO_ANCHOR"):
+        return
+    state: dict = {}
+
+    def on_ledger(led):
+        try:
+            if "s" not in state:
+                from .journal import Journal
+                from .store import Store
+                st = Store()
+                st.migrate()
+                state["s"], state["j"] = st, Journal(st)
+            from .system import record_anchor
+            record_anchor(state["s"], state["j"], device, led)
+        except Exception as e:  # noqa: BLE001 - anchoring must not break the command; say so
+            print(f"twig: warning: could not anchor the target ledger head: {type(e).__name__}: {e}", file=sys.stderr)
+    t.on_ledger = on_ledger
 
 
 def _spec(argv: list[str]) -> Spec:

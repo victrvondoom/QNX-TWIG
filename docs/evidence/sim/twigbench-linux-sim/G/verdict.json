@@ -1,0 +1,77 @@
+{
+  "scenario": "G",
+  "title": "IPC pressure",
+  "verdict": "PASS",
+  "platform": "linux-sim",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "forged pulses rejected",
+      "ok": true,
+      "evidence": "398093 forged pulses rejected (load sent 398093) in 401 ledger lines"
+    },
+    {
+      "criterion": "ledger growth bounded",
+      "ok": true,
+      "evidence": "401 pulse_rejected lines (coalesced per tick)"
+    },
+    {
+      "criterion": "twigd responsive during the flood",
+      "ok": true,
+      "evidence": "5/5 status calls ok during the flood"
+    },
+    {
+      "criterion": "ECU telemetry kept flowing",
+      "ok": true,
+      "evidence": "40 windows (expected about 40)"
+    },
+    {
+      "criterion": "no telemetry loss",
+      "ok": true,
+      "evidence": "0 drop/torn/invalid events"
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 450,
+        "chains": 1,
+        "head": "9947369041be121b91ba8ba7283765728dce3f5fd8f489a49bbdfd3eac47652d",
+        "seq": 449,
+        "anchor": {
+          "seq": 448,
+          "head": "5a5a4b1ce2ae4c585db654c40737f77fb2da5919a0c4f7982edd05c18a931550"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 40,
+    "cycles": 800,
+    "deadline_misses": 0,
+    "max_cycle_us": 12.337,
+    "p99_window_p99_us": 14.336,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 450,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "linux-sim",
+      "cycles": 800,
+      "mpc_cycles": 0,
+      "safe_point_changes": 0,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 2.30522,
+      "final_temp_c": 30.942
+    }
+  },
+  "seconds": 8.3
+}

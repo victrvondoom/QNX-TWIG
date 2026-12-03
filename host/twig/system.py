@@ -54,6 +54,29 @@ class Capabilities:
         return {n: self.enabled(n, user) for n in sorted(names)}
 
 
+def record_anchor(store: Store, journal: Journal, device: str, led: dict) -> dict | None:
+    """Record a target ledger head the host observed (from `twigctl status`
+    and every command reply). The anchor goes into the host's own hash-
+    chained journal, so truncating or rewriting twigd's events.jsonl after
+    the fact is detectable: `twig verify FILE --device D` checks the file
+    still contains every anchored head (ledger.contains). Used by the
+    console and workflows (System.anchor) and by the direct CLI."""
+    try:
+        seq, head = int(led.get("seq") or 0), str(led.get("head") or "")
+    except (TypeError, ValueError):
+        return None
+    if not seq or len(head) != 64:
+        return None
+    last = store.one("SELECT seq, head FROM anchors WHERE device=? ORDER BY id DESC LIMIT 1", (device,))
+    if last and last["seq"] == seq and last["head"] == head:
+        return None
+    e = journal.append("ledger_anchor", actor="host", subject=device, seq=seq, head=head,
+                       restarted=bool(last and seq < last["seq"]))
+    store.x("INSERT INTO anchors (device, seq, head, t, journal_seq) VALUES (?,?,?,?,?)",
+            (device, seq, head, time.time(), (e or {}).get("seq")))
+    return {"device": device, "seq": seq, "head": head}
+
+
 class System:
     def __init__(self, db: str | None = None, devices: dict | None = None, llm=None, use_llm: bool | None = None,
                  memory_path: str | None = None, sources: list[str] | None = None, policy: dict | None = None,
@@ -96,25 +119,7 @@ class System:
         return Target(local_runner() if host == "local" else ssh_runner(host), bindir)
 
     def anchor(self, device: str, led: dict) -> dict | None:
-        """Record a target ledger head the host observed (from `twigctl status`
-        and every command reply). The anchor goes into the host's own hash-
-        chained journal, so truncating or rewriting twigd's events.jsonl after
-        the fact is detectable: `twig ledger verify FILE --device D` checks the
-        file still contains every anchored head (ledger.contains)."""
-        try:
-            seq, head = int(led.get("seq") or 0), str(led.get("head") or "")
-        except (TypeError, ValueError):
-            return None
-        if not seq or len(head) != 64:
-            return None
-        last = self.store.one("SELECT seq, head FROM anchors WHERE device=? ORDER BY id DESC LIMIT 1", (device,))
-        if last and last["seq"] == seq and last["head"] == head:
-            return None
-        e = self.journal.append("ledger_anchor", actor="host", subject=device, seq=seq, head=head,
-                                restarted=bool(last and seq < last["seq"]))
-        self.store.x("INSERT INTO anchors (device, seq, head, t, journal_seq) VALUES (?,?,?,?,?)",
-                     (device, seq, head, time.time(), (e or {}).get("seq")))
-        return {"device": device, "seq": seq, "head": head}
+        return record_anchor(self.store, self.journal, device, led)
 
     def anchors(self, device: str) -> list[dict]:
         return self.store.q("SELECT seq, head, t, journal_seq FROM anchors WHERE device=? ORDER BY id", (device,))

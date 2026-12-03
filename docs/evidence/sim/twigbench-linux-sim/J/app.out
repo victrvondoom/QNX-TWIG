@@ -1,0 +1,1 @@
+ecu_thermal: linux-sim, 100 Hz, budget 2000 us, prio 40

@@ -1,0 +1,88 @@
+{
+  "scenario": "E",
+  "title": "Heavy-tail stress",
+  "verdict": "PASS",
+  "platform": "linux-sim",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "predictive layer acts only with a valid model",
+      "ok": true,
+      "evidence": {
+        "model_status_seen": [
+          "dependent",
+          "heavy_tail"
+        ],
+        "xi_max": 0.796,
+        "predictive_rollbacks": 0
+      }
+    },
+    {
+      "criterion": "feature protected",
+      "ok": true,
+      "evidence": "rolled back by the budget layer"
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 92,
+        "chains": 1,
+        "head": "488ffa527089efe046106f2d38bd1367826d7b84dab737664073c7d393efb581",
+        "seq": 91,
+        "anchor": {
+          "seq": 90,
+          "head": "1c76c59a73e4803a3eb0caebe66207a0361455e9a589c8b884d205728dce41f4"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 76,
+    "cycles": 1500,
+    "deadline_misses": 3,
+    "max_cycle_us": 3455.456,
+    "p99_window_p99_us": 3670.016,
+    "rollbacks": [
+      {
+        "key": "ctl",
+        "from": 1,
+        "to": 0,
+        "mode": "budget"
+      },
+      {
+        "key": "mpc_horizon",
+        "from": 200,
+        "to": 32,
+        "mode": "budget"
+      }
+    ],
+    "rollback_applied": [
+      {
+        "latency_us": 96561.5,
+        "detect_us": 86963.0,
+        "before_first_miss": 0
+      }
+    ],
+    "ledger_events": 92,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "linux-sim",
+      "cycles": 1500,
+      "mpc_cycles": 680,
+      "safe_point_changes": 2,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 1.42177,
+      "final_temp_c": 30.268
+    }
+  },
+  "seconds": 15.3
+}

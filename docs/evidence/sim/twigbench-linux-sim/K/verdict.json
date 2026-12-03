@@ -1,0 +1,107 @@
+{
+  "scenario": "K",
+  "title": "Command authorisation by sender credentials",
+  "verdict": "PASS",
+  "platform": "linux-sim",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "other user's set refused",
+      "ok": true,
+      "evidence": [
+        "not permitted: state-changing commands need root, twigd's uid or the -G group"
+      ]
+    },
+    {
+      "criterion": "other user's clear refused",
+      "ok": true,
+      "evidence": [
+        "not permitted: state-changing commands need root, twigd's uid or the -G group"
+      ]
+    },
+    {
+      "criterion": "other user's status allowed",
+      "ok": true,
+      "evidence": {
+        "ok": true
+      }
+    },
+    {
+      "criterion": "refusal logged with the sender's uid",
+      "ok": true,
+      "evidence": [
+        {
+          "t": 2624478864681,
+          "seq": 6,
+          "ev": "command_denied",
+          "count": 1,
+          "last_pid": 7850,
+          "last_uid": 65534,
+          "h": "bacc5f34f924bcfa191f1a64ba6c13ff4e54e07777a8d26ff6b13304ae7f09a6"
+        }
+      ]
+    },
+    {
+      "criterion": "owner's set accepted",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "gen": 1,
+        "exp": {
+          "id": "",
+          "state": "idle",
+          "block": 0,
+          "blocks": 0,
+          "trips": 0
+        },
+        "ledger": {
+          "seq": 7,
+          "head": "ca6fa76a02b021a56102a03eb79fdbd4afd55208e0061191408e5607dfb789ac"
+        }
+      }
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 36,
+        "chains": 1,
+        "head": "f1246379d69d8f1b5283f75b1066ed221ec85e80d623374c1998573d0c9dc6bb",
+        "seq": 35,
+        "anchor": {
+          "seq": 34,
+          "head": "a6d51b3fe42ebf2c1c8dff799f73b9ba62b5a241a1f7c41573cf1e343e3af465"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 26,
+    "cycles": 500,
+    "deadline_misses": 0,
+    "max_cycle_us": 28.666,
+    "p99_window_p99_us": 28.672,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 36,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "linux-sim",
+      "cycles": 500,
+      "mpc_cycles": 0,
+      "safe_point_changes": 1,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 2.90428,
+      "final_temp_c": 31.643
+    }
+  },
+  "seconds": 5.3
+}

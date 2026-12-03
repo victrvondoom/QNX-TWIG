@@ -1,0 +1,52 @@
+{
+  "scenario": "F",
+  "title": "Supervisor failure (twigd killed)",
+  "verdict": "PASS",
+  "platform": "linux-sim",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "fell back to declared defaults",
+      "ok": true,
+      "evidence": {
+        "orphaned": 1,
+        "fallback": {
+          "cycle": 261,
+          "values_are_defaults": 1
+        }
+      }
+    },
+    {
+      "criterion": "loop kept running",
+      "ok": true,
+      "evidence": "600 cycles of 600"
+    }
+  ],
+  "measurements": {
+    "windows": 13,
+    "cycles": 241,
+    "deadline_misses": 0,
+    "max_cycle_us": 23.318,
+    "p99_window_p99_us": 24.576,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 18,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "linux-sim",
+      "cycles": 600,
+      "mpc_cycles": 160,
+      "safe_point_changes": 2,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 1,
+      "fallback": {
+        "cycle": 261,
+        "values_are_defaults": 1
+      },
+      "metric_mean": 2.61964,
+      "final_temp_c": 31.346
+    }
+  },
+  "seconds": 6.3
+}

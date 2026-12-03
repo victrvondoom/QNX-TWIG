@@ -1,0 +1,43 @@
+# Test matrix
+
+What each check covers, where it runs, and what a pass does and does not
+prove. "linux-sim" means the real target C code built against the Linux
+emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
+
+| Layer | What runs | Where | Command | Last result |
+|---|---|---|---|---|
+| Target C, pure logic | SHA-256 FIPS vectors, latency histogram, schema validation, protocol layout (`target/tests/unit_test.c`) | Linux (any) | `make -C target PLATFORM=linux-sim check` | pass (gcc 13, clang) |
+| Target C, EVT fit | Gumbel fit, runs test, r1, PWM ξ, model status on 5 golden series (`target/tests/evt_test.c`) | Linux | same | pass |
+| Target C, memory safety | both of the above under ASan and UBSan | Linux | `make -C target PLATFORM=linux-sim SAN=1 OUT=build/linux-sim-san check` | pass |
+| Target C, compile hygiene | `-Wall -Wextra -Wshadow -Wformat=2 -Werror`, printf attributes, gcc and clang | Linux | CI matrix | clean |
+| Target C, **QNX build** | `qcc` for x86_64 and aarch64le | QNX SDP 8.0 host | `make -C target ARCH=x86_64` | **BLOCKED** (no licence) |
+| C ↔ Python twin | the C fit and `host/twig/evt.py` agree on every golden series | Linux | `pytest host/tests/test_evt_c.py` | pass |
+| Scenarios A–K, end to end | twigd, twigctl, ecu_thermal and twigload processes; criteria read the ledger | linux-sim | `cd host && python3 -m twig bench run all --platform linux-sim` | **12/12 PASS** (`docs/evidence/sim/twigbench-linux-sim/`) |
+| Scenarios A–K, **on QNX** | same scripts, run on the target over ssh | QNX 8.0 | `... bench run all --target root@<ip>` | **not run** (BLOCKED) |
+| Scenario A in the test suite | full pipeline smoke test (build output → run → judge) | linux-sim | `pytest host/tests/test_bench.py` | pass |
+| Scenario definitions | every script parses (`sh -n`); judge verdict logic; anchor and tamper detection on synthetic ledgers | Linux | `pytest host/tests/test_bench.py` | pass |
+| Guardrail decision rules | Monte-Carlo with ground truth: 7 scenarios × 400 runs × 300 windows; k = 1, k = 2, deterministic only | Linux | `python3 -m twig.evt_study ...` (STATISTICAL_VALIDATION.md) | reproduced byte-identical |
+| Guardrail study regression | smaller study (40 runs) with asserted bounds | Linux | `pytest host/tests/test_host.py -k evt_study` | pass |
+| Analyser calibration | A/A false-positive rate and power for t-test and mSPRT, 4000 reps per cell | Linux | `python3 -m twig.calibration` | reproduced byte-identical |
+| Analyser | statistics, verdicts, p-value floor and formatting, report | Linux | `pytest host/tests/test_analyze.py host/tests/test_host.py` | pass |
+| Host security | key file, stream tickets, URL tokens refused, persistent rate limit, timeouts and cancellation, ID-bound abort, leases, per-run concurrency, ledger anchors | Linux | `pytest host/tests/test_hardening.py` | pass (9) |
+| Host system | the workflow acceptance criteria (approvals, crash resume, dead letters, injection flags, KG, journal, HTTP auth, MCP) | Linux, simulated targets (`host/twig/sim.py`) | `pytest host/tests/test_system.py` | pass (22) |
+| Fleet operations | memory, incident, debt, rollout, MCP standalone | Linux, simulated targets | `pytest host/tests/test_ops.py` | pass (12) |
+| Agent evals | intent 14/14, planner 6/6, workflow 7/7 | Linux, simulated targets, no LLM | `cd host && python3 -m twig eval all` | 1.0 / 1.0 / 1.0 |
+| Live LLM (Sarvam) | planner and Q&A against the real API | needs `SARVAM_API_KEY` | `python3 -m twig plan ...` | **not re-run in this pass** |
+| Live Flagsmith | read path and refusal write-back | needs `FLAGSMITH_ENVIRONMENT_KEY` | `python3 -m twig flagsmith-sync ...` | **not re-run in this pass** |
+| Web UI in a browser | layout, voice, EventSource reconnect with tickets | browser | manual | `node --check` only; **not browser-tested in this pass** |
+
+Totals: 82 pytest tests (`python3 -m pytest -q host/tests`), 2 C test
+programs and 12 scenarios.
+
+## What a pass does not prove
+
+- **No QNX behaviour is verified.** Priority inheritance, `ClockCycles()`
+  timing, pulse-pool limits, `ConnectClientInfo()` field layout and
+  SCHED_FIFO interference all need a QNX run (QNX_TARGET_VERIFICATION.md).
+- Scenario timing in linux-sim depends on the host. On shared CI runners,
+  isolated deadline misses from preemption occur, so the CI TwigBench job is
+  non-gating and uploads its verdicts as an artefact.
+- The host system tests use a simulated twigd (`host/twig/sim.py`), so they
+  test the host's logic, not the target's.

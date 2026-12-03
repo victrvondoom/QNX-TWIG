@@ -1,0 +1,2 @@
+ecu_thermal: linux-sim, 100 Hz, budget 2000 us, prio 40
+{"app":"ecu_thermal","platform":"linux-sim","cycles":1500,"mpc_cycles":680,"safe_point_changes":2,"published_mid_cycle":0,"view_changed_mid_cycle":0,"orphaned":0,"fallback":{"cycle":0,"values_are_defaults":-1},"metric_mean":1.42177,"final_temp_c":30.268}

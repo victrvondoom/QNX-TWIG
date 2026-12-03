@@ -1,0 +1,1 @@
+{"ok":true,"clients":[{"slot":0,"app":"ecu_thermal","pid":7450,"period_ns":10000000,"budget_ns":2000000,"window_cycles":20,"guard_misses":1}]}

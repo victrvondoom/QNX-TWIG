@@ -208,10 +208,12 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--tail-min", type=int, default=12)
     ap.add_argument("--k", type=float, default=1.0)
+    ap.add_argument("--miss-budget", type=int, default=3, help="misses per `keep` windows (ablation: a huge value disables it)")
     ap.add_argument("--no-predictive", action="store_true", help="deterministic layer only (ablation)")
     ap.add_argument("--out")
     a = ap.parse_args(argv)
-    r = study(a.runs, a.windows, a.seed, a.jobs, tail_min=a.tail_min, k=a.k, predictive=not a.no_predictive)
+    r = study(a.runs, a.windows, a.seed, a.jobs, tail_min=a.tail_min, k=a.k, predictive=not a.no_predictive,
+              miss_budget=a.miss_budget)
     text = json.dumps(r, indent=2)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:

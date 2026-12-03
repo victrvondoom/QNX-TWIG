@@ -1,0 +1,72 @@
+{
+  "scenario": "A",
+  "title": "Normal operation",
+  "verdict": "PASS",
+  "platform": "linux-sim",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "telemetry windows flow",
+      "ok": true,
+      "evidence": "30 windows (expected about 30)"
+    },
+    {
+      "criterion": "no telemetry loss",
+      "ok": true,
+      "evidence": "0 drop/torn/invalid events"
+    },
+    {
+      "criterion": "no deadline misses at baseline",
+      "ok": true,
+      "evidence": "0 deadline misses at baseline"
+    },
+    {
+      "criterion": "no rollback",
+      "ok": true,
+      "evidence": "0 rollback events"
+    },
+    {
+      "criterion": "ledger verifies and matches the anchored head",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 38,
+        "chains": 1,
+        "head": "6f9d8159ff5db86b88b3e64580376263357053443e70a17ce53f1918d328106d",
+        "seq": 37,
+        "anchor": {
+          "seq": 36,
+          "head": "62393d95522a873ada27ec2c293768a5103f9099a9970e5bf4f26e3c86af1a22"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 30,
+    "cycles": 600,
+    "deadline_misses": 0,
+    "max_cycle_us": 16.54,
+    "p99_window_p99_us": 20.48,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 38,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "linux-sim",
+      "cycles": 600,
+      "mpc_cycles": 0,
+      "safe_point_changes": 0,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 2.61964,
+      "final_temp_c": 31.346
+    }
+  },
+  "seconds": 6.3
+}

@@ -6,7 +6,7 @@
  * is a Twig flag, so it can be A/B tested live, at cycle boundaries, under a
  * deadline guardrail:
  *   filter       enum {ema, kalman, particle}   default ema
- *   pf_particles int  [64, 50000]               default 1000
+ *   pf_particles int  [64, 400000]              default 1000
  *   gate         bool (Kalman innovation gate)  default false
  *   ema_alpha    int  permille [10, 900]        default 150
  *   kf_q         int  accel density x10 [1,1000] default 40
@@ -14,8 +14,12 @@
  * The scenario (noise, outliers) is set on the command line.
  * Quality metric reported per cycle: squared range error (m^2).
  *
+ * sensorfuse -b BUDGET -H PCT measures the particle filter on THIS machine and
+ * prints the particle count whose update takes about PCT % of the budget, so
+ * a demo's "overruns the deadline" holds on any CPU (QEMU, board, laptop).
+ *
  * usage: sensorfuse [-p prio] [-P period_us] [-b budget_us] [-w window] [-d seconds]
- *                   [-s seed] [-n noise_sd_m] [-o outlier_prob]
+ *                   [-s seed] [-n noise_sd_m] [-o outlier_prob] | -H pct_of_budget
  */
 #include <twig/twig.h>
 
@@ -32,7 +36,7 @@
 
 enum { F_FILTER, F_PARTICLES, F_GATE, F_EMA_ALPHA, F_KF_Q };
 enum { EMA, KALMAN, PARTICLE };
-#define PF_MAX 50000
+#define PF_MAX 400000
 
 static const twig_decl_t FLAGS[] = {
     { .key = "filter", .type = TWIG_ENUM, .nvariants = 3, .def = EMA,
@@ -125,6 +129,34 @@ static double run_particle(double z, double dt, int n)
     return est;
 }
 
+static int cmp_u64(const void *a, const void *b)
+{
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+/* Median time of one particle-filter update at N0 particles, scaled. */
+static long calibrate_particles(double pct, uint64_t budget_us)
+{
+    enum { REPS = 15, N0 = 2000 };
+    uint64_t ns[REPS];
+    volatile double sink = run_particle(50.0, 0.002, N0);      /* initialise */
+    for (int r = 0; r < REPS; r++) {
+        struct timespec a, b;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        sink += run_particle(50.0 + 0.1 * r, 0.002, N0);
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        ns[r] = (uint64_t)(b.tv_sec - a.tv_sec) * 1000000000ull + (uint64_t)b.tv_nsec - (uint64_t)a.tv_nsec;
+    }
+    (void)sink;
+    qsort(ns, REPS, sizeof ns[0], cmp_u64);
+    double per = (double)(ns[REPS / 2] ? ns[REPS / 2] : 1) / N0;
+    double n = pct / 100.0 * (double)budget_us * 1000.0 / per;
+    fprintf(stderr, "{\"calibration\":\"sensorfuse\",\"ns_per_particle\":%.2f,\"budget_us\":%llu,"
+                    "\"pct\":%.1f,\"particles\":%.0f}\n", per, (unsigned long long)budget_us, pct, n);
+    return n < 64 ? 64 : n > PF_MAX ? PF_MAX : (long)n;
+}
+
 /* ---------------------------------------------------------------- main -- */
 
 int main(int argc, char **argv)
@@ -132,9 +164,9 @@ int main(int argc, char **argv)
     int prio = 50, opt;
     uint64_t period_us = 2000, budget_us = 300;
     uint32_t window = 50;
-    double seconds = 0;
+    double seconds = 0, cal_pct = -1;
     rng_s = 0x9E3779B97F4A7C15ull;
-    while ((opt = getopt(argc, argv, "p:P:b:w:d:s:n:o:")) != -1) {
+    while ((opt = getopt(argc, argv, "p:P:b:w:d:s:n:o:H:")) != -1) {
         switch (opt) {
         case 'p': prio = atoi(optarg); break;
         case 'P': period_us = strtoull(optarg, NULL, 10); break;
@@ -144,8 +176,9 @@ int main(int argc, char **argv)
         case 's': rng_s = strtoull(optarg, NULL, 10) | 1u; break;
         case 'n': noise_sd = atof(optarg); break;
         case 'o': outlier_p = atof(optarg); break;
+        case 'H': cal_pct = atof(optarg); break;
         default:
-            fprintf(stderr, "usage: sensorfuse [-p prio] [-P period_us] [-b budget_us] [-w window] [-d s] [-s seed] [-n noise] [-o outlier_p]\n");
+            fprintf(stderr, "usage: sensorfuse [-p prio] [-P period_us] [-b budget_us] [-w window] [-d s] [-s seed] [-n noise] [-o outlier_p] | -H pct_of_budget\n");
             return 2;
         }
     }
@@ -155,6 +188,10 @@ int main(int argc, char **argv)
         return 2;
     }
     R = noise_sd * noise_sd;
+    if (cal_pct >= 0) {
+        printf("%ld\n", calibrate_particles(cal_pct, budget_us));
+        return 0;
+    }
     struct sched_param sp = { .sched_priority = prio };
     int rc = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
     if (rc) fprintf(stderr, "sensorfuse: SCHED_FIFO %d: %s (continuing)\n", prio, strerror(rc));

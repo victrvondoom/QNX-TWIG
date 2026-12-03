@@ -128,7 +128,9 @@ def test_debt_worklist():
     assert ("not_running", "ema_alpha") in kinds             # declared in sensorfuse.c, not in this catalog
     assert ("untested_knob", "pf_particles") in kinds
     pend = next(i for i in r["items"] if i["kind"] == "rollout_pending")
-    assert pend["where"] and pend["where"][0].endswith("sensorfuse.c:38")
+    src = os.path.join(os.path.dirname(__file__), "..", "..", "target", "demo", "sensorfuse.c")
+    line = next(i for i, l in enumerate(open(src), 1) if '.key = "filter"' in l)
+    assert pend["where"] and pend["where"][0].endswith(f"sensorfuse.c:{line}")
 
 
 # ----------------------------------------------------------------- rollout --

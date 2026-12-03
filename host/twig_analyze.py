@@ -248,7 +248,31 @@ def summarise(path: str, higher_is_better: bool = False) -> dict:
                               "false_positives": sum(1 for r in aa if r["metric"]["p"] < ALPHA)},
            "drops": sum(e.get("lost", 0) for e in other if e.get("ev") == "drop"),
            "torn": sum(1 for e in other if e.get("ev") == "torn"),
+           # per application: twigbench's microbenchmark deliberately floods its
+           # own ring, which must not be read as the application losing data
+           "by_app": _by_app(applied, other),
            "admission_rejections": [e for e in other if e.get("ev") == "admission" and not e.get("ok")]}
+    return out
+
+
+def _by_app(applied: list[dict], other: list[dict]) -> dict:
+    out: dict = {}
+    def slot(app):
+        return out.setdefault(app or "?", {"windows_dropped": 0, "torn_reads": 0, "rollbacks": 0,
+                                           "rollback_latency_us": []})
+    for e in other:
+        if e.get("ev") == "drop":
+            slot(e.get("app"))["windows_dropped"] += e.get("lost", 0)
+        elif e.get("ev") == "torn":
+            slot(e.get("app"))["torn_reads"] += 1
+    for a in applied:
+        x = slot(a.get("app"))
+        x["rollbacks"] += 1
+        x["rollback_latency_us"].append(a["latency_us"])
+    for x in out.values():
+        lat = sorted(x.pop("rollback_latency_us"))
+        x["rollback_latency_us"] = {"n": len(lat), "p50": lat[len(lat) // 2] if lat else None,
+                                    "max": lat[-1] if lat else None}
     return out
 
 
@@ -259,15 +283,25 @@ def markdown(s: dict) -> str:
         m, l = r.get("metric", {}), r.get("latency_p99", {})
         fmt = lambda v, f: (f % v) if isinstance(v, (int, float)) else "–"
         lines.append(f"| {r['id']} | {r['key']} | {r['control_name']}→{r['treatment_name']} | {r['pairs']} | "
-                     f"{fmt(m.get('delta_pct'), '%+.1f')} | {fmt(m.get('p'), '%.3g')} | "
-                     f"{fmt(m.get('p_always_valid'), '%.3g')} | "
+                     f"{fmt(m.get('delta_pct'), '%+.1f')} | {fmt_p(m.get('p'))} | "
+                     f"{fmt_p(m.get('p_always_valid'))} | "
                      f"{fmt(l.get('control_ns', 0) / 1000 if l else None, '%.1f')}→"
                      f"{fmt(l.get('treatment_ns', 0) / 1000 if l else None, '%.1f')} | **{r['verdict']}** |")
     rb, aa = s["rollback_latency_us"], s["aa_calibration"]
-    lines += ["", f"- On-target rollback latency (first deadline miss → safe variant running): "
+    lines += ["", f"- On-target rollback latency, all applications (first deadline miss → safe variant running): "
                   f"n={rb['n']}, p50={rb['p50']} µs, max={rb['max']} µs",
-              f"- A/A calibration: {aa['false_positives']}/{aa['n']} false positives at α={ALPHA}",
-              f"- Telemetry windows dropped: {s['drops']}, torn reads: {s['torn']}"]
+              f"- A/A calibration: {aa['false_positives']}/{aa['n']} false positives at α={ALPHA}"
+              if aa["n"] else "- A/A calibration: no A/A experiments in this log",
+              "", "| application | rollbacks | rollback latency p50 / max (µs) | windows dropped | torn reads |",
+              "|---|---|---|---|---|"]
+    for app, x in sorted(s.get("by_app", {}).items()):
+        r = x["rollback_latency_us"]
+        lines.append(f"| {app} | {x['rollbacks']} | {r['p50'] if r['n'] else '–'} / {r['max'] if r['n'] else '–'} | "
+                     f"{x['windows_dropped']} | {x['torn_reads']} |")
+    if "twigbench" in s.get("by_app", {}):
+        lines.append("\n*twigbench* is the microbenchmark: it runs cycles back to back on purpose, so it "
+                     "overflows its own telemetry ring, and its rollbacks are its 50 timed trials. "
+                     "Application rows are the ones to judge.")
     return "\n".join(lines)
 
 

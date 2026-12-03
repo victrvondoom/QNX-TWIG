@@ -160,7 +160,8 @@ def render(events_path: str, title: str = "QNX-Twig experiment report", transcri
              ("guardrail rollbacks", sum(1 for e in events if e.get("ev") == "rollback")),
              ("max rollback latency", f"{rb['max']:.0f} µs" if rb["max"] is not None else "–"),
              ("A/A false positives", f"{aa['false_positives']}/{aa['n']}" if aa["n"] else "–"),
-             ("windows lost", s["drops"])]
+             ("windows lost (applications)", sum(x["windows_dropped"] for a, x in s.get("by_app", {}).items()
+                                                 if a != "twigbench"))]
     h = [f"<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
          f"<title>{_e(title)}</title><style>{CSS}</style><main><h1>{_e(title)}</h1>"
          f"<div class='sub'>twigd {_e(start.get('version', '?'))} · name {_e(start.get('name', '?'))} · "

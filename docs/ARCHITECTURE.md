@@ -8,6 +8,27 @@ Two halves:
 
 The target is the authority. The host proposes, measures and records.
 
+## Repository map
+
+```
+target/include/twig/twig.h   the contract: shm layout, messages, client API
+target/libtwig/twig.c        client library (the real-time path)
+target/twigd/twigd.c         supervisor: admission, switchback, guardrail, ledger, auth
+target/twigd/evt.c           predictive tail-risk early warning (Gumbel fit + model checks)
+target/twigctl/twigctl.c     on-target CLI (JSON replies carrying {seq, head})
+target/demo/sensorfuse.c     500 Hz radar fusion: ema | kalman | particle (-H calibration)
+target/demo/ecu_thermal.c    simulated vehicle ECU for scenarios A–K; twigload.c interference
+target/bench/twigbench.c     overhead, MsgSend round trip, on-target rollback benchmark
+target/sim/                  Linux emulation of QNX IPC (linux-sim; never QNX evidence)
+target/tests/                C unit tests: SHA-256, histogram, schema, EVT fit
+scripts/evidence.sh          one command: build, deploy, demo, collect, verify, report
+scripts/demo.sh              the three-minute demo, run on the target
+host/twig/bench.py, scenarios.py   TwigBench and scenarios A–K
+host/twig_analyze.py         block-level statistics and verdicts
+host/twig/                   verify, report, evt twin, studies, plus the supporting host tools
+docs/evidence/sim/           committed SIMULATION evidence
+```
+
 ## Target (`target/`)
 
 ```
@@ -27,8 +48,10 @@ The target is the authority. The host proposes, measures and records.
   statistics, admission control over the whole spec.
 - **Two-layer guardrail** on every window of a non-default configuration:
   1. *deterministic* (always on): window guard, warm-up guard, sliding miss budget;
-  2. *predictive* (optional): Gumbel MBPTA fit, used only when its model checks
-     pass (independence, light tail, variance).
+  2. *predictive tail-risk early warning* (optional): a Gumbel fit to recent
+     window maxima, used only when its model checks pass (independence, light
+     tail, variance). It may roll back before the first miss. It is not a
+     certified WCET bound (STATISTICAL_VALIDATION.md).
 
   A rollback restores safe values at the next safe point and latches the bad
   values. STATISTICAL_VALIDATION.md has the trip rules and their measured rates.
@@ -87,25 +110,24 @@ host can bypass them.
 | `evt.py`, `evt_study.py`, `calibration.py` | Python twin of the on-target EVT fit; ground-truth Monte-Carlo of the guardrail; calibration of the analyser's tests. |
 | `ledger.py` | The one hash-chain rule, shared by twigd's ledger checks, the journal and `AuditLog` files; `verify`, `contains`. |
 
-## The 15 tracks mapped onto this product
+## Supporting capabilities
 
-| # | Track | State | Where |
-|---|---|---|---|
-| 01 | Temporal KG, persistent intelligence, GraphRAG | **Built** | `kg.py`. Episodic, semantic, procedural and temporal memory kinds; working memory is the run's step results. Provenance, confidence, scope, owner, retention on every fact. |
-| 02 | Multi-agent workforce, durable orchestration | **Built** | `workflow.py`. Research, planner, executor, verifier, data, monitor, optimizer, security and presenter agents, each with its own grant; structured step results only. A2A is not implemented: MCP is the interoperability surface. |
-| 03 | Secure agent OS, MCP governance | **Built** | `security.py`, `mcp.py`. |
-| 04 | Self-healing data acquisition | **Built for this domain** | `datasets.py`. The "sources" are QNX targets' event logs, not websites. Web scraping was not added: it has no role in a real-time control product. |
-| 05 | Data intelligence fabric and governance | **Built** | lineage in the KG, quality scores, scopes, retention GC, PII scrubbing of human text. |
-| 06 | Observability, evaluation, improvement | **Built** | `telemetry.py`, `evals.py`, `System.metrics()`, procedure success rates. |
-| 07 | Generative UI | **Built** | `ui.py`, `web/`. |
-| 08 | Multilingual voice | **Built (browser speech)** | Web Speech API for speech-to-text and text-to-speech, Sarvam LLM for Hindi and Tamil answers. Not full-duplex audio streaming on the server. |
-| 09 | Feature intelligence, experimentation | **Core product** | twigd switchback experiments, predictive guardrail, evidence-gated staged rollouts with automatic revert, and per-user/role/org capabilities with percentage rollout (`system.Capabilities`). |
-| 10 | Environmental and resource systems | **Not built** | No honest connection to this product and no real data source. |
-| 11 | Personal and enterprise automation | **Partial** | Tenancy scopes and approval queues exist. Email/calendar connectors were not added (no relevant workflow). |
-| 12 | Collaboration | **Built** | Shared runs, approvals with conflict detection and optional four-eyes rule, comments, presence, live activity. |
-| 13 | Cloud-native backend | **Right-sized** | Durable worker, idempotent steps, DLQ, migrations, health endpoint, backup. No Kubernetes: one process and SQLite fit the workload. |
-| 14 | Reusable skills, developer ecosystem | **Built** | Skill registry with schemas and evals, plugin loader, CLI, CI, MCP. |
-| 15 | Multimodal research | **Not built** | No video, image or audio sources in this domain. Timestamped evidence and cross-source conflict detection exist for event logs and KG facts. |
+These host features support the core (guarded experiments on the target).
+None of them can change a target without passing twigd's admission control.
+
+| Capability | State | Where |
+|---|---|---|
+| Experiment memory and temporal knowledge graph (provenance, validity intervals, GraphRAG context with citations) | built, tested on simulated targets | `kg.py`, `memory.py` |
+| Durable multi-agent workflows (planner, executor, verifier, data, monitor; approvals, retries, dead letters, crash resume) | built, tested on simulated targets | `workflow.py` |
+| Policy gateway for agents and MCP (signed run-scoped grants, role allowlists, schema checks, redaction, injection flags, kill switch) | built | `security.py`, `mcp.py` |
+| Ingestion of target logs with quality gates (hash chain, schema drift, completeness) | built | `datasets.py` |
+| Observability and evals (OpenTelemetry GenAI spans, outcome and trajectory evals, ablation) | built | `telemetry.py`, `evals.py` |
+| Web console with generated views and voice (browser speech, English, Hindi, Tamil) | built; not browser-tested in the latest pass | `ui.py`, `server.py`, `web/` |
+| Gated fleet rollout with automatic revert | built | `rollout.py`, workflow rollout procedure |
+
+Deliberately not built: web scraping, Kubernetes, server-side audio
+streaming, email/calendar connectors, A2A. None of them serves a real-time
+control product.
 
 ## Acceptance criteria → tests (`host/tests/test_system.py`)
 

@@ -21,7 +21,8 @@ make -C target ARCH=x86_64
 
 For a Raspberry Pi 4, use `ARCH=aarch64le` instead.
 
-Expect `-Werror` to be clean. The QNX-specific code paths have not been
+Warnings are enabled but not fatal for the QNX build, so the first build
+shows every warning instead of stopping at one. The QNX-specific code paths have not been
 compiled yet, so the first build may need small fixes in:
 - `twigd.c` `authorized()`: the `struct _client_info` / `_cred_info` field names;
 - `handler_prio()`: `sched_curpriority`;
@@ -39,7 +40,38 @@ Record any change as a finding.
 
 You need root over ssh with key authentication (`ssh -o BatchMode=yes root@<ip> true` must succeed).
 
-## 3. Run the scenarios on QNX
+## 3. The demo evidence package (one command)
+
+```bash
+TARGET=root@<ip> ARCH=x86_64 scripts/evidence.sh
+```
+
+This builds with `qcc` into `build.log`. It copies twigd, twigctl,
+sensorfuse, twigbench and `scripts/demo.sh` to `/tmp/twig-evidence` on the
+target and runs the demo there. It then fetches the output into
+`results/evidence-qnx-<stamp>/` and adds:
+- `ledger.json`: the `twig verify` result plus the anchor check;
+- `report.md` and `report.html`;
+- `provenance.txt`: commit, modified files, compiler, binary SHA-256.
+
+The README lists every file. The rehearsal of the same package on linux-sim
+is committed in `docs/evidence/sim/demo-linux-sim/` for comparison.
+
+Check, in order:
+1. `provenance.txt` has `platform=qnx` and `git_dirty_files=0`.
+2. `uname.txt` says QNX and `pidin-info.txt` is real.
+3. In `events.jsonl`, the `guard-pf` `rollback` event has `handler_prio`
+   equal to `TWIG_PRIO` (50). This is the pulse priority-inheritance check.
+   On linux-sim it is 0.
+4. `report.md` shows `ab-kalman` with a verdict and `guard-pf` as
+   `REJECT_TREATMENT_GUARDRAIL`, with its rollback latency.
+5. `ledger.json` has `"ok": true, "anchored": true`.
+
+If the particle filter does not overrun on a fast board, raise
+`TWIG_OVER_PCT`, for example `TWIG_OVER_PCT=300 TARGET=... scripts/evidence.sh`.
+The calibration it used is in `calibration.jsonl`.
+
+## 4. Run the scenarios on QNX
 
 ```bash
 cd host && python3 -m twig bench doctor --target root@<ip>
@@ -61,7 +93,7 @@ Compare against the simulation:
 cd host && python3 -m twig bench compare results/twigbench/qnx-<stamp> ../docs/evidence/sim/twigbench-linux-sim
 ```
 
-## 4. What a QNX run must show (and the simulation cannot)
+## 5. What a QNX run must show (and the simulation cannot)
 
 | Check | Why only QNX can show it | Evidence |
 |---|---|---|
@@ -73,7 +105,7 @@ cd host && python3 -m twig bench compare results/twigbench/qnx-<stamp> ../docs/e
 | `_PULSE_CODE_DISCONNECT` on client death | Emulated from socket EOF | scenario J |
 | Safe-point overhead | Timing is platform-specific | `twigbench -o out.json` (old suite: `scripts/target-run.sh`) |
 
-## 5. The original evidence suite
+## 6. The original evidence suite
 
 `scripts/target-run.sh` runs the sensorfuse-based suite
 (`scripts/on-target.sh`): A/A calibration runs, the Kalman A/B, a guardrail
@@ -83,7 +115,7 @@ trip and twigbench. It still works and complements TwigBench:
 TARGET=root@<ip> ARCH=x86_64 scripts/target-run.sh
 ```
 
-## 6. Result log
+## 7. Result log
 
 | Date | Target | SDP | Build | Scenarios | Evidence |
 |---|---|---|---|---|---|

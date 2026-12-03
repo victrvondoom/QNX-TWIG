@@ -1,4 +1,6 @@
-"""Python twin of target/twigd/evt.c (same algorithm, same answers), used
+"""Python twin of target/twigd/evt.c (same algorithm, same answers): the
+predictive tail-risk early warning. pwcet_1e6/pwcet_1e9 are model
+extrapolations, not certified bounds (see docs/STATISTICAL_VALIDATION.md). Used
 for host-side analysis, calibration studies and cross-checking the C code."""
 from __future__ import annotations
 

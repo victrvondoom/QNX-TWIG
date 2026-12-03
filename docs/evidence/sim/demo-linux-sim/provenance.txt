@@ -1,0 +1,13 @@
+platform=linux-sim
+NOTE=SIMULATION: Linux emulation of QNX IPC (target/sim). Not QNX evidence.
+run_id=linux-sim-20261203-185824
+target=local
+arch=x86_64
+git_commit=26c133f87bb6a296a2c1984f23347a646bcb414f
+git_dirty_files=0
+build_command=make -C target PLATFORM=linux-sim
+compiler=cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+sha256_twigd=b4cbfe2e61b37280d4fb1616afea10f1034d3194467c2f385759b18bcb5b8988
+sha256_twigctl=a51b18602cc8afeb89fedfd4d873149ada87c7142e9b03fe2f393eda4593d5bc
+sha256_sensorfuse=a8336a38f5a50f59d27d3ec9ef352e1468107714ccbe7a2e3e80f5d524bc93b6
+sha256_twigbench=7c8feaeae40d73ffdcbf2e13384bb890eee93922ef79afb6689990aac6321629

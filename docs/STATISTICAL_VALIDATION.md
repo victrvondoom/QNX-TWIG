@@ -23,7 +23,7 @@ twigd decides on rollback per telemetry window (`target/twigd/twigd.c`).
   `tail_min` (12) full windows, a window with ≥ `warmup_guard` (1) miss rolls back;
 - *miss budget*: ≥ `miss_budget` (3) misses within the last 64 windows rolls back.
 
-**Layer 2, predictive** (optional: `tail_risk_ppm 0` turns it off):
+**Layer 2, predictive tail-risk early warning** (optional: `tail_risk_ppm 0` turns it off):
 - fit a Gumbel distribution to the last 64 window maxima (method of moments);
 - act only if the model checks pass: runs test, lag-1 autocorrelation
   |r1| < 2/√n, PWM GEV shape ξ ≤ 0.2, and non-zero variance;
@@ -32,6 +32,40 @@ twigd decides on rollback per telemetry window (`target/twigd/twigd.c`).
 
 The predictive layer can only roll back *earlier* than layer 1. It never
 prevents a deterministic rollback.
+
+### What the predictive layer is, and what it is not
+
+It is an **early warning**: "at the rate this variant's worst cycles are
+growing, a deadline miss is likely soon". It lets twigd roll back *before*
+the first miss, which the deterministic layer by definition cannot do.
+
+It is **not** a certified worst-case execution time, and nothing in this
+project should be read as a timing guarantee. In particular:
+
+- The fit sees at most 64 window maxima. The `pwcet_1e6_ns` and
+  `pwcet_1e9_ns` fields in `tail` events (names kept for ledger
+  compatibility) are the model's 1e-6 and 1e-9 quantiles. They are
+  **extrapolations** many orders of magnitude beyond the data, and are only
+  as good as the assumptions below. They are logged for inspection; no
+  decision uses them. The decision uses `p_exceed_lo` at the 1e-3 level,
+  which is within reach of 64 samples.
+- **Assumptions:** window maxima are (1) independent and (2) identically
+  distributed within a configuration, and (3) their tail is light enough for a
+  Gumbel model (GEV shape ξ ≤ 0). The checks for (1) and (3) are the runs
+  test, |r1| < 2/√n and PWM ξ ≤ 0.2. They are weak on short samples: passing
+  them removes obvious violations but proves nothing. Nothing checks (2)
+  beyond restarting the fit when the flag generation changes.
+- **When assumptions fail it stands down** (`model` ≠ `ok`, `acts: false` in
+  the `tail` event), and only the deterministic layer acts. Scenario E and
+  the `heavy_tail` study row show this.
+- The **hard guarantee** is layer 1: a configuration that misses deadlines
+  is rolled back after at most `guard` misses in a window, one miss during
+  warm-up, or `miss_budget` misses in 64 windows, whatever the model says.
+
+Measurement-based probabilistic timing analysis (MBPTA) inspired the
+method. Certified MBPTA needs controlled measurement protocols, hardware
+randomisation or i.i.d. evidence, and far more samples. None of those are
+claimed here.
 
 ### Ground truth
 

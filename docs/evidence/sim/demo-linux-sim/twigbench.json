@@ -1,0 +1,5 @@
+{"bench":"twigbench","platform":"linux-sim","version":"0.2.0","os":"Linux 6.18.44-fc-v1157","machine":"x86_64","cycles_per_sec":1000000000,"prio":50,
+ "safepoint_overhead_ns":{"n":200000,"p50":134,"p99":1587,"p999":11712,"max":60365},
+ "msgsend_rtt_ns":{"n":10000,"p50":31646,"p99":74674,"max":3605396},
+ "rollback":{"trials":50,"ok":50,"failed":0,"period_us":1000,"budget_us":200,"burn_us":400,"cycles":{"p50":1,"max":2},"us":{"p50":976,"p99":2161,"max":2161}},
+ "orphaned":0}

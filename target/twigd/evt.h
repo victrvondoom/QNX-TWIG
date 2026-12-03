@@ -1,8 +1,13 @@
 /*
- * evt — measurement-based probabilistic WCET (MBPTA-style) estimate for the
- * PREDICTIVE layer of the guardrail. It never replaces the deterministic
- * miss-count guard in twigd; it may only roll back earlier, and only when its
- * own model checks pass.
+ * evt — predictive tail-risk early warning for the guardrail.
+ *
+ * A Gumbel (extreme-value) fit to recent window maxima estimates how likely
+ * the next window is to exceed the budget. It is an EARLY WARNING, not a
+ * certified WCET bound: it never replaces the deterministic miss-count guard
+ * in twigd, it may only roll back earlier, and only when its own model checks
+ * pass. The 1e-6 / 1e-9 quantiles it reports (pwcet_1e6 / pwcet_1e9; the
+ * names are kept for ledger compatibility) are extrapolations far beyond the
+ * <= 64 maxima the fit sees, valid only if the model's assumptions hold.
  *
  * Input: maxima of consecutive telemetry windows (block maxima of per-cycle
  * execution time). For light-tailed, independent cycle times, block maxima
@@ -41,7 +46,7 @@ typedef struct {
     double   mu, beta;            /* Gumbel location / scale, ns            */
     double   p_exceed;            /* P(window max > budget), point estimate */
     double   p_exceed_lo;         /* lower confidence bound (k sigma)       */
-    double   pwcet_1e6, pwcet_1e9;/* window-max quantiles at 1e-6 / 1e-9    */
+    double   pwcet_1e6, pwcet_1e9;/* extrapolated window-max quantiles at 1e-6 / 1e-9: not bounds */
     double   runs_z;              /* runs-test z score                      */
     double   r1;                  /* lag-1 autocorrelation                  */
     double   xi;                  /* GEV shape estimate (PWM)               */

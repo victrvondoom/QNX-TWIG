@@ -14,6 +14,8 @@ emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
 | C ↔ Python twin | the C fit and `host/twig/evt.py` agree on every golden series | Linux | `pytest host/tests/test_evt_c.py` | pass |
 | Scenarios A–K, end to end | twigd, twigctl, ecu_thermal and twigload processes; criteria read the ledger | linux-sim | `cd host && python3 -m twig bench run all --platform linux-sim` | **12/12 PASS** (`docs/evidence/sim/twigbench-linux-sim/`) |
 | Scenarios A–K, **on QNX** | same scripts, run on the target over ssh | QNX 8.0 | `... bench run all --target root@<ip>` | **not run** (BLOCKED) |
+| Demo and evidence package | `scripts/evidence.sh`: build, twigbench, EMA vs Kalman A/B, calibrated particle-filter overrun, on-target rollback, latch refusal, ledger verify plus anchor, report | linux-sim | `scripts/evidence.sh` | pass (`docs/evidence/sim/demo-linux-sim/`) |
+| Demo, **on QNX** | the same, over ssh | QNX 8.0 | `TARGET=root@<ip> scripts/evidence.sh` | **not run** (BLOCKED) |
 | Scenario A in the test suite | full pipeline smoke test (build output → run → judge) | linux-sim | `pytest host/tests/test_bench.py` | pass |
 | Scenario definitions | every script parses (`sh -n`); judge verdict logic; anchor and tamper detection on synthetic ledgers | Linux | `pytest host/tests/test_bench.py` | pass |
 | Guardrail decision rules | Monte-Carlo with ground truth: 7 scenarios × 400 runs × 300 windows; k = 1, k = 2, deterministic only | Linux | `python3 -m twig.evt_study ...` (STATISTICAL_VALIDATION.md) | reproduced byte-identical |

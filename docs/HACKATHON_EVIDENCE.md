@@ -11,6 +11,11 @@
   `name_attach`, `_PULSE_CODE_DISCONNECT`, `ConnectClientInfo`, timer pulses
   and `ClockCycles`. The claim is about the design and the code. *No QNX run
   has been made yet*, so no QNX measurement is claimed.
+- **Also prepared: Best Codelab/Tutorial.** `docs/codelab.md` walks through
+  adding guarded experiments to a QNX loop. It ends with a checklist that ties
+  each step to a file in the evidence package. It is written for a real QNX
+  run; the only output it shows so far is the linux-sim rehearsal, marked
+  SIMULATION.
 - **Not entered:**
   - *Low-level Software*: there is no DDK or driver work;
   - *Robotics & Medical*: the demo is a simulated vehicle ECU, not a
@@ -23,7 +28,7 @@ Every command below runs on a plain Linux machine. Each result is labelled
 target code, but it is not QNX.
 
 ```bash
-make -C target PLATFORM=linux-sim
+scripts/evidence.sh
 ```
 
 ```bash
@@ -40,6 +45,7 @@ cd host && python3 -m twig bench run all --platform linux-sim
 
 | Claim | Evidence | Where |
 |---|---|---|
+| The three-minute demo works end to end: an A/B verdict, an unsafe treatment rolled back by the target and latched, a verified ledger | `ab-kalman` SHIP_TREATMENT (Δ −50.0 %, p = 0.0043); `guard-pf` REJECT_TREATMENT_GUARDRAIL, 2.4 ms from the first miss to the safe variant; latched re-run refused; ledger `ok`, anchored | `docs/evidence/sim/demo-linux-sim/` (commit 26c133f, 0 modified files) |
 | A new feature is enabled only at a cycle boundary; an application never sees a mid-cycle change | scenarios B and I: during 300 flag flips, 11 publications landed mid-cycle and the application's view still changed only at safe points (`view_changed_mid_cycle = 0`, 46 safe-point changes) | `docs/evidence/sim/twigbench-linux-sim/{B,I}/` |
 | The target rolls back a degrading feature with no host in the loop | scenarios C, D and H: rollback, latch, experiment aborted, no host command before the rollback | `.../{C,D,H}/events.jsonl` |
 | The predictive layer stands down when its model is invalid | scenario E: `model: heavy_tail`, 0 predictive rollbacks, protected by the budget layer | `.../E/` |
@@ -55,7 +61,11 @@ cd host && python3 -m twig bench run all --platform linux-sim
 
 - **No QNX measurement.** No numbers for overhead, rollback latency, MsgSend
   round trip or priority inheritance. These come from
+  `TARGET=root@<qnx> scripts/evidence.sh` and
   `twig bench run all --target root@<qnx>` (QNX_TARGET_VERIFICATION.md).
+- **No certified timing bound.** The predictive layer is a tail-risk early
+  warning. Its 1e-6/1e-9 quantiles are model extrapolations, not WCET bounds
+  (STATISTICAL_VALIDATION.md).
 - No production ECU, and no real vehicle data.
 - The older README figures (a 396/400 study table, and in-code "82 % / 0.25 %"
   claims) are withdrawn. They were not reproducible with the current code.
@@ -70,7 +80,8 @@ the upstream project. None of that can be honestly claimed now.
 
 ## Video
 
-**Not recorded.** `docs/demo-script.md` has the outline. Record it on a QNX
+**Not recorded.** `docs/demo-script.md` has the outline, step by step
+along `scripts/demo.sh`. Record it on a QNX
 target, because a linux-sim recording would have to be labelled as
 simulation.
 
@@ -80,6 +91,7 @@ simulation.
 |---|---|
 | Target code builds and passes its tests (linux-sim, gcc and clang, ASan/UBSan) | verified on host |
 | Target code builds with qcc | **BLOCKED** (licence) |
+| Demo and evidence package (`scripts/evidence.sh`) | **verified on linux-sim**, not run on QNX |
 | Scenarios A–K | **12/12 PASS on linux-sim**, not run on QNX |
 | Host tests | 82/82 pass |
 | CI | GitHub Actions: build matrix, sanitizers, pytest, non-gating TwigBench |

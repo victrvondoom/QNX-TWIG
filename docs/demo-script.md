@@ -1,15 +1,29 @@
 # 3-minute demo video script
 
-Record on a QNX 8.0 target (QEMU or Raspberry Pi). Use three panes: target
-shell, `twigctl watch`, and the host browser. Everything shown must be live.
+Record on a QNX 8.0 target (a QEMU image made with `mkqnximage`, or a
+Raspberry Pi). A recording made on linux-sim must say "SIMULATION" on screen
+for the whole video.
+
+The video follows `scripts/demo.sh`, so what is shown is exactly what the
+evidence package records. Use three panes:
+- the target shell running the demo;
+- on the target, `TWIG_EVENTS=/tmp/twig-evidence/out/events.jsonl twigctl watch rollback rollback_applied set exp_start exp_end`;
+- the host.
+
+Run it with:
+
+```bash
+TARGET=root@<ip> ARCH=x86_64 scripts/evidence.sh
+```
+
+You can also run the steps of `demo.sh` by hand on the target.
 
 | Time | Screen | Say |
 |---|---|---|
-| 0:00–0:15 | Title, then `uname -a` on the target showing QNX 8.0 | "Choosing which version of real-time code to ship usually means guessing offline. QNX-Twig measures it live, inside the running loop, and rolls back anything that misses its deadline." |
-| 0:15–0:35 | `./twigd &`, `./sensorfuse -p 50 -b 1500 &`, `./twigctl flags` | "A 500 Hz SCHED_FIFO radar-fusion loop. It declares its own flags and safe values. twigd is a single-threaded MsgReceive server found via name_attach." |
-| 0:35–0:55 | `./twigctl set filter kalman` while `twigctl watch set window` scrolls | "Flags change only at a cycle boundary, and cost one atomic load when nothing changes." |
-| 0:55–1:15 | `python3 -m twig plan "..."` showing a rejection, revision and acceptance | "An AI planner proposes the experiment. The authority is C code on the target: it rejected the first spec and listed why." |
-| 1:15–1:45 | `twigctl start filter ema kalman ...` and `twig_analyze --follow` | "Paired switchback blocks driven by a QNX timer pulse. The always-valid p-value says when we can stop early: Kalman wins on tracking error, and p99 latency is non-inferior." |
-| 1:45–2:20 | `twigctl start filter ema particle ...` with `twigctl watch rollback` | "A variant that blows the 1.5 ms budget. The breach pulse is handled at the loop's own priority, and the value is rolled back and latched. Here is the measured rollback latency." |
-| 2:20–2:40 | `slay twigd`; `sensorfuse` log shows the fallback | "Kill the supervisor, and the loop falls back to its declared safe defaults." |
-| 2:40–3:00 | Open `report.html`; show `twigbench.json` and `provenance.txt` | "All numbers come from twigbench on this target, with the commit and binary hashes recorded." |
+| 0:00–0:15 | `uname -a` and `pidin info` on the target | "QNX-Twig measures competing configurations inside a live real-time workload, and rejects any change that threatens its timing. Everything here runs on QNX 8.0." |
+| 0:15–0:40 | Step 1: twigd starts, then `sensorfuse -p 50 -P 2000 -b 1500`, `twigctl clients`, `twigctl flags`, and the twigbench summary | "This is a 500 Hz SCHED_FIFO radar-fusion loop with a 1.5 ms budget. It declares its own flags and safe values. twigd is a single-threaded MsgReceive server, found with name_attach. The safe-point check costs this much per cycle: here are twigbench's numbers on this board." |
+| 0:40–1:20 | Step 2: `twigctl start filter ema kalman id=ab-kalman blocks=20 block_ms=500 washout=50`, with the watch pane showing the block switches | "EMA against Kalman, in randomised paired switchback blocks. A QNX timer pulse drives the block boundaries, and a flag only changes between two cycles." Then show the `ab-kalman` row of `report.md`: "The tracking error, the p-value, the always-valid p-value, and p99 latency for both arms. The verdict comes from statistics, not from a person." |
+| 1:20–1:50 | Step 3: `sensorfuse -b 1500 -H 200` prints a particle count; `twigctl set pf_particles N`; `twigctl start filter ema particle id=guard-pf ...` | "A particle filter, sized on this board to need twice the cycle budget. From now on the script sends no command." |
+| 1:50–2:25 | Step 4: the watch pane shows `rollback` (mode `warmup`), `exp_end` aborted, and `rollback_applied` with `latency_us` | "The first treatment cycle missed its deadline. twigd rolled it back at the next safe point, on the target, with no host involved. The rollback was handled at priority 50, the loop's own priority, through pulse priority inheritance: `handler_prio` shows it. And here is the measured time from the miss to the safe variant running." |
+| 2:25–2:45 | Step 5: `twigctl validate filter ema particle ...` is refused with its reason | "The bad value is latched. Nothing can re-apply it, whether a person, a script or an AI planner, until an operator clears it." |
+| 2:45–3:00 | On the host: `ledger.json` (`ok`, `anchored`), `report.html` (before and after), `provenance.txt` | "Every event is in a hash-chained ledger, which the host verifies against the head twigd reported. The report and the commit and binary hashes come from this run." |

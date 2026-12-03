@@ -76,7 +76,7 @@ def diagnose(path: str) -> dict:
             if pred and t:
                 te = t[1]
                 cause += (f"; the tail model predicted it before a miss (P(window max > budget) ≥ "
-                          f"{te['p_exceed_lo']:.1e}, pWCET@1e-9 {te['pwcet_1e9_ns'] / 1000:.0f} µs)")
+                          f"{te['p_exceed_lo']:.1e}; extrapolated 1e-9 quantile {te['pwcet_1e9_ns'] / 1000:.0f} µs, not a bound)")
             elif e.get("window_misses"):
                 cause += f"; {e['window_misses']} misses in a {e['window_cycles']}-cycle window"
             lines = [ln] + ([t[0]] if pred and t else [])

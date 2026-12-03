@@ -1,0 +1,28 @@
+
+== 0. platform
+Linux vm 6.18.44-fc-v1157 #1 SMP PREEMPT_DYNAMIC @0 x86_64 x86_64 x86_64 GNU/Linux
+
+== 1. start twigd and the 500 Hz SCHED_FIFO sensor-fusion loop (budget 1500 us)
+{"ok":true,"clients":[{"slot":0,"app":"sensorfuse","pid":1324,"period_ns":2000000,"budget_ns":1500000,"window_cycles":50,"guard_misses":5}]}
+{"ok":true,"gen":0,"guard_misses":5,"tick_us":10000,"flags":[{"key":"filter","type":"enum","value":0,"default":0,"owners":1,"variants":["ema","kalman","particle"]},{"key":"pf_particles","type":"int","value":1000,"default":1000,"owners":1,"min":64,"max":400000},{"key":"gate","type":"bool","value":0,"default":0,"owners":1},{"key":"ema_alpha","type":"int","value":150,"default":150,"owners":1,"min":10,"max":900},{"key":"kf_q","type":"int","value":40,"default":40,"owners":1,"min":1,"max":1000}]}
+
+==    twigbench: safe-point overhead and MsgSend round trip
+
+== 2. controlled experiment: ema vs kalman, 20 paired switchback blocks
+{"ok":true,"gen":101,"exp":{"id":"ab-kalman","state":"running","block":0,"blocks":20,"trips":0},"ledger":{"seq":5030,"head":"78e1a4ea67a1b0e56f454f61303e66a6b384a0ad41d30632d2bbd1e14d618060"}}
+{"ok":true,"gen":121,"exp":{"id":"ab-kalman","state":"done","block":20,"blocks":20,"trips":0},"ledger":{"seq":5192,"head":"5e20015429b76fa1fdc6d4a3bcab2a8f24722d02506fa8f4c89cb7c938240b18"}}
+
+== 3. unsafe treatment: particle filter calibrated to ~200% of the budget on this machine
+pf_particles = 47580
+{"ok":true,"gen":122,"exp":{"id":"ab-kalman","state":"done","block":20,"blocks":20,"trips":0},"ledger":{"seq":5193,"head":"9c4ee977dffffbffd115038e112c33aa468022157107ab01adf710b484f083b5"}}
+{"ok":true,"gen":123,"exp":{"id":"guard-pf","state":"running","block":0,"blocks":10,"trips":0},"ledger":{"seq":5197,"head":"9c835da503d3591c522f9d1dfcaf660d5267f9a107d18961c262b8137c1aac69"}}
+
+== 4. no further commands: the target's guardrail decides
+{"ok":true,"gen":124,"exp":{"id":"guard-pf","state":"aborted","block":0,"blocks":10,"trips":1},"ledger":{"seq":5215,"head":"e13d5caa4851163c23a21e0e1747b52ef6c6c127a6a5595bbf76455797d24509"}}
+{"ok":true,"gen":124,"guard_misses":5,"tick_us":10000,"flags":[{"key":"filter","type":"enum","value":0,"default":0,"owners":1,"variants":["ema","kalman","particle"]},{"key":"pf_particles","type":"int","value":1000,"default":1000,"owners":1,"min":64,"max":400000},{"key":"gate","type":"bool","value":0,"default":0,"owners":1},{"key":"ema_alpha","type":"int","value":150,"default":150,"owners":1,"min":10,"max":900},{"key":"kf_q","type":"int","value":40,"default":40,"owners":1,"min":1,"max":1000},{"key":"bench_burn","type":"bool","value":0,"default":0,"owners":0}]}
+
+== 5. the tripped treatment is latched: a new experiment with it is refused
+{"ok":false,"gen":124,"exp":{"id":"guard-pf","state":"aborted","block":0,"blocks":10,"trips":1},"ledger":{"seq":5216,"head":"587d0f6a337f4331027d6982819c678e021467213ff0bc629a90c19e82d97631"},"reasons":["treatment previously tripped the guardrail (twigctl clear filter)"]}
+sensorfuse: running at 500 Hz, budget 1500 us, prio 50
+
+== done: evidence in /home/user/QNX-TWIG/results/evidence-linux-sim-20261203-185824

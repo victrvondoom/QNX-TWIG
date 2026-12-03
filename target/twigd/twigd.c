@@ -121,6 +121,10 @@ static struct {
     uint32_t       warmup_guard;         /* guard while a non-default config is new */
     uint32_t       miss_budget;          /* misses per TAIL_N windows of a non-default config */
     uint64_t       pulses_rejected;      /* pending count, logged once per tick */
+    uint64_t       cmds_denied;          /* idem, for commands refused by credential */
+    int            last_denied_pid;
+    long           last_denied_uid;
+    long           ctl_gid;              /* -G: this group may also change state (-1: none) */
     int            last_rejected_scoid;
     uint64_t       tick_ns;
     timer_t        timer;
@@ -155,6 +159,7 @@ static const char *esc(const char *in)
     return o;
 }
 
+static void ev(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void ev(const char *fmt, ...)
 {
     if (!S.ev) return;
@@ -275,6 +280,7 @@ static int valid_name(const char *s)
     return 1;
 }
 
+static void addr(char *buf, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 static void addr(char *buf, const char *fmt, ...)
 {
     size_t n = strlen(buf);
@@ -486,7 +492,7 @@ static int admit(const twig_spec_t *sp, char *why)
         uint64_t block_cycles = block_ns / c->period_ns;
         if (block_ns < 2 * win_ns)
             addr(why, "%s: block shorter than 2 telemetry windows (%" PRIu64 " ms)",
-                 c->app, 2 * win_ns / 1000000ull);
+                 c->app, (uint64_t)(2 * win_ns / 1000000ull));
         if ((uint64_t)sp->washout_cycles * 2 > block_cycles)
             addr(why, "%s: washout exceeds half a block (%" PRIu64 " cycles)",
                  c->app, block_cycles / 2);
@@ -868,8 +874,33 @@ static void fill_status(twig_reply_cmd_t *r)
     r->exp_blocks = S.exp.spec.blocks;
     r->trips = S.exp.trips;
     snprintf(r->exp_id, sizeof r->exp_id, "%s", S.exp.spec.id);
-    r->ledger_seq = ev_seq;
+    r->ledger_seq = ev_seq ? ev_seq - 1 : 0;   /* seq of the event whose h is ledger_head */
     memcpy(r->ledger_head, ev_prev, 65);
+}
+
+/* Commands that change state (SET, START, ABORT, CLEAR, CONFIG) are accepted
+ * only from root, from twigd's own effective uid, or from a process whose
+ * effective gid is the group given with -G. STATUS and VALIDATE are read-only and
+ * open to any local process. The credentials come from the kernel for the
+ * sender's connection (ConnectClientInfo on the scoid), not from the message. */
+static int mutating(uint16_t type)
+{
+    return type == TWIG_MSG_SET || type == TWIG_MSG_START || type == TWIG_MSG_ABORT ||
+           type == TWIG_MSG_CLEAR || type == TWIG_MSG_CONFIG;
+}
+
+static int authorized(const struct _msg_info *info, long *uid_out)
+{
+    struct _client_info ci;
+    *uid_out = -1;
+    if (ConnectClientInfo(info->scoid, &ci, 0) == -1) return 0;     /* sender gone: deny */
+    *uid_out = (long)ci.cred.euid;
+    if (ci.cred.euid == 0 || ci.cred.euid == geteuid()) return 1;
+    /* Effective gid only. Supplementary groups are deliberately not read: the
+     * call asked for 0 of them, and cred.ngroups may count groups the kernel
+     * did not copy, so reading grouplist would read uninitialised memory. */
+    if (S.ctl_gid >= 0 && (long)ci.cred.egid == S.ctl_gid) return 1;
+    return 0;
 }
 
 static void do_command(rcvid_t rcvid, const twig_msg_cmd_t *m, const struct _msg_info *info)
@@ -878,6 +909,19 @@ static void do_command(rcvid_t rcvid, const twig_msg_cmd_t *m, const struct _msg
     memset(&r, 0, sizeof r);
     char key[TWIG_KEY_MAX + 1];
     snprintf(key, sizeof key, "%.*s", TWIG_KEY_MAX, m->key);
+
+    long uid;
+    if (mutating(m->hdr.type) && !authorized(info, &uid)) {
+        /* counted and logged once per tick, like rejected pulses */
+        S.cmds_denied++;
+        S.last_denied_pid = info->pid;
+        S.last_denied_uid = uid;
+        r.status = EPERM;
+        addr(r.reason, "not permitted: state-changing commands need root, twigd's uid or the -G group");
+        fill_status(&r);
+        MsgReply(rcvid, EOK, &r, sizeof r);
+        return;
+    }
 
     switch (m->hdr.type) {
     case TWIG_MSG_SET: {
@@ -995,14 +1039,17 @@ int main(int argc, char **argv)
     S.miss_budget = 3;                   /* misses per 64 windows of a non-default config */
     uint64_t tick_ms = 10;
     int opt;
-    while ((opt = getopt(argc, argv, "n:o:g:t:")) != -1) {
+    S.ctl_gid = -1;
+    while ((opt = getopt(argc, argv, "n:o:g:t:G:")) != -1) {
         switch (opt) {
         case 'n': S.name = optarg; break;
         case 'o': evpath = optarg; break;
         case 'g': S.default_guard = (uint32_t)strtoul(optarg, NULL, 10); break;
         case 't': tick_ms = strtoull(optarg, NULL, 10); break;
+        case 'G': S.ctl_gid = strtol(optarg, NULL, 10); break;
         default:
-            fprintf(stderr, "usage: twigd [-n name] [-o events.jsonl|-] [-g guard_misses] [-t tick_ms]\n");
+            fprintf(stderr, "usage: twigd [-n name] [-o events.jsonl|-] [-g guard_misses] [-t tick_ms] "
+                            "[-G control_gid]\n");
             return 2;
         }
     }
@@ -1040,9 +1087,10 @@ int main(int argc, char **argv)
     S.cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
     ev("\"ev\":\"twigd_start\",\"version\":\"%s\",\"proto\":%u,\"platform\":\"%s\",\"name\":\"%s\",\"pid\":%d,"
        "\"cycles_per_sec\":%" PRIu64 ",\"guard_misses\":%u,\"tick_ms\":%" PRIu64 ","
-       "\"tail_risk_ppm\":%u,\"tail_min_windows\":%u,\"tail_k_milli\":%u,\"warmup_guard\":%u,\"miss_budget\":%u",
+       "\"tail_risk_ppm\":%u,\"tail_min_windows\":%u,\"tail_k_milli\":%u,\"warmup_guard\":%u,\"miss_budget\":%u,"
+       "\"euid\":%ld,\"ctl_gid\":%ld",
        TWIG_VERSION, TWIG_PROTO, TWIG_PLATFORM, S.name, getpid(), S.cps, S.default_guard, tick_ms,
-       S.tail_risk_ppm, S.tail_min, S.tail_k_milli, S.warmup_guard, S.miss_budget);
+       S.tail_risk_ppm, S.tail_min, S.tail_k_milli, S.warmup_guard, S.miss_budget, (long)geteuid(), S.ctl_gid);
 
     msg_t msg;
     struct _msg_info info;
@@ -1080,6 +1128,11 @@ int main(int argc, char **argv)
                     ev("\"ev\":\"pulse_rejected\",\"count\":%" PRIu64 ",\"last_scoid\":%d",
                        S.pulses_rejected, S.last_rejected_scoid);
                     S.pulses_rejected = 0;
+                }
+                if (S.cmds_denied) {
+                    ev("\"ev\":\"command_denied\",\"count\":%" PRIu64 ",\"last_pid\":%d,\"last_uid\":%ld",
+                       S.cmds_denied, S.last_denied_pid, S.last_denied_uid);
+                    S.cmds_denied = 0;
                 }
                 for (int i = 0; i < TWIG_MAX_CLIENTS; i++) if (S.cl[i].active) drain(i, now);
                 exp_tick(now);

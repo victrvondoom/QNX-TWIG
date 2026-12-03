@@ -189,7 +189,7 @@ typedef struct {
     uint32_t trips;
     char     exp_id[TWIG_KEY_MAX];
     char     reason[TWIG_REASON_MAX];       /* "; "-separated                */
-    uint64_t ledger_seq;                    /* events written in this chain  */
+    uint64_t ledger_seq;                    /* "seq" of the head event        */
     char     ledger_head[65];               /* current hash-chain head, hex:
                                                the host records it so the
                                                on-target log cannot be

@@ -126,7 +126,8 @@ def collect(d: pathlib.Path) -> Evidence:
     anchor = (ctl.get("final_status") or {}).get("ledger") or {}
     if anchor.get("head"):
         lv["anchor"] = anchor
-        lv["anchored"] = ledger.contains(lines, anchor["head"])
+        # the anchor names one line: the event with that seq must carry that h
+        lv["anchored"] = any(e.get("seq") == anchor.get("seq") and e.get("h") == anchor["head"] for e in events)
     return Evidence(events, app, ctl, files, lv)
 
 

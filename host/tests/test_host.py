@@ -213,3 +213,20 @@ def test_ledger_matches_c_chain():
     from twig import ledger
     p = '{"t":5,"ev":"ledger","alg":"sha256-chain","pid":1'
     assert ledger.chain([p[1:]])[0] == p + ',"h":"' + hashlib.sha256(("0" * 64 + p).encode()).hexdigest() + '"}'
+
+
+# --- p-values are never reported as 0 ---
+def test_p_values_never_zero_and_formatted_honestly():
+    import twig_analyze as ta
+    t, p = ta.paired_t([-50.0 + 0.001 * i for i in range(30)])     # enormous t: 1 - cdf would cancel to 0
+    assert 0 < p <= 1e-100 and abs(t) > 1e4
+    assert ta.paired_t([-1.0] * 10)[1] == ta.P_FLOOR                # zero variance: the floor, not 0
+    assert ta.msprt_pvalue([-1.0] * 10) == ta.P_FLOOR
+    assert ta.msprt_pvalue([-5.0 + 0.01 * i for i in range(200)]) > 0
+    assert ta.fmt_p(ta.P_FLOOR) == "< 1e-300" and ta.fmt_p(0.0) == "< 1e-300"
+    assert ta.fmt_p(3e-7) == "3.0e-07" and ta.fmt_p(0.0312) == "0.0312" and ta.fmt_p(None) == "–"
+    # the moderate case agrees with the textbook value: t=2.262, df=9 -> p=0.05
+    d = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
+    s = ta.sd(d)
+    shifted = [x - ta.mean(d) + 2.262 * s / 10 ** 0.5 for x in d]
+    assert abs(ta.paired_t(shifted)[1] - 0.05) < 1e-3

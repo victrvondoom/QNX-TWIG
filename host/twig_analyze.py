@@ -27,6 +27,15 @@ import time
 from dataclasses import dataclass, field
 
 ALPHA = 0.05
+# A p-value is never reported as 0: below this it is reported as "< 1e-300"
+# (an exact 0 would claim certainty no finite sample gives).
+P_FLOOR = 1e-300
+
+
+def fmt_p(p) -> str:
+    if not isinstance(p, (int, float)) or p != p:
+        return "–"
+    return "< 1e-300" if p <= P_FLOOR else f"{p:.1e}" if p < 1e-4 else f"{p:.3g}"
 NONINF_MARGIN = 0.10
 
 
@@ -83,15 +92,19 @@ def sd(v):
 
 
 def paired_t(d: list[float]) -> tuple[float, float]:
-    """Two-sided paired t-test on differences d. Returns (t, p)."""
+    """Two-sided paired t-test on differences d. Returns (t, p), p >= P_FLOOR.
+    The two-sided tail is I_x(df/2, 1/2) computed directly (1 - cdf would
+    cancel to 0 for large t). Zero variance with a non-zero mean has t = inf:
+    p is reported at the floor, and analyse() notes that the test degenerated."""
     n = len(d)
     if n < 2:
         return 0.0, 1.0
     s = sd(d)
     if s == 0.0:
-        return (0.0, 1.0) if mean(d) == 0.0 else (math.copysign(math.inf, mean(d)), 0.0)
+        return (0.0, 1.0) if mean(d) == 0.0 else (math.copysign(math.inf, mean(d)), P_FLOOR)
     t = mean(d) / (s / math.sqrt(n))
-    return t, 2.0 * (1.0 - t_cdf(abs(t), n - 1))
+    df = n - 1
+    return t, min(1.0, max(P_FLOOR, betainc(df / 2.0, 0.5, df / (df + t * t))))
 
 
 def msprt_pvalue(d: list[float]) -> float:
@@ -101,7 +114,7 @@ def msprt_pvalue(d: list[float]) -> float:
         return 1.0
     var = sd(d) ** 2
     if var == 0.0:
-        return 1.0 if mean(d) == 0.0 else 0.0
+        return 1.0 if mean(d) == 0.0 else P_FLOOR
     tau2, log_lam_max, s = var, 0.0, 0.0
     for n, x in enumerate(d, 1):
         s += x
@@ -109,7 +122,7 @@ def msprt_pvalue(d: list[float]) -> float:
         log_lam = 0.5 * math.log(var / (var + n * tau2)) + \
             n * n * tau2 * dbar * dbar / (2.0 * var * (var + n * tau2))
         log_lam_max = max(log_lam_max, log_lam)
-    return math.exp(-log_lam_max)       # log space: strong effects overflow exp()
+    return max(P_FLOOR, math.exp(-log_lam_max))   # log space: strong effects overflow exp()
 
 
 # ---------------------------------------------------------------- analysis --
@@ -186,16 +199,22 @@ def analyse(x: Experiment, higher_is_better: bool = False) -> dict:
         r["metric"] = {"control_mean": mean(c), "treatment_mean": mean(t),
                        "delta": mean(d), "delta_pct": 100.0 * mean(d) / mean(c) if mean(c) else None,
                        "t": tstat, "p": p, "p_always_valid": msprt_pvalue(d)}
+        if sd(d) == 0.0 and mean(d) != 0.0:
+            r["metric"]["note"] = "every pair had the same difference: the t-test degenerates; p is a floor, not an estimate"
     dl, cl, tl = pairs(x.blocks, "p99_ns")
     if len(dl) >= 2:
         margin = NONINF_MARGIN * mean(cl)
         s = sd(dl)
         if s == 0.0:
-            p_ni = 0.0 if mean(dl) < margin else 1.0
+            # identical differences (p99 is bucketed, so this happens): decided
+            # exactly by mean - margin; the floor stands for "no sampling doubt"
+            p_ni = P_FLOOR if mean(dl) < margin else 1.0
         else:
-            p_ni = t_cdf((mean(dl) - margin) / (s / math.sqrt(len(dl))), len(dl) - 1)
+            p_ni = max(P_FLOOR, t_cdf((mean(dl) - margin) / (s / math.sqrt(len(dl))), len(dl) - 1))
         r["latency_p99"] = {"control_ns": mean(cl), "treatment_ns": mean(tl),
                             "margin_ns": margin, "p_noninferior": p_ni}
+        if s == 0.0:
+            r["latency_p99"]["note"] = "no variance across pairs: decided by the sign of mean(diff) - margin"
     r["verdict"] = verdict(r, higher_is_better)
     return r
 
@@ -275,7 +294,7 @@ def follow(path: str, higher_is_better: bool, interval: float, once: bool = Fals
                         hint = "  << decision reached: safe to stop early (twigctl abort)"
                     print(f"[{r['id']}] state={r['state']} pairs={r['pairs']} "
                           f"delta%={m.get('delta_pct', float('nan')):+.2f} "
-                          f"p_av={pav if pav is not None else float('nan'):.4g} "
+                          f"p_av={fmt_p(pav)} "
                           f"trips={r['trips']} verdict={r['verdict']}{hint}", flush=True)
         if once:
             return

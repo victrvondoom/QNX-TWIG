@@ -15,7 +15,7 @@ SUFFIX_LEN = len(',"h":"') + 64 + len('"}')
 
 
 def verify(lines, head: str | None = None, seq: int | None = None) -> dict:
-    """`head`/`seq`: the chain head and event count recorded elsewhere (e.g.
+    """`head`/`seq`: the chain head and the "seq" of that head event, recorded elsewhere (e.g.
     by the host from `twigctl status`, see Journal anchors). Lines written by
     twigd >= 0.2 carry "seq"; when present it must count 0, 1, 2... per chain."""
     prev, chains, n, last, want_seq, last_seq = None, 0, 0, None, None, None
@@ -48,9 +48,9 @@ def verify(lines, head: str | None = None, seq: int | None = None) -> dict:
     if head and head != last:
         # an anchor taken earlier must still be on the chain (the log may have grown since)
         return {"ok": False, "line": None, "error": "chain head differs from --head: log truncated or replaced", "head": last}
-    if seq is not None and (last_seq is None or last_seq + 1 < seq):
-        return {"ok": False, "line": None, "error": f"log has {0 if last_seq is None else last_seq + 1} events, "
-                f"anchor recorded {seq}: tail truncated", "head": last}
+    if seq is not None and (last_seq is None or last_seq < seq):
+        return {"ok": False, "line": None, "error": f"log ends at seq {last_seq}, anchor recorded seq {seq}: "
+                "tail truncated", "head": last}
     return {"ok": True, "events": n, "chains": chains, "head": last, "seq": last_seq}
 
 

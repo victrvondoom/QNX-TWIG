@@ -44,6 +44,8 @@ typedef struct {
     int   fd;
     int   side;          /* in-process side channel (timer pulses) */
     pid_t pid;
+    uid_t uid;
+    gid_t gid;
 } conn_t;
 
 static struct {
@@ -97,11 +99,11 @@ static int self_priority(void)
 
 /* ---------------------------------------------------------- server side -- */
 
-static int conn_add(int fd, int side, pid_t pid)
+static int conn_add(int fd, int side, pid_t pid, uid_t uid, gid_t gid)
 {
     for (int i = 0; i < MAXCONN; i++)
         if (!CH.conn[i].used) {
-            CH.conn[i] = (conn_t){ 1, fd, side, pid };
+            CH.conn[i] = (conn_t){ 1, fd, side, pid, uid, gid };
             return i;
         }
     return -1;
@@ -172,9 +174,11 @@ rcvid_t MsgReceive(int chid, void *msg, size_t bytes, struct _msg_info *info)
             if (fd != -1) {
                 struct ucred cr;
                 socklen_t cl = sizeof cr;
-                pid_t pid = getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cr, &cl) == 0 ? cr.pid : 0;
+                int okc = getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cr, &cl) == 0;
                 pthread_mutex_lock(&CH.mu);
-                if (conn_add(fd, 0, pid) < 0) close(fd);
+                /* no credentials: (uid_t)-1, which no policy accepts */
+                if (conn_add(fd, 0, okc ? cr.pid : 0, okc ? cr.uid : (uid_t)-1, okc ? cr.gid : (gid_t)-1) < 0)
+                    close(fd);
                 pthread_mutex_unlock(&CH.mu);
             }
             continue;
@@ -259,7 +263,7 @@ int ConnectAttach(uint32_t nd, pid_t pid, int chid, unsigned index, int flags)
     int sv[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) == -1) return -1;
     pthread_mutex_lock(&CH.mu);
-    int i = conn_add(sv[0], 1, getpid());
+    int i = conn_add(sv[0], 1, getpid(), geteuid(), getegid());
     pthread_mutex_unlock(&CH.mu);
     if (i < 0) { close(sv[0]); close(sv[1]); errno = EAGAIN; return -1; }
     return sv[1];
@@ -415,5 +419,22 @@ int qnxsim_timer_settime(timer_t id, int flags, const struct itimerspec *v, stru
     t->gen++;
     pthread_cond_signal(&t->cv);
     pthread_mutex_unlock(&t->mu);
+    return 0;
+}
+
+int ConnectClientInfo(int scoid, struct _client_info *info, int ngroups)
+{
+    (void)ngroups;
+    pthread_mutex_lock(&CH.mu);
+    conn_t *c = conn_of(scoid);
+    int ok = c && c->fd != -1;
+    if (ok) {
+        memset(info, 0, sizeof *info);
+        info->pid = c->pid;
+        info->cred.ruid = info->cred.euid = info->cred.suid = c->uid;
+        info->cred.rgid = info->cred.egid = info->cred.sgid = c->gid;
+    }
+    pthread_mutex_unlock(&CH.mu);
+    if (!ok) { errno = EINVAL; return -1; }
     return 0;
 }

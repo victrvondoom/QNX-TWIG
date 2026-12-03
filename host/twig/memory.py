@@ -141,8 +141,11 @@ class Memory:
                 "edges": [{"from": a, "rel": r, "to": b} for a, r, b in edges]}
 
     def context(self, key: str | None = None, limit: int = 8) -> str:
+        def _p(p):   # never "p 0": a floor, an estimate, or unknown
+            return "n/a" if not isinstance(p, (int, float)) else "< 1e-300" if p <= 1e-300 else f"{p:.3g}"
+
         """Plain-text summary for an LLM prompt."""
         rows = self.recall(key)[:limit]
         return "\n".join(f"- {f['device']}: {f['key']} {f['control_name']}->{f['treatment_name']} "
-                         f"= {f['verdict']} (pairs {f['pairs']}, delta {f['delta']}, p {f['p']})"
+                         f"= {f['verdict']} (pairs {f['pairs']}, delta {f['delta']}, p {_p(f['p'])})"
                          for f in rows) or "(no prior experiments)"

@@ -177,8 +177,8 @@ def render(events_path: str, title: str = "QNX-Twig experiment report", transcri
         m, l = r.get("metric", {}), r.get("latency_p99", {})
         f = lambda v, fmt: fmt % v if isinstance(v, (int, float)) else "–"
         h.append(f"<tr><td>{_e(r['id'])}</td><td>{_e(r['key'])}</td><td>{_e(r.get('control_name', r['control']))} → {_e(r.get('treatment_name', r['treatment']))}</td>"
-                 f"<td>{r['pairs']}</td><td>{f(m.get('delta_pct'), '%+.1f %%')}</td><td>{f(m.get('p'), '%.3g')}</td>"
-                 f"<td>{f(m.get('p_always_valid'), '%.3g')}</td>"
+                 f"<td>{r['pairs']}</td><td>{f(m.get('delta_pct'), '%+.1f %%')}</td><td>{ta.fmt_p(m.get('p'))}</td>"
+                 f"<td>{ta.fmt_p(m.get('p_always_valid'))}</td>"
                  f"<td>{f(l.get('control_ns', 0)/1e3 if l else None, '%.1f')} → {f(l.get('treatment_ns', 0)/1e3 if l else None, '%.1f')} µs</td>"
                  f"<td class='v {_e(r['verdict'])}'>{_e(r['verdict'])}</td></tr>")
     h.append("</table></div>")

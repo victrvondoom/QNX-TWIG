@@ -139,7 +139,7 @@ const R = {
   verdicts: (p) => h('div', { class: 'card' }, h('h2', {}, 'Comparison (paired switchback blocks on the target)'), h('table', {},
     h('thead', {}, h('tr', {}, ...['experiment', 'flag', 'control → treatment', 'pairs', 'Δ metric', 'p', 'p (always valid)', 'trips', 'verdict'].map((c) => h('th', { scope: 'col' }, c)))),
     h('tbody', {}, ...p.rows.map((r) => h('tr', {}, h('td', {}, r.id), h('td', {}, r.key), h('td', {}, `${r.control} → ${r.treatment}`), h('td', {}, r.pairs), h('td', {}, fmt(r.delta)),
-      h('td', {}, fmt(r.p)), h('td', {}, fmt(r.p_always_valid)), h('td', {}, r.trips), h('td', { class: `verdict ${r.verdict}` }, r.verdict.replaceAll('_', ' '))))))),
+      h('td', {}, fmtP(r.p)), h('td', {}, fmtP(r.p_always_valid)), h('td', {}, r.trips), h('td', { class: `verdict ${r.verdict}` }, r.verdict.replaceAll('_', ' '))))))),
   quality: (p) => h('div', { class: 'card' }, h('h2', {}, 'Data quality'), h('p', {}, `dataset ${p.dataset} · score ${p.quality.toFixed(2)}`),
     h('div', { class: 'meter', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 1, 'aria-valuenow': p.quality, 'aria-label': 'quality' }, h('span', { style: `width:${Math.round(p.quality * 100)}%` })),
     p.review ? h('p', { class: 'err' }, p.review) : null,
@@ -156,6 +156,8 @@ const R = {
   graph: (p) => graphCard(p),
   timeline: (p) => h('div', { class: 'card' }, h('h2', {}, 'Timeline'), h('ol', {}, ...p.events.map((e) => h('li', {}, JSON.stringify(e))))),
 };
+// p-values are never shown as 0 (the analyser floors them at 1e-300)
+const fmtP = (p) => typeof p !== 'number' ? '–' : p <= 1e-300 ? '< 1e-300' : p < 1e-4 ? p.toExponential(1) : p.toPrecision(3);
 const fmt = (v) => v === null || v === undefined ? '–' : typeof v === 'number' ? (Math.abs(v) > 0 && (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e6) ? v.toExponential(2) : Number.isInteger(v) ? v : v.toFixed(3)) : typeof v === 'object' ? JSON.stringify(v) : String(v);
 
 function render(view, run) {

@@ -385,7 +385,10 @@ _add(Scenario("H", "Automatic rollback with no host in the loop",
 _add(Scenario("I", "Cycle-boundary correctness",
               "Flip a flag 300 times as fast as twigctl can while the loop runs a 0.6 ms compute phase.",
               "twigd publishes new generations in the middle of cycles, yet the application's view of its "
-              "flags never changes inside a cycle (only at twig_cycle_begin).",
+              "flags never changes inside a cycle (only at twig_cycle_begin). The guardrail is not under test "
+              "here: warmup_guard and miss_budget are raised so one isolated deadline miss caused by host "
+              "preemption (common on a shared Linux VM) cannot roll back and confound the result.",
+              'ctl cfg-warm config warmup_guard 5\nctl cfg-budget config miss_budget 1000\n'
               f'{ECU} -d 8 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 500\n'
               'ctl set-horizon set mpc_horizon 1500\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 1500\n'
               'i=0; while [ $i -lt 150 ]; do "$B/twigctl" set fan_curve eco >/dev/null; '
@@ -395,3 +398,65 @@ _add(Scenario("I", "Cycle-boundary correctness",
                ("safe points picked the changes up", lambda e: (((e.app or {}).get("safe_point_changes", 0) >= 20),
                                                                (e.app or {}).get("safe_point_changes"))),
                ("no rollback", c_no_rollback), ("ledger verifies", c_ledger)]))
+
+
+def _j_aborted(e: Evidence):
+    end = e.ev("exp_end", id="j1")
+    ok = bool(end) and end[0].get("state") == "aborted" and "application exited" in (end[0].get("reason") or "")
+    return ok, end[0] if end else "no exp_end for j1"
+
+
+def _j_started(e: Evidence):
+    r = e.ctl.get("start") or {}
+    return bool(r.get("ok")), r.get("reasons") or r.get("exp")
+
+
+_add(Scenario("J", "Application exits during an experiment",
+              "Start an experiment, then kill the application that owns the flag.",
+              "twigd sees the disconnect, ends the experiment as aborted with the reason recorded, and does not "
+              "keep alternating a flag that no application reads.",
+              f'{ECU} -d 30 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 600\n'
+              'ctl start start ctl pid mpc id=j1 blocks=10 block_ms=400 washout=5\n"$B/twigctl" wait 1000\n'
+              'kill -9 $APP; wait $APP 2>/dev/null\n"$B/twigctl" wait 600\n', 4,
+              [("experiment started", _j_started), ("aborted on application exit", _j_aborted),
+               ("ledger verifies", c_ledger)]))
+
+
+def _k_result(name: str, want_ok: bool):
+    def f(e: Evidence):
+        if "skipped" in (e.files.get("k.out") or ""):
+            return None, "cannot switch to another uid here (needs root and setpriv): not reproduced"
+        r = e.ctl.get(name) or {}
+        if not r:
+            return False, f"no reply recorded for {name}"
+        return bool(r.get("ok")) == want_ok, r.get("reasons") or {"ok": r.get("ok")}
+    return f
+
+
+def _k_logged(e: Evidence):
+    if "skipped" in (e.files.get("k.out") or ""):
+        return None, "not reproduced"
+    d = e.ev("command_denied")
+    return bool(d) and d[0].get("last_uid") == 65534, d[:1]
+
+
+_add(Scenario("K", "Command authorisation by sender credentials",
+              "A process running as another, unprivileged user tries to change a flag and to release a latch.",
+              "twigd checks the sender's kernel-reported credentials (ConnectClientInfo on QNX; SO_PEERCRED in "
+              "the simulation): state-changing commands from other users are refused with EPERM and logged, "
+              "read-only STATUS stays available, and the owner's commands still work.",
+              f'{ECU} -d 5 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 600\n'
+              'if [ "$(id -u)" = 0 ] && command -v setpriv >/dev/null 2>&1; then\n'
+              '  AS="setpriv --reuid=65534 --regid=65534 --clear-groups"\n'
+              '  $AS "$B/twigctl" set fan_curve eco > "$O/ctl-other-set.json" 2>&1\n'
+              '  $AS "$B/twigctl" clear fan_curve > "$O/ctl-other-clear.json" 2>&1\n'
+              '  $AS "$B/twigctl" status > "$O/ctl-other-status.json" 2>&1\n'
+              '  echo ran > "$O/k.out"\nelse echo skipped > "$O/k.out"; fi\n'
+              'ctl owner-set set fan_curve eco\n"$B/twigctl" wait 300\nwait $APP\n', 6,
+              [("other user's set refused", _k_result("other-set", False)),
+               ("other user's clear refused", _k_result("other-clear", False)),
+               ("other user's status allowed", _k_result("other-status", True)),
+               ("refusal logged with the sender's uid", _k_logged),
+               ("owner's set accepted", lambda e: (bool((e.ctl.get("owner-set") or {}).get("ok")),
+                                                   e.ctl.get("owner-set"))),
+               ("ledger verifies", c_ledger)]))

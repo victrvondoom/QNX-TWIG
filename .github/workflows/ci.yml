@@ -1,12 +1,56 @@
 name: ci
 on: [push, pull_request]
+
+# CI runs on Linux only. It builds the target C against the Linux emulation of
+# QNX message passing (target/sim, PLATFORM=linux-sim) and runs the host
+# tests. Nothing here is QNX evidence: building for QNX needs the licensed QNX
+# SDP 8.0 (qcc), and QNX measurements come from `twig bench run --target` on a
+# QNX 8.0 system (docs/QNX_TARGET_VERIFICATION.md).
+
 jobs:
-  host-analyser:
-    # The QNX target code needs the licensed QNX SDP 8.0 (qcc) and is built
-    # and measured on a QNX target with scripts/target-run.sh, not here.
+  target-linux-sim:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build (-Werror)
+        run: make -C target PLATFORM=linux-sim CC=${{ matrix.cc }} -j"$(nproc)"
+      - name: unit + EVT tests
+        run: make -C target PLATFORM=linux-sim CC=${{ matrix.cc }} check
+      - name: ASan/UBSan build and tests
+        if: matrix.cc == 'gcc'
+        run: |
+          make -C target PLATFORM=linux-sim SAN=1 OUT=build/linux-sim-san -j"$(nproc)"
+          make -C target PLATFORM=linux-sim SAN=1 OUT=build/linux-sim-san check
+
+  host:
+    runs-on: ubuntu-latest
+    needs: target-linux-sim
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
+      - run: make -C target PLATFORM=linux-sim -j"$(nproc)"
+      # includes the C/Python EVT cross-check and TwigBench scenario A on linux-sim
       - run: pip install pytest && python -m pytest -q host/tests
+
+  twigbench-linux-sim:
+    # Scenarios A-I on the simulation build. Timing on shared CI runners is
+    # noisy (no real-time scheduling), so this job reports but does not gate:
+    # its verdicts are uploaded as an artefact and labelled linux-sim.
+    runs-on: ubuntu-latest
+    needs: target-linux-sim
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: make -C target PLATFORM=linux-sim -j"$(nproc)"
+      - run: cd host && python -m twig bench run all --platform linux-sim --out ../results/twigbench/ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: twigbench-linux-sim
+          path: results/twigbench/ci

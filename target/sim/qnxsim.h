@@ -67,6 +67,24 @@ struct _msg_info {
     size_t   dstmsglen;
 };
 
+/* QNX: ConnectClientInfo() fills the sender's credentials for a scoid. The
+ * simulation takes them from SO_PEERCRED of the connection (euid/egid only;
+ * supplementary groups are not reported, ngroups is 0). */
+struct _cred_info {
+    uid_t    ruid, euid, suid;
+    gid_t    rgid, egid, sgid;
+    uint32_t ngroups;
+    gid_t    grouplist[8];
+};
+struct _client_info {
+    uint32_t          nd;
+    pid_t             pid;
+    pid_t             sid;
+    uint32_t          flags;
+    struct _cred_info cred;
+};
+int ConnectClientInfo(int scoid, struct _client_info *info, int ngroups);
+
 /* -------------------------------------------------------- resmgr ids ---- */
 #define _IO_BASE    0x100
 #define _IO_CONNECT 0x100

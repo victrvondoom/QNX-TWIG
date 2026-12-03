@@ -23,7 +23,13 @@ from .llm import ChatLLM, LLMError
 from .memory import Memory
 from .target import Spec, Target, TwigError
 
-PROTOCOL = "2025-06-18"
+PROTOCOL = "2025-11-25"
+
+
+def _brief(r: dict) -> dict:
+    return {"id": r["id"], "kind": r["kind"], "state": r["state"],
+            "steps": [{"id": s["id"], "state": s["state"], "error": s["error"]} for s in r["steps"]],
+            "approvals_pending": [a["id"] for a in r["approvals"] if a["state"] == "pending"]}
 
 S = lambda **p: {"type": "object", "properties": p, "required": [k for k, v in p.items() if not v.pop("optional", False)]}  # noqa: E731
 STR = lambda d, optional=False: {"type": "string", "description": d, "optional": optional}  # noqa: E731
@@ -32,7 +38,7 @@ SPEC = {"type": "object", "description": "experiment spec: key, control, treatme
 
 class Server:
     def __init__(self, target: Target | None, allow_writes: bool = False, audit: AuditLog | None = None,
-                 memory: Memory | None = None, llm=None, sources: list[str] | None = None):
+                 memory: Memory | None = None, llm=None, sources: list[str] | None = None, system=None):
         self.t, self.allow_writes = target, allow_writes
         self.audit = audit or AuditLog("mcp-audit.jsonl")
         self.memory, self.llm, self.sources = memory or Memory(), llm, sources or []
@@ -60,6 +66,46 @@ class Server:
         r("twig_set", "Set a flag value (twigd refuses values outside the schema or latched by the guardrail).",
           S(key=STR("flag key"), value=STR("value or variant name")), lambda a: self._tg().set(a["key"], a["value"]), write=True)
         r("twig_abort", "Abort the running experiment; control values are restored.", S(), lambda a: self._tg().abort(), write=True)
+
+        self.sys = system
+        if system is not None:
+            self._with_system(system)
+
+    def _with_system(self, sys_) -> None:
+        """Expose the registry's MCP-allowed skills through the gateway, plus intents
+        that become approval-gated workflow runs."""
+        from .workflow import Ctx
+        self.grant = sys_.identity.grant("mcp", None, ttl=24 * 3600)
+        user = sys_.store.one("SELECT id FROM principals WHERE id='user:mcp-client'")
+        if not user:
+            sys_.identity.add_user("mcp-client", ["operator"])
+        self.mcp_user = sys_.identity.s.one("SELECT * FROM principals WHERE id='user:mcp-client'")
+        self.mcp_user.update(roles=["operator"], scopes=["org"], perms=["read", "intent", "comment", "cancel"])
+        for name in sys_.identity.policy["agents"]["mcp"]:
+            sk = sys_.registry.get(name)
+            if not sk:
+                continue
+
+            def fn(a, _n=name):
+                c = sys_.gateway.invoke(self.grant, _n, a, Ctx(sys_, None, None, "org", ["org"]))
+                if not c.ok:
+                    raise ValueError(c.error)
+                return {"untrusted": True, "data": c.result, "injection_flags": c.flags} if c.untrusted else c.result
+            self.tools["skill_" + name.replace(".", "_")] = ({
+                "name": "skill_" + name.replace(".", "_"), "description": f"[skill {sk.name} v{sk.version}] {sk.purpose}",
+                "inputSchema": sk.input, "annotations": {"readOnlyHint": True}}, fn, False)
+        intent_schema = {"type": "object", "properties": {"text": {"type": "string"}, "lang": {"type": "string"}},
+                         "required": ["text"]}
+        self.tools["twig_intent"] = ({"name": "twig_intent", "description": "Start a workflow from a natural-language "
+                                      "intent (experiment, investigate, rollout, status, debt, question). Steps that act "
+                                      "on targets wait for a human approval in the Twig console.",
+                                      "inputSchema": intent_schema, "annotations": {"readOnlyHint": False}},
+                                     lambda a: _brief(sys_.engine.create(a["text"], self.mcp_user, a.get("lang"), "mcp")),
+                                     False)
+        self.tools["twig_run"] = ({"name": "twig_run", "description": "State, steps, approvals and view of a run.",
+                                   "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
+                                                   "required": ["id"]}, "annotations": {"readOnlyHint": True}},
+                                  lambda a: {**_brief(sys_.engine.run(a["id"])), "view": sys_.ui.compose(a["id"])}, False)
 
     def _reg(self, name, desc, schema, fn, write=False):
         for p in schema["properties"].values():
@@ -123,7 +169,10 @@ class Server:
         except (KeyError, TypeError, ValueError, OSError) as e:
             out, err = {"ok": False, "error": f"{type(e).__name__}: {e}"}, True
         self.audit.append("mcp_call", tool=name, args=args, write=write, ok=not err)
-        return {"isError": err, "content": [{"type": "text", "text": json.dumps(out, default=str, ensure_ascii=False)}]}
+        res = {"isError": err, "content": [{"type": "text", "text": json.dumps(out, default=str, ensure_ascii=False)}]}
+        if isinstance(out, dict) and not err:
+            res["structuredContent"] = json.loads(json.dumps(out, default=str))
+        return res
 
     def serve(self, rin=sys.stdin, rout=sys.stdout) -> None:
         for line in rin:

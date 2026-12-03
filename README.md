@@ -68,7 +68,7 @@ dependence. The C fit is checked against the Python twin with golden vectors
 | Item | State |
 |---|---|
 | Target code (`target/`) | Written against QNX SDP 8.0 APIs only. Not yet compiled with `qcc`: the SDP needs a myQNX licence that this repo's CI does not have. |
-| Host tooling (`host/`) | Implemented, standard library only; 43 unit tests pass (`python3 -m pytest host/tests`). Sarvam planner/Q&A and the Flagsmith read path were checked live against the real APIs, with a stand-in twigctl in place of the target. |
+| Host tooling (`host/`) | Implemented, standard library only; 67 tests pass (43 host + 24 system/acceptance) (`python3 -m pytest host/tests`). Sarvam planner/Q&A and the Flagsmith read path were checked live against the real APIs, with a stand-in twigctl in place of the target. |
 | Numbers | **None are claimed yet.** Every figure in [Evidence](#evidence) comes from `scripts/target-run.sh` running on a QNX 8.0 target, along with a provenance file (git commit and binary SHA-256 hashes). |
 
 ## Host tooling
@@ -90,6 +90,32 @@ Credentials: `SARVAM_API_KEY` (or `TWIG_LLM_URL` + `TWIG_LLM_KEY` for any
 OpenAI-compatible endpoint), `FLAGSMITH_ENVIRONMENT_KEY`.
 
 The rule throughout: **AI proposes, the QNX target decides, statistics judge.**
+
+## Unified console: intent → plan → approve → execute → verify → learn
+
+```bash
+cd host
+python3 -m twig user add ana --role approver        # prints a token once
+TWIG_FLEET=fleet.json python3 -m twig serve          # http://127.0.0.1:8765
+python3 -m twig serve --sim 3                        # no hardware: 3 SIMULATED targets
+```
+
+Type or speak (English, हिन्दी, தமிழ்): *"is kalman better than ema?"*, *"why was
+filter rolled back on car-17?"*, *"roll out filter=kalman"*, *"show live status"*.
+Each intent becomes a durable workflow of specialist agents. Every tool call
+goes through one policy gateway (signed run-scoped grants, approvals for
+anything that touches a target, schema checks, budgets, redaction,
+injection flags, kill switch). Results land in a bi-temporal knowledge graph
+with provenance. The view is generated from validated components, and every
+event is in a hash-chained journal. See [docs/architecture.md](docs/architecture.md)
+for the design and the 15-track map, including what was deliberately not built.
+
+| CLI | |
+|---|---|
+| `do "INTENT" --as ana [--wait]`, `runs`, `run ID`, `approve ID --as ana`, `cancel`, `resume` | workflows from the terminal |
+| `eval all`, `eval --ablate quality`, `eval capture RUN` | intent 14/14, planner 6/6, workflow 7/7 (simulated targets); removing the data-quality step drops workflow to 0.71 |
+| `trace RUN --otlp f.json`, `journal verify`, `kg query car-17`, `kg history ...`, `caps`, `kill on` | observability, memory, governance |
+| `mcp` with `TWIG_TARGET` set | MCP tools via the gateway; `twig_intent` runs wait for a human |
 
 ## Fleet operations: memory, AI SRE, flag debt, gated rollout, MCP
 

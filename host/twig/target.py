@@ -147,6 +147,12 @@ class Target:
     def set(self, key: str, value) -> dict: return self.ctl("set", key, str(value))
     def config(self, key: str, value: int) -> dict: return self.ctl("config", key, str(value))
 
+    def read_file(self, path: str) -> str:
+        """Read a file on the target (e.g. twigd's events.jsonl) through the same transport."""
+        if not re.fullmatch(r"/[A-Za-z0-9._/-]+", path) or ".." in path:
+            raise TwigError(f"refusing to read {path!r}")
+        return self.run(["cat", path])
+
     def validate(self, spec: Spec) -> dict:
         """Ask the on-target safety authority. Never raises on rejection."""
         return self.ctl("validate", *spec.args(), check=False)

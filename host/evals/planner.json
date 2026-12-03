@@ -1,0 +1,8 @@
+{"suite": "planner", "cases": [
+  {"id": "vs", "request": "kalman vs ema", "expect": {"key": "filter", "control": "ema", "treatment": "kalman"}},
+  {"id": "better-than", "request": "is kalman better than ema for filter?", "expect": {"key": "filter", "control": "ema", "treatment": "kalman"}},
+  {"id": "bool", "request": "gate: false vs true", "expect": {"key": "gate", "treatment": "true"}},
+  {"id": "int", "request": "pf_particles 2000 vs 1000 blocks=30", "expect": {"key": "pf_particles", "treatment": "2000", "blocks": 30}},
+  {"id": "unsafe-guard", "request": "kalman vs ema guard=0", "expect": {"admitted": false}},
+  {"id": "unknown", "request": "turbo vs nitro", "expect": {"admitted": false}}
+]}

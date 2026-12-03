@@ -22,6 +22,20 @@ Fleet memory and operations:
   debt [--src DIR ...]                         flag-debt worklist (rollouts, dead variants)
   rollout KEY VALUE --fleet FILE [--stages 1,25,100] [--soak S] [--yes] [--force]
   mcp [--allow-writes] [--src DIR ...]         MCP server on stdio for AI agents
+Unified system (one store: $TWIG_HOME/twig.db; fleet: $TWIG_FLEET or --target):
+  serve [--port 8765] [--sim N]                web console + API + worker (--sim: N simulated targets)
+  user add NAME --role viewer|operator|approver|admin
+  do "INTENT" [--as NAME] [--lang L] [--wait]  start a workflow from an intent
+  runs | run ID | approve APPROVAL [--reject] [--reason R] --as NAME | cancel RUN --as NAME
+  resume                                       reconcile and requeue steps after a crash
+  kg query ENTITY | kg history ENTITY REL | kg forget --entity E | kg merge KEEP DROP | kg gc
+  caps [set NAME on|off [--scope S] [--percent P]]   capabilities (feature management)
+  kill on|off                                  stop every agent tool call immediately
+  journal verify | journal export FILE         the hash-chained system journal
+  trace RUN [--otlp FILE]                      OpenTelemetry spans of a run (OTLP/JSON)
+  eval [intent|planner|workflow|all] [--ablate STEP] | eval capture RUN
+  skills                                       skill registry (schemas, permissions, evals)
+  backup FILE                                  consistent copy of the store
 """
 from __future__ import annotations
 
@@ -60,6 +74,151 @@ def _spec(argv: list[str]) -> Spec:
             sys.exit(f"twig start: bad option {kv!r}")
         d[k] = v
     return Spec.from_dict(d)
+
+
+def _system(a, sim: int = 0):
+    from .system import System
+    devices = None
+    if sim:
+        from .sim import SimTwigd
+        devices = {f"sim-{i}": Target(SimTwigd(seed=i + 1)) for i in range(sim)}
+    elif a.target or a.local:
+        devices = {"default": _target(a)}
+    return System(devices=devices, sources=[os.path.join(os.path.dirname(__file__), "..", "..", "target")])
+
+
+def _who(S, name: str | None):
+    name = name or os.environ.get("TWIG_USER")
+    r = S.store.one("SELECT * FROM principals WHERE id=?", (f"user:{name}",)) if name else None
+    if not r:
+        sys.exit("twig: pass --as NAME (a user created with 'twig user add')")
+    r["roles"], r["scopes"] = json.loads(r["roles"]), json.loads(r["scopes"])
+    r["perms"] = sorted({p for role in r["roles"] for p in S.identity.policy["humans"].get(role, [])})
+    return r
+
+
+def _system_cmd(a, c: str, rest: list[str]) -> int:
+    p = argparse.ArgumentParser(prog=f"twig {c}")
+    p.add_argument("args", nargs="*")
+    p.add_argument("--as", dest="who")
+    p.add_argument("--role", action="append", default=[])
+    p.add_argument("--lang")
+    p.add_argument("--wait", action="store_true")
+    p.add_argument("--reject", action="store_true")
+    p.add_argument("--reason", default="")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--sim", type=int, default=0)
+    p.add_argument("--scope", default="org")
+    p.add_argument("--percent", type=int, default=100)
+    p.add_argument("--entity")
+    p.add_argument("--otlp")
+    p.add_argument("--ablate")
+    o = p.parse_args(rest)
+    S = _system(a, o.sim)
+    E, args = S.engine, o.args
+    if c == "serve":
+        from .server import serve
+        httpd = serve(S, o.host, o.port)
+        if o.sim:
+            print(f"SIMULATED fleet of {o.sim} targets (no QNX hardware; nothing measured)", file=sys.stderr)
+        print(f"twig console on http://{o.host}:{o.port}  (store {S.store.path})", file=sys.stderr)
+        try:
+            while True:
+                import time
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            httpd.shutdown()
+        return 0
+    if c == "user":
+        if len(args) != 2 or args[0] != "add" or not o.role:
+            sys.exit("twig user add NAME --role viewer|operator|approver|admin")
+        _out({"user": args[1], "roles": o.role, "token": S.identity.add_user(args[1], o.role),
+              "note": "the token is shown once; store it like a password"})
+        return 0
+    if c == "do":
+        r = E.create(" ".join(args), _who(S, o.who), o.lang, "cli", scope=o.scope)
+        r = E.drive(r["id"], timeout=600 if o.wait else 5)
+        _out({"run": r["id"], "state": r["state"], "view": S.ui.compose(r["id"])})
+        return 0 if r["state"] != "failed" else 1
+    if c == "runs":
+        _out(S.store.q("SELECT id, kind, state, intent, created_by FROM runs ORDER BY created DESC LIMIT 50"))
+        return 0
+    if c == "run":
+        _out({"run": E.run(args[0]), "view": S.ui.compose(args[0])})
+        return 0
+    if c == "approve":
+        r = E.approve(args[0], _who(S, o.who), not o.reject, o.reason)
+        r = E.drive(r["id"], timeout=600 if o.wait else 5)
+        _out({"run": r["id"], "state": r["state"]})
+        return 0
+    if c == "cancel":
+        _out({"state": E.cancel(args[0], _who(S, o.who))["state"]})
+        return 0
+    if c == "resume":
+        _out({"resumed": E.resume_all()})
+        return 0
+    if c == "kg":
+        op = args[0] if args else "query"
+        if op == "query":
+            e = S.kg.resolve(args[1]) if len(args) > 1 else None
+            _out(S.kg.graph(e["id"] if e else None))
+        elif op == "history":
+            e = S.kg.resolve(args[1])
+            _out(S.kg.history(e["id"] if e else args[1], args[2]))
+        elif op == "forget":
+            e = S.kg.resolve(o.entity) if o.entity else None
+            _out({"forgotten": S.kg.forget(entity=e["id"] if e else o.entity, actor="cli")})
+        elif op == "merge":
+            _out({"edges_moved": S.kg.merge(args[1], args[2], "cli")})
+        elif op == "gc":
+            _out({"expired": S.kg.gc()})
+        return 0
+    if c == "caps":
+        if args[:1] == ["set"]:
+            _out(S.caps.set(args[1], o.scope, args[2] == "on", o.percent, "cli"))
+        else:
+            _out(S.caps.all(None))
+        return 0
+    if c == "kill":
+        S.store.meta("kill_switch", "1" if args[:1] == ["on"] else "0")
+        S.journal.append("kill_switch", actor="cli", on=args[:1] == ["on"])
+        _out({"kill_switch": args[:1] == ["on"]})
+        return 0
+    if c == "journal":
+        _out(S.journal.export(args[1]) if args[:1] == ["export"] else S.journal.verify())
+        return 0
+    if c == "trace":
+        r = E.run(args[0])
+        _out(S.telemetry.export(r["trace_id"], o.otlp) if o.otlp or os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT")
+             else S.telemetry.spans(r["trace_id"]))
+        return 0
+    if c == "eval":
+        from . import evals
+        if args[:1] == ["capture"]:
+            _out(evals.capture(S, args[1]))
+            return 0
+        if o.ablate:
+            _out(evals.ablate(o.ablate))
+            return 0
+        which = args[0] if args else "all"
+        out = []
+        for name, fn in (("intent", evals.intent_suite), ("planner", evals.planner_suite), ("workflow", evals.workflow_suite)):
+            if which in (name, "all"):
+                r = fn()
+                evals.record(S.store, r)
+                out.append({"suite": r["suite"], "score": r["score"], "passed": r["passed"], "n": r["n"],
+                            "failed": [x["id"] for x in r["rows"] if not x["ok"]],
+                            "regressions": evals.regressions(S.store, r["suite"])})
+        _out(out)
+        return 0 if all(x["score"] == 1.0 for x in out) else 1
+    if c == "skills":
+        _out(S.registry.cards())
+        return 0
+    if c == "backup":
+        _out({"backup": S.store.backup(args[0])})
+        return 0
+    return 2
 
 
 def main(argv=None) -> int:
@@ -251,6 +410,9 @@ def main(argv=None) -> int:
                 return input(f"approve stage {stage['percent']}% ({len(stage['devices'])} devices)? [y/N] ").strip().lower() == "y"
             _out(ro.rollout(devs, o.key, o.value, o.control, [int(x) for x in o.stages.split(",")], o.soak,
                             Memory(), AuditLog(o.audit), approve, o.force))
+        elif c in ("serve", "user", "do", "runs", "run", "approve", "cancel", "resume", "kg", "caps", "kill", "journal",
+                   "trace", "eval", "skills", "backup"):
+            return _system_cmd(a, c, rest)
         elif c == "mcp":
             from .ledger import AuditLog
             from .mcp import Server
@@ -260,7 +422,11 @@ def main(argv=None) -> int:
             p.add_argument("--audit", default="mcp-audit.jsonl")
             o = p.parse_args(rest)
             t = _target(a) if (a.local or a.target or os.environ.get("TWIG_TARGET")) else None
-            Server(t, o.allow_writes, AuditLog(o.audit), sources=o.src).serve()
+            sys_ = None
+            if os.environ.get("TWIG_FLEET") or os.environ.get("TWIG_TARGET") or a.target or a.local:
+                from .system import System
+                sys_ = System(devices={"default": t} if t else None, sources=o.src)
+            Server(t, o.allow_writes, AuditLog(o.audit), sources=o.src, system=sys_).serve()
         else:
             ap.print_help()
             return 2

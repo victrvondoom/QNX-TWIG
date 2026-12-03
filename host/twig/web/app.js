@@ -1,0 +1,252 @@
+// Twig console. Every value from the server is treated as untrusted text:
+// the DOM is built with textContent only (no innerHTML).
+const $ = (s) => document.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => {
+  const e = tag === 'svg' || ['g', 'circle', 'line', 'text', 'title'].includes(tag)
+    ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+};
+const state = { token: localStorage.getItem('twig.token'), me: null, run: null, es: null, pendingConfirm: null };
+const L = { // spoken / shown phrases, per language
+  'en-IN': { succeeded: 'Done.', failed: 'It failed.', waiting_approval: 'Waiting for your approval.', running: 'Working on it.',
+    confirm: (s) => `Say confirm to approve ${s}.`, approved: 'Approved.', heard: 'Heard', none: 'Nothing to approve.' },
+  'hi-IN': { succeeded: 'काम पूरा हुआ।', failed: 'काम विफल रहा।', waiting_approval: 'आपकी मंज़ूरी का इंतज़ार है।', running: 'काम जारी है।',
+    confirm: (s) => `${s} को मंज़ूरी देने के लिए "पुष्टि" कहें।`, approved: 'मंज़ूरी दे दी।', heard: 'सुना', none: 'मंज़ूरी के लिए कुछ नहीं।' },
+  'ta-IN': { succeeded: 'முடிந்தது.', failed: 'தோல்வியடைந்தது.', waiting_approval: 'உங்கள் ஒப்புதலுக்காக காத்திருக்கிறது.', running: 'நடைபெறுகிறது.',
+    confirm: (s) => `${s} ஒப்புதல் அளிக்க "உறுதி" என்று சொல்லுங்கள்.`, approved: 'ஒப்புதல் அளிக்கப்பட்டது.', heard: 'கேட்டது', none: 'ஒப்புதலுக்கு எதுவும் இல்லை.' },
+};
+const APPROVE_WORDS = /\b(approve|yes approve)\b|मंज़ूर|मंजूर|ஒப்புதல்/i;
+const CONFIRM_WORDS = /\b(confirm|yes)\b|पुष्टि|हाँ|உறுதி|ஆம்/i;
+const lang = () => $('#lang').value;
+const t = (k, ...a) => { const v = (L[lang()] || L['en-IN'])[k]; return typeof v === 'function' ? v(...a) : v; };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}`, ...(opts.headers || {}) } });
+  const body = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) { const e = new Error(body.error || `HTTP ${r.status}`); e.status = r.status; throw e; }
+  return body;
+}
+const flash = (msg) => { $('#flash').textContent = msg || ''; };
+
+// ---------------------------------------------------------------- session ---
+async function boot() {
+  const hz = await fetch('/api/health').then((r) => r.json()).catch(() => null);
+  $('#health').textContent = hz ? `${hz.devices.length} device(s) · ${hz.kill_switch ? 'KILL SWITCH ON' : 'online'}` : 'offline';
+  if (!state.token) return showLogin();
+  try { state.me = await api('/api/me'); } catch (e) { return showLogin(e.status === 401 ? 'That token is not valid.' : e.message); }
+  $('#login').hidden = true; $('#app').hidden = false; $('#signout').hidden = false;
+  $('#who').textContent = `${state.me.name} · ${state.me.roles.join(', ')}`;
+  $('#mic').hidden = !state.me.capabilities['ui.voice'];
+  $('#show-graph').hidden = !state.me.capabilities['ui.graph'];
+  if (!state.me.perms.includes('intent')) { $('#q').disabled = true; $('#go').disabled = true; $('#q').placeholder = 'Your role can view but not start work.'; }
+  await Promise.all([loadRuns(), loadApprovals(), loadPresence()]);
+  stream();
+  setInterval(loadPresence, 15000);
+}
+function showLogin(msg) { $('#app').hidden = true; $('#login').hidden = false; $('#login-err').textContent = msg || ''; }
+$('#login-form').addEventListener('submit', (e) => { e.preventDefault(); state.token = $('#token').value.trim(); localStorage.setItem('twig.token', state.token); boot(); });
+$('#signout').addEventListener('click', () => { localStorage.removeItem('twig.token'); location.reload(); });
+
+async function loadRuns() {
+  const ul = $('#runs');
+  try {
+    const runs = await api('/api/runs');
+    ul.replaceChildren(...(runs.length ? runs.map((r) => h('li', {}, h('button', { 'aria-current': state.run === r.id ? 'true' : 'false', onclick: () => openRun(r.id) },
+      h('span', { class: `state ${r.state}` }, r.state), ' ', r.intent.slice(0, 60), h('small', {}, `${r.kind} · ${r.channel}${r.lang ? ' · ' + r.lang : ''} · ${r.created_by.replace('user:', '')}`))))
+      : [h('li', { class: 'muted' }, 'No runs yet.')]));
+  } catch (e) { ul.replaceChildren(h('li', { class: 'err' }, e.message)); }
+}
+async function loadApprovals() {
+  try { const a = await api('/api/approvals'); $('#ap-count').textContent = a.length; return a; } catch { return []; }
+}
+async function loadPresence() {
+  try { const p = await api('/api/presence'); $('#presence').replaceChildren(...p.map((n) => h('li', {}, '● ', n))); } catch { /* shown via health */ }
+}
+
+// ------------------------------------------------------------------ stream ---
+function stream() {
+  if (state.es) state.es.close();
+  state.es = new EventSource(`/api/stream?token=${encodeURIComponent(state.token)}`);
+  state.es.onmessage = (m) => {
+    const e = JSON.parse(m.data);
+    const li = h('li', {}, h('time', {}, new Date(e.t / 1e6).toLocaleTimeString()), `${e.ev}${e.subject ? ' · ' + e.subject : ''}${e.actor ? ' · ' + e.actor : ''}${e.error ? ' · ' + e.error : ''}`);
+    $('#feed').prepend(li); while ($('#feed').children.length > 120) $('#feed').lastChild.remove();
+    if (e.run && e.run === state.run) refreshSoon();
+    if (['intent', 'run_state', 'approval_requested', 'approval_decided'].includes(e.ev)) { loadRuns(); loadApprovals(); }
+    if (e.ev === 'run_state' && e.run === state.run) speak(t(e.subject) || e.subject);
+    if (e.ev === 'approval_requested' && e.run === state.run) speak(t('waiting_approval'));
+  };
+  state.es.onerror = () => { $('#health').textContent = 'reconnecting…'; };
+  state.es.onopen = () => { $('#health').textContent = 'live'; };
+}
+let pending = null;
+const refreshSoon = () => { clearTimeout(pending); pending = setTimeout(() => state.run && openRun(state.run, true), 250); };
+
+// ------------------------------------------------------------------ intent ---
+$('#intent').addEventListener('submit', (e) => { e.preventDefault(); submit($('#q').value, 'text'); });
+async function submit(text, channel) {
+  text = (text || '').trim(); if (!text) return flash('Type or say what you want to do.');
+  flash(''); $('#go').disabled = true; $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Planning…'));
+  try {
+    const r = await api('/api/intent', { method: 'POST', body: JSON.stringify({ text, channel, lang: lang().slice(0, 2) === 'en' ? null : { 'hi-IN': 'Hindi', 'ta-IN': 'Tamil' }[lang()] }) });
+    state.run = r.run.id; render(r.view); loadRuns(); $('#q').value = '';
+  } catch (err) { $('#view').replaceChildren(errorCard(err)); }
+  finally { $('#go').disabled = !state.me.perms.includes('intent'); }
+}
+async function openRun(id, quiet) {
+  state.run = id; if (!quiet) $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Loading…'));
+  try { const r = await api(`/api/runs/${id}`); render(r.view, r.run); } catch (err) { $('#view').replaceChildren(errorCard(err)); }
+}
+const errorCard = (err) => h('div', { class: 'card' }, h('h2', {}, err.status === 403 ? 'Not allowed' : 'Something went wrong'), h('p', { class: 'err' }, err.message));
+
+// -------------------------------------------------------------- components ---
+const R = {
+  header: (p, run) => h('div', { class: 'card' }, h('div', {}, h('span', { class: `state ${p.state}` }, p.state), ' ', h('span', { class: 'muted' }, p.subtitle)),
+    h('h1', { style: 'font-size:20px;margin:6px 0' }, p.title),
+    run && ['running', 'waiting_approval'].includes(p.state) && state.me.perms.includes('cancel') ? h('button', { class: 'reject', onclick: () => act(`/api/runs/${run.id}/cancel`, {}) }, 'Cancel run') : null),
+  approval: (p) => {
+    const can = state.me.perms.includes('approve');
+    const reason = h('input', { placeholder: 'reason (optional)', 'aria-label': 'Reason' });
+    return h('div', { class: 'card approval', role: 'region', 'aria-label': 'Approval required' },
+      h('h2', {}, p.role === 'review' ? 'Human review required' : 'Approval required'),
+      h('p', {}, h('strong', {}, p.summary.skill || ''), ' by agent ', h('strong', {}, p.summary.agent || 'verifier'), ' — ', p.summary.purpose || p.summary.review || ''),
+      h('pre', {}, JSON.stringify(p.summary.args || p.summary.result || {}, null, 1)),
+      can ? h('div', { style: 'display:flex;gap:8px' }, reason,
+        h('button', { onclick: () => act(`/api/approvals/${p.id}`, { decision: 'approve', reason: reason.value }) }, 'Approve'),
+        h('button', { class: 'reject', onclick: () => act(`/api/approvals/${p.id}`, { decision: 'reject', reason: reason.value }) }, 'Reject'))
+        : h('p', { class: 'muted' }, 'You can see this request but your role cannot approve it.'));
+  },
+  error: (p) => h('div', { class: 'card', role: 'alert' }, h('strong', { class: 'err' }, `Step ${p.step} failed`), h('pre', {}, p.message)),
+  table: (p) => h('div', { class: 'card' }, h('h2', {}, p.title || ''), p.rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ...p.columns.map((c) => h('th', { scope: 'col' }, c)))),
+    h('tbody', {}, ...p.rows.map((r) => h('tr', {}, ...r.map((c) => h('td', {}, fmt(c))))))) : h('p', { class: 'muted' }, 'Nothing to show.')),
+  metrics: (p) => h('div', { class: 'card' }, h('h2', {}, p.title || ''), h('div', { class: 'tiles' }, ...p.items.map((i) => h('div', { class: 'tile' }, h('div', { class: 'v' }, fmt(i.value)), h('div', { class: 'l' }, i.label))))),
+  verdicts: (p) => h('div', { class: 'card' }, h('h2', {}, 'Comparison (paired switchback blocks on the target)'), h('table', {},
+    h('thead', {}, h('tr', {}, ...['experiment', 'flag', 'control → treatment', 'pairs', 'Δ metric', 'p', 'p (always valid)', 'trips', 'verdict'].map((c) => h('th', { scope: 'col' }, c)))),
+    h('tbody', {}, ...p.rows.map((r) => h('tr', {}, h('td', {}, r.id), h('td', {}, r.key), h('td', {}, `${r.control} → ${r.treatment}`), h('td', {}, r.pairs), h('td', {}, fmt(r.delta)),
+      h('td', {}, fmt(r.p)), h('td', {}, fmt(r.p_always_valid)), h('td', {}, r.trips), h('td', { class: `verdict ${r.verdict}` }, r.verdict.replaceAll('_', ' '))))))),
+  quality: (p) => h('div', { class: 'card' }, h('h2', {}, 'Data quality'), h('p', {}, `dataset ${p.dataset} · score ${p.quality.toFixed(2)}`),
+    h('div', { class: 'meter', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 1, 'aria-valuenow': p.quality, 'aria-label': 'quality' }, h('span', { style: `width:${Math.round(p.quality * 100)}%` })),
+    p.review ? h('p', { class: 'err' }, p.review) : null,
+    p.issues.length ? h('ul', {}, ...p.issues.map((i) => h('li', {}, `${i.kind}${i.line ? ' @L' + i.line : ''}${i.detail ? ': ' + i.detail : ''}`))) : h('p', { class: 'muted' }, 'No issues: hash chain verified, schema known, complete.')),
+  incidents: (p) => h('div', { class: 'card' }, h('h2', {}, `Incidents (${p.items.length})`), p.items.length ? h('ul', {}, ...p.items.map((i) =>
+    h('li', { style: 'margin-bottom:8px' }, h('span', { class: `sev ${i.severity}` }, `${i.severity === 'critical' ? '⛔' : i.severity === 'major' ? '⚠' : 'ℹ'} ${i.severity}`), ' ', h('strong', {}, i.title),
+      h('div', {}, i.cause), h('div', { class: 'muted' }, `evidence lines ${i.lines.join(', ')} · next: ${i.actions.join('; ')}`))))
+    : h('p', { class: 'muted' }, 'No incidents in this log.')),
+  answer: (p) => h('div', { class: 'card' }, h('h2', {}, 'Answer'), h('p', { style: 'white-space:pre-wrap' }, p.text),
+    p.sources.length ? h('p', { class: 'muted' }, 'Sources: ', ...p.sources.map((s) => `[${s.id}] ${s.title}  `)) : null,
+    p.invalid.length ? h('p', { class: 'err' }, `Unverified citations: ${p.invalid.join(', ')}`) : null),
+  steps: (p) => h('div', { class: 'card' }, h('h2', {}, 'Execution'), h('table', {}, h('thead', {}, h('tr', {}, ...['step', 'agent', 'skill', 'state', 'tries', 'error'].map((c) => h('th', { scope: 'col' }, c)))),
+    h('tbody', {}, ...p.steps.map((s) => h('tr', {}, h('td', {}, s.id), h('td', {}, s.agent), h('td', {}, h('code', {}, s.skill)), h('td', {}, h('span', { class: `state ${s.state}` }, s.state)), h('td', {}, s.attempts), h('td', { class: 'err' }, s.error || '')))))),
+  graph: (p) => graphCard(p),
+  timeline: (p) => h('div', { class: 'card' }, h('h2', {}, 'Timeline'), h('ol', {}, ...p.events.map((e) => h('li', {}, JSON.stringify(e))))),
+};
+const fmt = (v) => v === null || v === undefined ? '–' : typeof v === 'number' ? (Math.abs(v) > 0 && (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e6) ? v.toExponential(2) : Number.isInteger(v) ? v : v.toFixed(3)) : typeof v === 'object' ? JSON.stringify(v) : String(v);
+
+function render(view, run) {
+  const out = view.components.map((c) => (R[c.type] ? R[c.type](c.props, run || { id: view.run }) : null)).filter(Boolean);
+  if (run || view.run) out.push(commentsCard(run || { id: view.run, comments: [] }));
+  $('#view').replaceChildren(...out);
+}
+async function act(path, body) {
+  try { await api(path, { method: 'POST', body: JSON.stringify(body) }); flash(''); openRun(state.run, true); loadApprovals(); }
+  catch (e) { flash(e.status === 409 ? `Someone else decided first: ${e.message}` : e.message); }
+}
+function commentsCard(run) {
+  const ta = h('textarea', { 'aria-label': 'Comment' });
+  return h('div', { class: 'card comments' }, h('h2', {}, 'Discussion'),
+    ...(run.comments || []).map((c) => h('p', {}, h('strong', {}, c.author.replace('user:', '')), h('span', { class: 'muted' }, ` · ${new Date(c.t * 1000).toLocaleTimeString()}`), h('br'), c.text)),
+    state.me.perms.includes('comment') ? h('div', {}, ta, h('button', { onclick: () => ta.value.trim() && act(`/api/runs/${run.id}/comments`, { text: ta.value }) }, 'Comment')) : null);
+}
+
+// -------------------------------------------------------------- graph view ---
+const TYPES = ['device', 'flag', 'variant', 'experiment', 'dataset', 'app', 'run', 'procedure'];
+function graphCard(p) {
+  const W = 760, H = 420, n = p.nodes.length;
+  const pos = {}; const types = [...new Set(p.nodes.map((x) => x.type))].sort((a, b) => TYPES.indexOf(a) - TYPES.indexOf(b));
+  types.forEach((ty, ti) => { const ring = p.nodes.filter((x) => x.type === ty);
+    ring.forEach((x, i) => { const r = 60 + ti * 38, a = (2 * Math.PI * i) / ring.length + ti * 0.5; pos[x.id] = [W / 2 + r * Math.cos(a) * 1.6, H / 2 + r * Math.sin(a)]; }); });
+  const color = (ty) => `var(--s${(TYPES.indexOf(ty) >= 0 ? TYPES.indexOf(ty) : 7) + 1})`;
+  const tip = $('.tip') || document.body.appendChild(h('div', { class: 'tip', role: 'tooltip' }));
+  const show = (ev, text) => { tip.textContent = text; tip.style.display = 'block'; tip.style.left = `${ev.clientX + 12}px`; tip.style.top = `${ev.clientY + 12}px`; };
+  const hide = () => { tip.style.display = 'none'; };
+  const xs = Object.values(pos).map((q) => q[0]), ys = Object.values(pos).map((q) => q[1]);
+  const x0 = Math.min(...xs, W / 2) - 20, y0 = Math.min(...ys, H / 2) - 20;
+  const vw = Math.max(...xs, W / 2) - x0 + 200, vh = Math.max(...ys, H / 2) - y0 + 20;
+  const svg = h('svg', { viewBox: `${x0} ${y0} ${vw} ${vh}`, width: '100%', style: `max-height:${Math.max(220, vh * 1.2)}px`, role: 'img', 'aria-label': `Knowledge graph: ${n} entities, ${p.edges.length} facts` },
+    ...p.edges.filter((e) => e.to && pos[e.from] && pos[e.to]).map((e) => h('line', { class: 'edge', x1: pos[e.from][0], y1: pos[e.from][1], x2: pos[e.to][0], y2: pos[e.to][1],
+      onmousemove: (ev) => show(ev, `${e.from} —${e.rel}→ ${e.to}\nsource ${e.source} · confidence ${e.confidence}`), onmouseleave: hide })),
+    ...p.nodes.map((x) => h('g', { tabindex: 0, onmousemove: (ev) => show(ev, `${x.type}: ${x.label}\n${p.edges.filter((e) => e.from === x.id && !e.to).map((e) => `${e.rel} = ${JSON.stringify(e.value)}`).join('\n')}`), onmouseleave: hide },
+      h('circle', { cx: pos[x.id][0], cy: pos[x.id][1], r: x.id === p.focus ? 9 : 6, fill: color(x.type), stroke: 'var(--surface)', 'stroke-width': 2 }),
+      h('text', { x: pos[x.id][0] + 10, y: pos[x.id][1] + 4 }, x.label.length > 28 ? x.label.slice(0, 27) + '…' : x.label))));
+  return h('div', { class: 'card' }, h('h2', {}, 'Knowledge graph (currently valid facts)'),
+    h('div', { class: 'legend' }, ...types.map((ty) => h('span', {}, h('i', { style: `background:${color(ty)}` }), ty))), svg,
+    h('details', {}, h('summary', {}, `Facts as a table (${p.edges.length})`), h('table', {}, h('thead', {}, h('tr', {}, ...['subject', 'relation', 'object / value', 'memory', 'source', 'confidence'].map((c) => h('th', { scope: 'col' }, c)))),
+      h('tbody', {}, ...p.edges.map((e) => h('tr', {}, h('td', {}, e.from), h('td', {}, e.rel), h('td', {}, e.to || JSON.stringify(e.value)), h('td', {}, e.memory), h('td', {}, e.source), h('td', {}, e.confidence)))))),
+  );
+}
+
+$('#show-graph').addEventListener('click', async () => { state.run = null; try { render({ components: [{ type: 'graph', props: { ...(await api('/api/graph')), focus: null } }] }); } catch (e) { $('#view').replaceChildren(errorCard(e)); } });
+$('#show-metrics').addEventListener('click', async () => {
+  state.run = null;
+  try {
+    const m = await api('/api/metrics');
+    const items = [['task completion', m.task_completion_rate], ['retries', m.retries], ['dead letters', m.dead_letters], ['policy denials', m.policy_denials],
+      ['injection flags', m.injection_suspected], ['human decisions', m.human_interventions], ['approvals pending', m.approvals_pending], ['facts (current)', m.kg.facts_current], ['journal events', m.journal.n]]
+      .map(([label, value]) => ({ label, value }));
+    render({ components: [{ type: 'metrics', props: { title: 'Observed behaviour (from the journal)', items } },
+      { type: 'table', props: { title: 'Tools', columns: ['tool', 'calls', 'ok', 'avg ms'], rows: m.tools.map((x) => [x.tool, x.calls, x.ok, x.avg_ms]) } },
+      { type: 'table', props: { title: 'Runs by state', columns: ['state', 'runs'], rows: Object.entries(m.runs) } },
+      { type: 'table', props: { title: 'Recent datasets', columns: ['dataset', 'device', 'quality', 'events'], rows: m.datasets.map((d) => [d.id, d.device, d.quality, d.events]) } }] });
+  } catch (e) { $('#view').replaceChildren(errorCard(e)); }
+});
+$('#show-approvals').addEventListener('click', async () => { const a = await loadApprovals(); if (a.length) openRun(a[0].run_id); else flash(t('none')); });
+
+// ------------------------------------------------------------------- voice ---
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function speak(text) {
+  if (!('speechSynthesis' in window) || !text || !state.voiceOn) return;
+  const u = new SpeechSynthesisUtterance(text); u.lang = lang();
+  const v = speechSynthesis.getVoices().find((x) => x.lang === lang()); if (v) u.voice = v;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+$('#mic').addEventListener('click', () => {
+  if (!SR) { flash('This browser has no speech recognition; use Chrome or Edge, or type.'); return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = lang(); rec.interimResults = true; rec.continuous = true; state.voiceOn = true;
+  $('#mic').setAttribute('aria-pressed', 'true');
+  rec.onspeechstart = () => speechSynthesis.cancel(); // barge-in: the user talks over the assistant
+  rec.onresult = async (ev) => {
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i], text = r[0].transcript.trim();
+      if (!r.isFinal) { interim += text; continue; }
+      $('#voice-line').textContent = `${t('heard')}: “${text}”`;
+      await onUtterance(text);
+    }
+    if (interim) $('#voice-line').textContent = `… ${interim}`;
+  };
+  rec.onerror = (e) => flash(`voice: ${e.error}`);
+  rec.onend = () => { rec = null; $('#mic').setAttribute('aria-pressed', 'false'); };
+  rec.start();
+});
+async function onUtterance(text) {
+  if (state.pendingConfirm && CONFIRM_WORDS.test(text)) {
+    const id = state.pendingConfirm; state.pendingConfirm = null;
+    await act(`/api/approvals/${id}`, { decision: 'approve', reason: 'confirmed by voice' }); speak(t('approved')); return;
+  }
+  if (APPROVE_WORDS.test(text)) {
+    const a = (await loadApprovals()).filter((x) => !state.run || x.run_id === state.run);
+    if (!a.length) { speak(t('none')); return; }
+    if (!state.me.perms.includes('approve')) { speak('Your role cannot approve.'); return; }
+    state.pendingConfirm = a[0].id; speak(t('confirm', a[0].step_id)); return;
+  }
+  $('#q').value = text; submit(text, 'voice');
+}
+$('#lang').addEventListener('change', () => { if (rec) { rec.stop(); } });
+boot();

@@ -76,7 +76,7 @@ class RulePlanner:
 
     def propose(self, request: str, cat: dict, feedback: list[str] | None = None) -> Spec:
         text = request.lower()
-        m = re.search(r"([a-z0-9_.-]+)\s+(?:vs\.?|versus|against|over)\s+([a-z0-9_.-]+)", text)
+        m = re.search(r"([a-z0-9_.-]+)\s+(?:vs\.?|versus|against|over|better than|worse than|than|or)\s+([a-z0-9_.-]+)", text)
         if not m:
             raise LLMError("say what to compare, e.g. 'kalman vs ema' or 'gate: false vs true'")
         a, b = m.group(1), m.group(2)
@@ -153,9 +153,10 @@ def _lang(lang: str | None) -> str:
     return f"\n\nWrite the answer in {lang}; keep code, API names and citations unchanged." if lang else ""
 
 
-def ask(question: str, llm: LLM, index: Index | None = None, k: int = 4, lang: str | None = None) -> Answer:
+def ask(question: str, llm: LLM, index: Index | None = None, k: int = 4, lang: str | None = None,
+        search: str | None = None) -> Answer:
     index = index or default_index()
-    ctx, hits = index.context(question, k)
+    ctx, hits = index.context(search or question, k)
     if not hits:
         return Answer("The knowledge notes do not cover this question.", [], [], [])
     text = llm.complete(ASK_SYSTEM, f"Knowledge notes:\n{ctx}\n\nQuestion: {question}" + _lang(lang))

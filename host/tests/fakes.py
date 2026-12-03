@@ -3,59 +3,7 @@ host code depends on; the real rules live in target/twigd/twigd.c."""
 import json
 import random
 
-CATALOG = [
-    {"key": "filter", "type": "enum", "value": 0, "default": 0, "owners": 1, "variants": ["ema", "kalman", "particle"]},
-    {"key": "pf_particles", "type": "int", "value": 1000, "default": 1000, "owners": 1, "min": 64, "max": 50000},
-    {"key": "gate", "type": "bool", "value": 0, "default": 0, "owners": 1},
-]
-
-
-class FakeTwigctl:
-    def __init__(self):
-        self.flags = json.loads(json.dumps(CATALOG))
-        self.calls = []
-        self.latched = set()
-
-    def _flag(self, k):
-        return next((f for f in self.flags if f["key"] == k), None)
-
-    def _val(self, f, s):
-        from twig.target import resolve_value
-        return resolve_value(f, s)
-
-    def __call__(self, argv):
-        args = list(argv[1:])
-        self.calls.append(args)
-        cmd = args[0]
-        if cmd == "flags":
-            return json.dumps({"ok": True, "gen": 1, "flags": self.flags}) + "\n"
-        if cmd == "set":
-            f = self._flag(args[1])
-            v = self._val(f, args[2]) if f else None
-            if v is None:
-                return json.dumps({"ok": False, "reasons": ["value outside declared schema"]})
-            if (f["key"], v) in self.latched:
-                return json.dumps({"ok": False, "reasons": ["value tripped the guardrail earlier; clear it first"]})
-            f["value"] = v
-            return json.dumps({"ok": True, "gen": 2})
-        if cmd in ("validate", "start"):
-            kv = dict(a.split("=", 1) for a in args[4:])
-            reasons = []
-            f = self._flag(args[1])
-            if not f:
-                reasons.append(f"unknown flag '{args[1]}'")
-            if int(kv.get("blocks", 20)) % 2:
-                reasons.append("blocks must be even, 2..200")
-            if int(kv.get("block_ms", 500)) < 200:
-                reasons.append("sensorfuse: block shorter than 2 telemetry windows (200 ms)")
-            if int(kv.get("guard", 3)) < 1:
-                reasons.append("guardrail cannot be disabled (guard_misses >= 1)")
-            out = {"ok": not reasons, "gen": 1, "exp": {"state": "running" if cmd == "start" and not reasons else "idle"}}
-            if reasons:
-                out["reasons"] = reasons
-            return json.dumps(out)
-        return json.dumps({"ok": True, "gen": 1, "exp": {"state": "idle"}})
-
+from twig.sim import CATALOG, FakeTwigctl  # noqa: F401  (moved into the package)
 
 class ScriptedLLM:
     name = "scripted"

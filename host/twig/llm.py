@@ -27,6 +27,7 @@ class ChatLLM:
         self.model = model or os.environ.get("TWIG_LLM_MODEL", "sarvam-105b")
         self.timeout = timeout
         self.name = self.model
+        self.usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
 
     def complete(self, system: str, user: str) -> str:
         body = {"model": self.model, "temperature": 0.2, "max_tokens": 4000,
@@ -50,6 +51,10 @@ class ChatLLM:
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise LLMError(f"unexpected LLM response: {str(data)[:300]}") from None
+        u = data.get("usage") or {}
+        self.usage["calls"] += 1
+        self.usage["prompt_tokens"] += int(u.get("prompt_tokens") or 0)
+        self.usage["completion_tokens"] += int(u.get("completion_tokens") or 0)
         if not content:
             raise LLMError("LLM returned no content (reasoning budget exhausted?)")
         return content.strip()

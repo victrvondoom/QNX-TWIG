@@ -1,0 +1,17 @@
+{"suite": "intent", "known": {"flags": {"filter": ["ema", "kalman", "particle"], "gate": [], "pf_particles": []}, "devices": ["car-17", "car-42"]},
+ "cases": [
+  {"id": "en-exp", "text": "is kalman better than ema?", "kind": "experiment", "slots": {"key": "filter"}},
+  {"id": "en-exp-vs", "text": "compare particle vs kalman on car-42", "kind": "experiment", "slots": {"key": "filter", "devices": ["car-42"]}},
+  {"id": "en-inv", "text": "why was the filter rolled back on car-17?", "kind": "investigate", "slots": {"key": "filter", "devices": ["car-17"]}},
+  {"id": "en-roll", "text": "roll out filter=kalman to the fleet", "kind": "rollout", "slots": {"key": "filter", "value": "kalman"}},
+  {"id": "en-roll2", "text": "deploy kalman everywhere", "kind": "rollout", "slots": {"key": "filter", "value": "kalman"}},
+  {"id": "en-status", "text": "show live status of car-17", "kind": "status", "slots": {"devices": ["car-17"]}},
+  {"id": "en-debt", "text": "which flags are stale and should be cleaned up?", "kind": "debt", "slots": {}},
+  {"id": "en-q", "text": "how do I notify a server without blocking?", "kind": "question", "slots": {}},
+  {"id": "hi-exp", "text": "क्या kalman, ema से बेहतर है?", "kind": "experiment", "slots": {"key": "filter"}},
+  {"id": "hi-inv", "text": "car-17 पर filter क्यों बदला?", "kind": "investigate", "slots": {"devices": ["car-17"]}},
+  {"id": "hi-status", "text": "car-42 की स्थिति दिखाओ", "kind": "status", "slots": {"devices": ["car-42"]}},
+  {"id": "ta-exp", "text": "kalman ema விட சிறந்ததா?", "kind": "experiment", "slots": {"key": "filter"}},
+  {"id": "ta-inv", "text": "car-17 இல் ஏன் rollback ஆனது?", "kind": "investigate", "slots": {"devices": ["car-17"]}},
+  {"id": "ta-roll", "text": "filter=kalman ஐ fleet முழுவதும் வெளியிடு", "kind": "rollout", "slots": {"key": "filter", "value": "kalman"}}
+ ]}

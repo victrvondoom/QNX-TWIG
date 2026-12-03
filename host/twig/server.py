@@ -1,0 +1,245 @@
+"""Twig console: HTTP API + live event stream + the adaptive web UI.
+Standard library only (http.server); one process, one SQLite store, one
+background worker that drives workflows.
+
+Auth: `Authorization: Bearer <token>` (users come from `twig user add`). The
+event stream takes ?token= because EventSource cannot send headers. Every
+mutating endpoint re-checks the caller's permission server-side; the UI only
+hides what the server would refuse anyway."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .store import dumps
+
+WEB = os.path.join(os.path.dirname(__file__), "web")
+PII = [(re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "[email]"), (re.compile(r"(?<!\d)(?:\+?\d[\d\s-]{8,}\d)(?!\d)"), "[phone]")]
+
+
+def scrub(text: str) -> str:
+    for rx, rep in PII:
+        text = rx.sub(rep, text)
+    return text
+
+
+class Api:
+    def __init__(self, sys):
+        self.sys = sys
+        self.presence: dict[str, float] = {}
+
+    def visible(self, user, run) -> bool:
+        return run["scope"] in user["scopes"]
+
+    def handle(self, method: str, path: str, query: dict, body: dict, user: dict | None):
+        S, E = self.sys, self.sys.engine
+        if path == "/api/health":
+            return 200, {"ok": True, "schema": S.store.meta("schema_version"), "worker": bool(E._worker),
+                         "kill_switch": S.gateway.killed(), "devices": list(S.devices)}
+        if not user:
+            return 401, {"error": "sign in with a token from `twig user add`"}
+        self.presence[user["name"]] = time.time()
+        can = lambda p: S.identity.can(user, p)  # noqa: E731
+        m = re.fullmatch(r"/api/runs/([\w-]+)(/\w+)?", path)
+        if method == "GET":
+            if path == "/api/me":
+                return 200, {"name": user["name"], "roles": user["roles"], "perms": user["perms"],
+                             "capabilities": S.caps.all(user), "scopes": user["scopes"]}
+            if path == "/api/runs":
+                rows = S.store.q("SELECT id, intent, kind, state, created_by, channel, lang, scope, created, updated "
+                                 "FROM runs ORDER BY created DESC LIMIT 100")
+                return 200, [r for r in rows if r["scope"] in user["scopes"]]
+            if m and not m.group(2):
+                r = E.run(m.group(1))
+                if not self.visible(user, r):
+                    return 403, {"error": "not in your scopes"}
+                return 200, {"run": {k: v for k, v in r.items() if k != "slots"}, "view": S.ui.compose(r["id"])}
+            if path == "/api/graph":
+                ent = query.get("entity")
+                if ent and not ent.count(":"):
+                    hit = S.kg.resolve(ent)
+                    ent = hit["id"] if hit else None
+                return 200, S.kg.graph(ent, int(query.get("depth", 2)), user["scopes"])
+            if path == "/api/metrics":
+                return 200, S.metrics()
+            if path == "/api/journal":
+                ev = S.journal.since(int(query.get("after", 0)), query.get("run"), 300)
+                return 200, [e for e in ev if self._ev_visible(user, e)]
+            if path == "/api/skills":
+                return 200, S.registry.cards()
+            if path == "/api/presence":
+                now = time.time()
+                return 200, sorted(n for n, t in self.presence.items() if now - t < 45)
+            if path == "/api/approvals":
+                return 200, [a for a in S.store.q("SELECT * FROM approvals WHERE state='pending' ORDER BY created")
+                             if self.visible(user, E.run(a["run_id"]))]
+            m2 = re.fullmatch(r"/api/traces/(\w+)", path)
+            if m2:
+                return 200, S.telemetry.otlp(m2.group(1))
+            if path == "/api/evals":
+                return 200, S.store.q("SELECT suite, variant, t, SUM(ok) passed, COUNT(*) n FROM evals "
+                                      "GROUP BY suite, variant, t ORDER BY t DESC LIMIT 20")
+            return 404, {"error": "no such endpoint"}
+        if method == "POST":
+            if path == "/api/intent":
+                if not can("intent"):
+                    return 403, {"error": "your role cannot start work"}
+                text = scrub(str(body.get("text", "")).strip())[:2000]
+                if not text:
+                    return 400, {"error": "say or type what you want to do"}
+                try:
+                    r = E.create(text, user, body.get("lang") or None, body.get("channel", "text"),
+                                 scope=body.get("scope", "org"))
+                except PermissionError as e:
+                    return 403, {"error": str(e)}
+                except ValueError as e:
+                    return 400, {"error": str(e)}
+                return 201, {"run": {k: v for k, v in r.items() if k != "slots"}, "view": S.ui.compose(r["id"])}
+            m2 = re.fullmatch(r"/api/approvals/(\w+)", path)
+            if m2:
+                if not can("approve"):
+                    return 403, {"error": "your role cannot approve"}
+                try:
+                    r = E.approve(m2.group(1), user, body.get("decision") == "approve", scrub(str(body.get("reason", ""))))
+                except KeyError:
+                    return 404, {"error": "no such approval"}
+                except PermissionError as e:
+                    return 403, {"error": str(e)}
+                except RuntimeError as e:
+                    return 409, {"error": str(e)}
+                return 200, {"run": r["id"], "state": r["state"]}
+            if m and m.group(2) == "/cancel":
+                if not can("cancel"):
+                    return 403, {"error": "your role cannot cancel"}
+                return 200, {"state": E.cancel(m.group(1), user)["state"]}
+            if m and m.group(2) == "/comments":
+                if not can("comment"):
+                    return 403, {"error": "your role cannot comment"}
+                text = scrub(str(body.get("text", "")).strip())[:4000]
+                if not text:
+                    return 400, {"error": "empty comment"}
+                S.store.x("INSERT INTO comments (run_id, step_id, author, text, t) VALUES (?,?,?,?,?)",
+                          (m.group(1), body.get("step"), user["id"], text, time.time()))
+                S.journal.append("comment", actor=user["id"], run=m.group(1), subject=body.get("step"), text=text)
+                return 201, {"ok": True}
+            if path == "/api/capabilities":
+                if not can("admin"):
+                    return 403, {"error": "admins only"}
+                return 200, S.caps.set(body["name"], body.get("scope", "org"), bool(body.get("enabled")),
+                                       int(body.get("percent", 100)), user["id"])
+            if path == "/api/kill":
+                if not can("admin"):
+                    return 403, {"error": "admins only"}
+                S.store.meta("kill_switch", "1" if body.get("on") else "0")
+                S.journal.append("kill_switch", actor=user["id"], on=bool(body.get("on")))
+                return 200, {"kill_switch": bool(body.get("on"))}
+        return 404, {"error": "no such endpoint"}
+
+    def _ev_visible(self, user, e) -> bool:
+        if not e.get("run"):
+            return True
+        r = self.sys.store.one("SELECT scope FROM runs WHERE id=?", (e["run"],))
+        return not r or r["scope"] in user["scopes"]
+
+
+def make_handler(api: Api):
+    class H(BaseHTTPRequestHandler):
+        server_version = "twig/0.4"
+
+        def log_message(self, fmt, *a):
+            if os.environ.get("TWIG_HTTP_LOG"):
+                super().log_message(fmt, *a)
+
+        def _user(self, query):
+            h = self.headers.get("Authorization", "")
+            tok = h[7:] if h.startswith("Bearer ") else query.get("token")
+            return api.sys.identity.user(tok)
+
+        def _send(self, code, obj, ctype="application/json"):
+            data = obj if isinstance(obj, bytes) else dumps(obj).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                             "script-src 'self'; connect-src 'self'; img-src 'self' data:")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _route(self, method):
+            u = urllib.parse.urlparse(self.path)
+            query = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+            if method == "GET" and not u.path.startswith("/api/"):
+                name = "index.html" if u.path in ("/", "/index.html") else u.path.lstrip("/")
+                if not re.fullmatch(r"[a-z0-9_.-]+\.(html|js|css)", name):
+                    return self._send(404, {"error": "not found"})
+                p = os.path.join(WEB, name)
+                if not os.path.exists(p):
+                    return self._send(404, {"error": "not found"})
+                ctype = {"html": "text/html", "js": "text/javascript", "css": "text/css"}[name.rsplit(".", 1)[1]]
+                with open(p, "rb") as f:
+                    return self._send(200, f.read(), ctype + "; charset=utf-8")
+            if u.path == "/api/stream":
+                return self._stream(query)
+            body = {}
+            if method == "POST":
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > 65536:
+                    return self._send(413, {"error": "body too large"})
+                try:
+                    body = json.loads(self.rfile.read(n) or b"{}")
+                except ValueError:
+                    return self._send(400, {"error": "invalid JSON"})
+            try:
+                code, obj = api.handle(method, u.path, query, body, self._user(query))
+            except KeyError as e:
+                code, obj = 404, {"error": f"not found: {e}"}
+            except Exception as e:  # noqa: BLE001 - report, never crash the server
+                api.sys.journal.append("api_error", path=u.path, error=f"{type(e).__name__}: {e}")
+                code, obj = 500, {"error": f"{type(e).__name__}: {e}"}
+            self._send(code, obj)
+
+        def _stream(self, query):
+            user = self._user(query)
+            if not user:
+                return self._send(401, {"error": "token required"})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            after = int(query.get("after") or (api.sys.store.one("SELECT MAX(seq) m FROM journal")["m"] or 0))
+            try:
+                while True:
+                    api.presence[user["name"]] = time.time()
+                    api.sys.journal.wait(after, 10)
+                    evs = api.sys.journal.since(after, None, 200)
+                    for e in evs:
+                        after = e["seq"]
+                        if api._ev_visible(user, e):
+                            self.wfile.write(f"id: {e['seq']}\ndata: {dumps(e)}\n\n".encode())
+                    if not evs:
+                        self.wfile.write(b": keep-alive\n\n")
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+
+        def do_GET(self):
+            self._route("GET")
+
+        def do_POST(self):
+            self._route("POST")
+    return H
+
+
+def serve(sys, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
+    sys.engine.start_worker()
+    httpd = ThreadingHTTPServer((host, port), make_handler(Api(sys)))
+    httpd.daemon_threads = True
+    threading.Thread(target=httpd.serve_forever, daemon=True, name="twig-http").start()
+    return httpd

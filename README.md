@@ -1,0 +1,151 @@
+# QNX-Twig
+
+**Live, guarded A/B experiments for QNX 8.0 real-time loops.**
+
+Picking between two versions of a real-time component (an EMA or a Kalman
+filter, two scheduling strategies, two codecs) usually means offline
+benchmarks and a redeploy, with no measurement on the target. Web-style
+feature flags are unsafe inside a control loop: they can flip in the middle
+of a cycle, they don't know about deadlines, and a bad variant runs until a
+human notices.
+
+QNX-Twig runs the experiment **on the QNX target, inside the running loop**:
+
+1. **Safe-point flags.** The loop calls `twig_cycle_begin()` / `twig_cycle_end()`.
+   Flag values change only at a cycle boundary, so a variant never changes
+   mid-cycle. When nothing has changed, the per-cycle cost is a single atomic load.
+2. **On-target switchback experiments.** `twigd` alternates control and treatment
+   in randomised *pairs* of time blocks, driven by a QNX timer pulse. Each
+   telemetry window covers one variant only, and washout cycles after every
+   switch are excluded from the statistics.
+3. **Deadline guardrail with no host in the loop.** When a treatment overruns its
+   per-cycle budget, the client sends a breach pulse. `twigd` handles it at the
+   *client's* priority (QNX pulse priority inheritance), rolls the flag back, and
+   records the bad value so it can't be re-applied until an operator clears it.
+4. **Deterministic admission control.** An experiment spec is accepted whole or
+   rejected with every reason listed. Flag values must lie inside the schema the
+   application declared, and the guardrail can't be turned off. This holds
+   whoever sends the spec: a person, a script, or an AI planner.
+5. **Fail-safe by construction.** If `twigd` dies or hangs (stale heartbeat or a
+   failed pulse), the client falls back to its declared safe defaults:
+   no supervisor, no experiment.
+6. **Valid statistics.** Analysis runs on per-pair differences between blocks,
+   not on autocorrelated cycles. It uses a paired t-test plus an always-valid
+   mSPRT p-value, and a p99 latency non-inferiority test. A/A runs on the
+   target measure the false-positive rate.
+
+## Status, stated plainly
+
+| Item | State |
+|---|---|
+| Target code (`target/`) | Written against QNX SDP 8.0 APIs only. Not yet compiled with `qcc`: the SDP needs a myQNX licence that this repo's CI does not have. |
+| Host analyser (`host/`) | Implemented; 9 unit tests pass (`python3 -m pytest host/tests`). |
+| Numbers | **None are claimed yet.** Every figure in [Evidence](#evidence) comes from `scripts/target-run.sh` running on a QNX 8.0 target, along with a provenance file (git commit and binary SHA-256 hashes). |
+
+## Architecture
+
+```
+ QNX 8.0 target
+ ┌──────────────────────────────────────────────────────────────────────┐
+ │  sensorfuse (SCHED_FIFO 50, 500 Hz)            twigd (one thread)     │
+ │  ┌───────────────────────────┐   MsgSend      ┌──────────────────────┐│
+ │  │ twig_cycle_begin()  ◄─────┼── REGISTER ───►│ name_attach("twig")  ││
+ │  │   seqlock read, 1 atomic  │                │ MsgReceive loop      ││
+ │  │ filter = twig_get(...)    │  shm "/twig"   │  • admission control ││
+ │  │ ... control law ...       │◄── flags (RO) ─│  • switchback exec.  ││
+ │  │ twig_cycle_end()          │                │  • guardrail/rollback││
+ │  │   ClockCycles() timing    │  shm "/twig.sN"│  • block statistics  ││
+ │  │   window ring (RW) ───────┼───────────────►│                      ││
+ │  │   MsgSendPulse WINDOW /   │── pulse (prio ►│ timer_create() →     ││
+ │  │   BREACH (non-blocking)   │   inherited)   │  10 ms TICK pulse    ││
+ │  └───────────────────────────┘                └──────────┬───────────┘│
+ │  twigctl ── MsgSend ── SET / VALIDATE / START / ABORT / CLEAR ┘        │
+ └──────────────────────────────────────────────────────────┬───────────┘
+                                         events.jsonl (ssh/scp)
+                                                            ▼
+                                  host/twig_analyze.py → verdict + report
+```
+
+### QNX-specific technology used
+
+| QNX facility | Where | Why |
+|---|---|---|
+| `name_attach()` / `name_open()` | `twigd/twigd.c`, `libtwig/twig.c` | Service discovery without a config file |
+| `MsgReceive()` / `MsgReply()` / `MsgError()` | `twigd/twigd.c` | One single-writer server, so no locks |
+| `MsgSendPulse()` with sender priority | `libtwig/twig.c` `publish()` | Non-blocking telemetry; the guardrail runs at the RT loop's priority |
+| `_PULSE_CODE_DISCONNECT` | `twigd/twigd.c` `main()` | Detects a client that died and reclaims its slot |
+| `timer_create()` + `SIGEV_PULSE_INIT` | `twigd/twigd.c` `start_tick_timer()` | Block boundaries and heartbeat as pulses into the same loop |
+| `ClockCycles()` + `SYSPAGE_ENTRY(qtime)->cycles_per_sec` | `libtwig/twig.c`, `bench/twigbench.c` | Cycle-accurate per-cycle timing |
+| `sched_param.sched_curpriority` | `twigd/twigd.c` `handler_prio()` | Records the inherited priority in every rollback event, as evidence |
+| POSIX shm + `SCHED_FIFO` + `clock_nanosleep(TIMER_ABSTIME)` | all | Deterministic periodic loop and zero-copy telemetry |
+
+## Build and run (QNX SDP 8.0)
+
+```bash
+source ~/qnx800/qnxsdp-env.sh
+```
+
+```bash
+make -C target ARCH=x86_64
+```
+
+```bash
+TARGET=root@<qemu-or-board-ip> ARCH=x86_64 scripts/target-run.sh
+```
+
+For a QEMU target, create one with QNX's `mkqnximage` (see `mkqnximage --help`
+in your SDP; it ships with SDP 8.0). For a Raspberry Pi, use `ARCH=aarch64le`
+and the QNX Everywhere starter image.
+
+On the target, by hand:
+
+```bash
+./twigd -o /tmp/events.jsonl &
+```
+
+```bash
+./sensorfuse -p 50 -b 1500 &
+```
+
+```bash
+./twigctl start filter ema kalman id=ab1 blocks=30 block_ms=500 washout=50 guard=3
+```
+
+```bash
+./twigctl status
+```
+
+## Evidence
+
+`scripts/target-run.sh` runs `scripts/on-target.sh` on the target and copies
+back `twigbench.json`, `events.jsonl`, `uname.txt`, `pidin-info.txt`,
+`provenance.txt`, and `report.md` (written by the analyser).
+
+| Claim | Measured by | Pass criterion | Result |
+|---|---|---|---|
+| Safe-point overhead per cycle | `twigbench` overhead (200k cycles, `ClockCycles`) | p99 below 1 % of a 1 ms period | *pending QNX run* |
+| Control-plane round trip | `twigbench` MsgSend STATUS ×10k | reported | *pending* |
+| Rollback without host | `twigbench` rollback ×50, 1 kHz loop, 2× budget overrun | 50/50 recovered, max ≤ guard + 2 cycles | *pending* |
+| Rollback in a real experiment | `rollback_applied.latency_us` for `guard-pf` | trip recorded, experiment aborted, value latched | *pending* |
+| Statistical calibration | 10 on-target A/A experiments (`gate` under EMA) | false positives consistent with α = 0.05 | *pending* |
+| Detects a real improvement | `ab-kalman` | `SHIP_TREATMENT` | *pending* |
+| Unsafe specs refused | `twigctl validate ... blocks=3 block_ms=10 guard=0` | rejected, all reasons listed | *pending* |
+| Fail-safe on supervisor loss | kill `twigd` during the Kalman run | client reports fallback to defaults | *pending* |
+| No telemetry loss | `drop` / `torn` events | 0 during experiments | *pending* |
+
+## Repository layout
+
+```
+target/include/twig/twig.h   contract: shm layout, messages, client API
+target/libtwig/twig.c        client library (real-time path)
+target/twigd/twigd.c         server: admission, switchback, guardrail, stats
+target/twigctl/twigctl.c     on-target CLI (JSON output)
+target/demo/sensorfuse.c     500 Hz radar-fusion loop: ema | kalman | particle
+target/bench/twigbench.c     evidence benchmark
+scripts/                     deploy + on-target evidence suite
+host/twig_analyze.py         block-level statistics and verdicts (stdlib only)
+```
+
+## Licence
+
+Apache-2.0.

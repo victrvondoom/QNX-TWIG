@@ -1,0 +1,12 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  host-analyser:
+    # The QNX target code needs the licensed QNX SDP 8.0 (qcc) and is built
+    # and measured on a QNX target with scripts/target-run.sh, not here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pytest && python -m pytest -q host/tests

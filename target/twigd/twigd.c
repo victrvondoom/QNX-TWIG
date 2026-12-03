@@ -1,0 +1,820 @@
+/*
+ * twigd — QNX-Twig experiment and guardrail server.
+ *
+ * One thread, one channel. Everything that changes state arrives through
+ * MsgReceive(): registrations and commands as synchronous messages
+ * (MsgSend/MsgReply), telemetry and breaches as pulses from clients, and a
+ * housekeeping pulse from a QNX timer. Because twigd is the only writer of
+ * the flag table, there are no locks; because pulses carry the sender's
+ * priority, a breach from a priority-50 control loop is handled at
+ * priority 50 even though twigd itself runs at a normal priority.
+ *
+ * Usage: twigd [-n name] [-o events.jsonl] [-g default_guard_misses]
+ */
+#include <twig/twig.h>
+
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <pthread.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/dispatch.h>
+#include <sys/iomsg.h>
+#include <sys/mman.h>
+#include <sys/neutrino.h>
+#include <sys/syspage.h>
+#include <time.h>
+#include <unistd.h>
+
+#define TICK_NS          (10ull * 1000000ull)
+#define MAX_BLOCKS       200
+#define MAX_LATCH        4
+#define GRACE_NS         (100ull * 1000000ull)
+
+typedef struct {
+    int      active;
+    int      scoid;
+    pid_t    pid;
+    char     app[TWIG_KEY_MAX];
+    uint64_t period_ns, budget_ns;
+    uint32_t window_cycles;
+    uint32_t nflags;
+    int32_t  index[TWIG_MAX_APP_FLAGS];
+    twig_slot_t *sl;
+    uint32_t last_id;
+    /* rollback latency measurement */
+    uint32_t rb_gen;
+    uint64_t rb_first_miss_ns;
+    uint64_t rb_detect_ns;
+} client_t;
+
+typedef struct {
+    uint64_t cycles, misses, sum_ns, max_ns, washout_cycles;
+    double   msum, msumsq;
+    uint64_t mn;
+    uint32_t hist[TWIG_HIST_BUCKETS];
+} agg_t;
+
+typedef struct {
+    twig_exp_state_t state;
+    twig_spec_t spec;
+    int         flag;
+    uint8_t     arm[MAX_BLOCKS];            /* 0 control, 1 treatment */
+    uint32_t    gen[MAX_BLOCKS];
+    uint64_t    end_ns[MAX_BLOCKS];
+    agg_t       agg[MAX_BLOCKS];
+    uint32_t    block;                      /* current block            */
+    uint32_t    emitted;                    /* blocks already reported  */
+    uint64_t    block_start_ns;
+    uint32_t    trips;
+    int         ended_reported;
+    char        end_reason[96];
+} exp_t;
+
+static struct {
+    const char    *name;
+    name_attach_t *att;
+    twig_table_t  *tab;
+    client_t       cl[TWIG_MAX_CLIENTS];
+    int64_t        latch[TWIG_MAX_FLAGS][MAX_LATCH];
+    int            nlatch[TWIG_MAX_FLAGS];
+    exp_t          exp;
+    uint32_t       default_guard;
+    FILE          *ev;
+    uint64_t       cps;
+    volatile sig_atomic_t stop;
+} S;
+
+/* ------------------------------------------------------------- events ---- */
+
+static void ev(const char *fmt, ...)
+{
+    if (!S.ev) return;
+    va_list ap;
+    fprintf(S.ev, "{\"t\":%" PRIu64 ",", twig_now_ns());
+    va_start(ap, fmt);
+    vfprintf(S.ev, fmt, ap);
+    va_end(ap);
+    fputs("}\n", S.ev);
+    fflush(S.ev);
+}
+
+/* Current (possibly inherited) priority of the handling thread: evidence
+ * that QNX priority inheritance ran the guardrail at the client's level. */
+static int handler_prio(void)
+{
+    struct sched_param p;
+    int policy;
+    if (pthread_getschedparam(pthread_self(), &policy, &p) != 0) return -1;
+    return p.sched_curpriority;
+}
+
+/* --------------------------------------------------------- flag table ---- */
+
+static void tab_begin(void)
+{
+    atomic_fetch_add_explicit(&S.tab->seq, 1u, memory_order_relaxed);
+    atomic_thread_fence(memory_order_release);
+}
+
+static void tab_end(void)
+{
+    atomic_fetch_add_explicit(&S.tab->seq, 1u, memory_order_release);
+}
+
+static int find_flag(const char *key)
+{
+    for (uint32_t i = 0; i < S.tab->nflags; i++)
+        if (strncmp(S.tab->flags[i].decl.key, key, TWIG_KEY_MAX) == 0) return (int)i;
+    return -1;
+}
+
+static int latched(int f, int64_t v)
+{
+    for (int i = 0; i < S.nlatch[f]; i++) if (S.latch[f][i] == v) return 1;
+    return 0;
+}
+
+static void latch(int f, int64_t v)
+{
+    if (latched(f, v)) return;
+    if (S.nlatch[f] < MAX_LATCH) S.latch[f][S.nlatch[f]++] = v;
+}
+
+/* Apply n (flag, value) pairs as one generation. */
+static uint32_t apply(int n, const int *f, const int64_t *v)
+{
+    tab_begin();
+    for (int i = 0; i < n; i++) S.tab->flags[f[i]].value = v[i];
+    S.tab->gen++;
+    tab_end();
+    return S.tab->gen;
+}
+
+static int valid_name(const char *s)
+{
+    size_t n = strnlen(s, TWIG_KEY_MAX);
+    if (n == 0 || n >= TWIG_KEY_MAX) return 0;
+    for (size_t i = 0; i < n; i++)
+        if (!(islower((unsigned char)s[i]) || isdigit((unsigned char)s[i]) ||
+              s[i] == '_' || s[i] == '.' || s[i] == '-')) return 0;
+    return 1;
+}
+
+static void addr(char *buf, const char *fmt, ...)
+{
+    size_t n = strlen(buf);
+    if (n + 4 >= TWIG_REASON_MAX) return;
+    if (n) { strcpy(buf + n, "; "); n += 2; }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf + n, TWIG_REASON_MAX - n, fmt, ap);
+    va_end(ap);
+}
+
+/* ------------------------------------------------------- registration ---- */
+
+static int decl_ok(const twig_decl_t *d, char *why)
+{
+    if (!valid_name(d->key)) { addr(why, "flag key invalid"); return 0; }
+    if (d->type == TWIG_INT && d->min > d->max) {
+        addr(why, "%s: min > max", d->key); return 0;
+    }
+    if (d->type == TWIG_ENUM) {
+        if (d->nvariants < 2 || d->nvariants > TWIG_MAX_VARIANTS) {
+            addr(why, "%s: enum needs 2..%d variants", d->key, TWIG_MAX_VARIANTS);
+            return 0;
+        }
+        for (int i = 0; i < d->nvariants; i++)
+            if (!valid_name(d->variants[i])) {
+                addr(why, "%s: variant name invalid", d->key); return 0;
+            }
+    }
+    if (d->type != TWIG_BOOL && d->type != TWIG_INT && d->type != TWIG_ENUM) {
+        addr(why, "%s: unknown type", d->key); return 0;
+    }
+    if (!twig_value_valid(d, d->def)) { addr(why, "%s: default invalid", d->key); return 0; }
+    return 1;
+}
+
+static void do_register(rcvid_t rcvid, const twig_msg_register_t *m,
+                        const struct _msg_info *info)
+{
+    twig_reply_register_t r;
+    memset(&r, 0, sizeof r);
+    r.slot = -1;
+
+    if (m->proto != TWIG_PROTO) addr(r.reason, "protocol %u unsupported", m->proto);
+    if (!valid_name(m->app)) addr(r.reason, "app name invalid");
+    if (m->nflags > TWIG_MAX_APP_FLAGS) addr(r.reason, "too many flags");
+    if (m->period_ns == 0 || m->budget_ns == 0 || m->budget_ns > m->period_ns)
+        addr(r.reason, "need 0 < budget <= period");
+    if (m->window_cycles == 0 || m->window_cycles > 100000) addr(r.reason, "bad window");
+
+    int slot = -1;
+    for (int i = 0; i < TWIG_MAX_CLIENTS; i++) if (!S.cl[i].active) { slot = i; break; }
+    if (slot < 0) addr(r.reason, "no free client slot");
+
+    int idx[TWIG_MAX_APP_FLAGS];
+    uint32_t nnew = 0;
+    for (uint32_t i = 0; !r.reason[0] && i < m->nflags; i++) {
+        if (!decl_ok(&m->decl[i], r.reason)) break;
+        int f = find_flag(m->decl[i].key);
+        if (f >= 0 && memcmp(&S.tab->flags[f].decl, &m->decl[i], sizeof(twig_decl_t)) != 0)
+            addr(r.reason, "%s: declared differently by another app", m->decl[i].key);
+        if (f < 0) {
+            if (S.tab->nflags + nnew >= TWIG_MAX_FLAGS) addr(r.reason, "flag table full");
+            else f = (int)(S.tab->nflags + nnew++);
+        }
+        idx[i] = f;
+    }
+
+    char shm[64];
+    twig_slot_t *sl = NULL;
+    if (!r.reason[0]) {
+        snprintf(shm, sizeof shm, "/%s.s%d", S.name, slot);
+        int fd = shm_open(shm, O_RDWR | O_CREAT | O_TRUNC, 0660);
+        if (fd == -1 || ftruncate(fd, sizeof(twig_slot_t)) == -1 ||
+            (sl = mmap(NULL, sizeof(twig_slot_t), PROT_READ | PROT_WRITE,
+                       MAP_SHARED, fd, 0)) == MAP_FAILED) {
+            sl = NULL;
+            addr(r.reason, "slot shm: %s", strerror(errno));
+        }
+        if (fd != -1) close(fd);
+    }
+    if (r.reason[0]) {
+        r.status = EINVAL;
+        MsgReply(rcvid, EOK, &r, sizeof r);
+        ev("\"ev\":\"register_rejected\",\"pid\":%d,\"reason\":\"%s\"", info->pid, r.reason);
+        return;
+    }
+
+    memset(sl, 0, sizeof *sl);
+    sl->magic = TWIG_SLOT_MAGIC;
+
+    client_t *c = &S.cl[slot];
+    memset(c, 0, sizeof *c);
+    c->active = 1;
+    c->scoid = info->scoid;
+    c->pid = info->pid;
+    snprintf(c->app, sizeof c->app, "%s", m->app);
+    c->period_ns = m->period_ns;
+    c->budget_ns = m->budget_ns;
+    c->window_cycles = m->window_cycles;
+    c->nflags = m->nflags;
+    c->sl = sl;
+
+    tab_begin();
+    for (uint32_t i = 0; i < m->nflags; i++) {
+        twig_flag_t *fl = &S.tab->flags[idx[i]];
+        if ((uint32_t)idx[i] >= S.tab->nflags) {
+            fl->decl = m->decl[i];
+            fl->value = m->decl[i].def;
+            S.tab->nflags = (uint32_t)idx[i] + 1;
+        }
+        fl->owners |= 1u << slot;
+        c->index[i] = r.index[i] = idx[i];
+    }
+    twig_client_info_t *ci = &S.tab->clients[slot];
+    snprintf(ci->app, sizeof ci->app, "%s", m->app);
+    ci->pid = info->pid;
+    ci->active = 1;
+    ci->period_ns = m->period_ns;
+    ci->budget_ns = m->budget_ns;
+    ci->window_cycles = m->window_cycles;
+    tab_end();
+
+    r.slot = slot;
+    MsgReply(rcvid, EOK, &r, sizeof r);
+    ev("\"ev\":\"client\",\"state\":\"up\",\"app\":\"%s\",\"pid\":%d,\"slot\":%d,"
+       "\"prio\":%d,\"period_ns\":%" PRIu64 ",\"budget_ns\":%" PRIu64 ","
+       "\"window_cycles\":%u",
+       c->app, c->pid, slot, info->priority, c->period_ns, c->budget_ns, c->window_cycles);
+}
+
+static void client_down(int slot)
+{
+    client_t *c = &S.cl[slot];
+    char shm[64];
+    tab_begin();
+    for (uint32_t i = 0; i < c->nflags; i++) S.tab->flags[c->index[i]].owners &= ~(1u << slot);
+    S.tab->clients[slot].active = 0;
+    tab_end();
+    munmap(c->sl, sizeof(twig_slot_t));
+    snprintf(shm, sizeof shm, "/%s.s%d", S.name, slot);
+    shm_unlink(shm);
+    ev("\"ev\":\"client\",\"state\":\"down\",\"app\":\"%s\",\"pid\":%d,\"slot\":%d",
+       c->app, c->pid, slot);
+    c->active = 0;
+}
+
+/* --------------------------------------------------------- experiment ---- */
+
+static uint64_t splitmix64(uint64_t *s)
+{
+    uint64_t z = (*s += 0x9E3779B97F4A7C15ull);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    return z ^ (z >> 31);
+}
+
+/* The deterministic safety authority. Every reason is reported; nothing an
+ * operator or an AI planner sends can bypass these checks. */
+static int admit(const twig_spec_t *sp, char *why)
+{
+    if (!valid_name(sp->id)) addr(why, "experiment id invalid");
+    if (S.exp.state == TWIG_EXP_RUNNING) addr(why, "experiment %s already running", S.exp.spec.id);
+    else if (S.exp.state != TWIG_EXP_IDLE && !S.exp.ended_reported)
+        addr(why, "experiment %s still reporting results", S.exp.spec.id);
+    int f = find_flag(sp->key);
+    if (f < 0) { addr(why, "unknown flag '%.*s'", TWIG_KEY_MAX, sp->key); return 0; }
+    const twig_flag_t *fl = &S.tab->flags[f];
+    if (!fl->owners) addr(why, "no live application declares '%s'", sp->key);
+    if (sp->control == sp->treatment) addr(why, "control equals treatment");
+    if (!twig_value_valid(&fl->decl, sp->control)) addr(why, "control outside declared schema");
+    if (!twig_value_valid(&fl->decl, sp->treatment)) addr(why, "treatment outside declared schema");
+    if (latched(f, sp->treatment)) addr(why, "treatment previously tripped the guardrail (twigctl clear %s)", sp->key);
+    if (sp->blocks < 2 || sp->blocks > MAX_BLOCKS || (sp->blocks & 1u))
+        addr(why, "blocks must be even, 2..%d", MAX_BLOCKS);
+    if (sp->block_ms < 50 || sp->block_ms > 60000) addr(why, "block_ms must be 50..60000");
+    if (sp->guard_misses == 0) addr(why, "guardrail cannot be disabled (guard_misses >= 1)");
+    for (int i = 0; i < TWIG_MAX_CLIENTS; i++) {
+        const client_t *c = &S.cl[i];
+        if (!c->active || !(fl->owners & (1u << i))) continue;
+        uint64_t block_ns = (uint64_t)sp->block_ms * 1000000ull;
+        uint64_t win_ns = (uint64_t)c->window_cycles * c->period_ns;
+        uint64_t block_cycles = block_ns / c->period_ns;
+        if (block_ns < 2 * win_ns)
+            addr(why, "%s: block shorter than 2 telemetry windows (%" PRIu64 " ms)",
+                 c->app, 2 * win_ns / 1000000ull);
+        if ((uint64_t)sp->washout_cycles * 2 > block_cycles)
+            addr(why, "%s: washout exceeds half a block (%" PRIu64 " cycles)",
+                 c->app, block_cycles / 2);
+        if (sp->guard_misses > c->window_cycles)
+            addr(why, "%s: guard_misses above window size %u", c->app, c->window_cycles);
+    }
+    return why[0] == 0;
+}
+
+static void set_guard(uint32_t g)
+{
+    tab_begin();
+    S.tab->guard_misses = g;
+    tab_end();
+}
+
+static void exp_enter_block(uint64_t now)
+{
+    exp_t *e = &S.exp;
+    int f = e->flag;
+    int64_t v = e->arm[e->block] ? e->spec.treatment : e->spec.control;
+    e->gen[e->block] = apply(1, &f, &v);
+    e->block_start_ns = now;
+    ev("\"ev\":\"block_start\",\"id\":\"%s\",\"block\":%u,\"arm\":\"%c\",\"value\":%" PRId64 ",\"gen\":%u",
+       e->spec.id, e->block, e->arm[e->block] ? 'T' : 'C', v, e->gen[e->block]);
+}
+
+static void exp_start(const twig_spec_t *sp)
+{
+    exp_t *e = &S.exp;
+    memset(e, 0, sizeof *e);
+    e->spec = *sp;
+    e->flag = find_flag(sp->key);
+    uint64_t rng = sp->seed;
+    char sched[MAX_BLOCKS + 1];
+    for (uint32_t p = 0; p < sp->blocks / 2; p++) {   /* paired switchback */
+        uint8_t first = (uint8_t)(splitmix64(&rng) & 1u);
+        e->arm[2 * p] = first;
+        e->arm[2 * p + 1] = (uint8_t)!first;
+    }
+    for (uint32_t b = 0; b < sp->blocks; b++) sched[b] = e->arm[b] ? 'T' : 'C';
+    sched[sp->blocks] = 0;
+    e->state = TWIG_EXP_RUNNING;
+    set_guard(sp->guard_misses);
+    ev("\"ev\":\"exp_start\",\"id\":\"%s\",\"key\":\"%s\",\"control\":%" PRId64 ",\"treatment\":%" PRId64 ","
+       "\"blocks\":%u,\"block_ms\":%u,\"washout_cycles\":%u,\"guard_misses\":%u,"
+       "\"seed\":%" PRIu64 ",\"schedule\":\"%s\"",
+       sp->id, sp->key, sp->control, sp->treatment, sp->blocks, sp->block_ms,
+       sp->washout_cycles, sp->guard_misses, sp->seed, sched);
+    exp_enter_block(twig_now_ns());
+}
+
+static void emit_block(uint32_t b, int partial)
+{
+    exp_t *e = &S.exp;
+    agg_t *a = &e->agg[b];
+    double mmean = a->mn ? a->msum / (double)a->mn : 0.0;
+    double mvar = a->mn > 1 ? (a->msumsq - a->msum * a->msum / (double)a->mn) / (double)(a->mn - 1) : 0.0;
+    if (mvar < 0) mvar = 0;
+    ev("\"ev\":\"block\",\"id\":\"%s\",\"block\":%u,\"arm\":\"%c\",\"cycles\":%" PRIu64 ","
+       "\"misses\":%" PRIu64 ",\"mean_ns\":%" PRIu64 ",\"p50_ns\":%" PRIu64 ",\"p99_ns\":%" PRIu64 ","
+       "\"max_ns\":%" PRIu64 ",\"metric_mean\":%.9g,\"metric_var\":%.9g,\"metric_n\":%" PRIu64 ","
+       "\"washout_cycles\":%" PRIu64 ",\"partial\":%d",
+       e->spec.id, b, e->arm[b] ? 'T' : 'C', a->cycles, a->misses,
+       a->cycles ? a->sum_ns / a->cycles : 0,
+       twig_hist_quantile_ns(a->hist, a->cycles, 0.50),
+       twig_hist_quantile_ns(a->hist, a->cycles, 0.99),
+       a->max_ns, mmean, mvar, a->mn, a->washout_cycles, partial);
+}
+
+static void exp_finish(twig_exp_state_t st, const char *reason, uint64_t now)
+{
+    exp_t *e = &S.exp;
+    e->state = st;
+    snprintf(e->end_reason, sizeof e->end_reason, "%s", reason);
+    if (e->block < e->spec.blocks) e->end_ns[e->block] = now;  /* partial block */
+    set_guard(S.default_guard);
+}
+
+static void exp_tick(uint64_t now)
+{
+    exp_t *e = &S.exp;
+    if (e->state == TWIG_EXP_RUNNING &&
+        now - e->block_start_ns >= (uint64_t)e->spec.block_ms * 1000000ull) {
+        e->end_ns[e->block] = now;
+        if (++e->block == e->spec.blocks) {
+            int f = e->flag;
+            int64_t v = e->spec.control;
+            apply(1, &f, &v);
+            exp_finish(TWIG_EXP_DONE, "completed", now);
+        } else {
+            exp_enter_block(now);
+        }
+    }
+    if (e->state == TWIG_EXP_IDLE) return;
+    /* Report a block only after a grace period, so the variant-pure window
+     * that closed at the switch has arrived. */
+    while (e->emitted < e->spec.blocks && e->end_ns[e->emitted] &&
+           now >= e->end_ns[e->emitted] + GRACE_NS) {
+        emit_block(e->emitted, e->state == TWIG_EXP_ABORTED && e->emitted == e->block);
+        e->emitted++;
+    }
+    if (e->state != TWIG_EXP_RUNNING && !e->ended_reported &&
+        (e->emitted >= e->spec.blocks || e->end_ns[e->emitted] == 0)) {
+        e->ended_reported = 1;
+        ev("\"ev\":\"exp_end\",\"id\":\"%s\",\"state\":\"%s\",\"reason\":\"%s\",\"trips\":%u",
+           e->spec.id, e->state == TWIG_EXP_DONE ? "done" : "aborted", e->end_reason, e->trips);
+    }
+}
+
+/* ---------------------------------------------------------- guardrail ---- */
+
+/* Roll back every flag this client owns that is not at its safe value
+ * (the experiment control for the experiment flag, else the declared
+ * default). Returns the number of flags rolled back. */
+static int guard_rollback(int slot, const twig_window_t *w, uint64_t now)
+{
+    client_t *c = &S.cl[slot];
+    exp_t *e = &S.exp;
+    int f[TWIG_MAX_APP_FLAGS];
+    int64_t v[TWIG_MAX_APP_FLAGS];
+    int n = 0, hit_exp = 0;
+    for (uint32_t i = 0; i < c->nflags; i++) {
+        int fi = c->index[i];
+        const twig_flag_t *fl = &S.tab->flags[fi];
+        int64_t safe = (e->state == TWIG_EXP_RUNNING && fi == e->flag) ? e->spec.control : fl->decl.def;
+        if (fl->value == safe) continue;
+        latch(fi, fl->value);
+        ev("\"ev\":\"rollback\",\"app\":\"%s\",\"key\":\"%s\",\"from\":%" PRId64 ",\"to\":%" PRId64 ","
+           "\"window_misses\":%u,\"window_cycles\":%u,\"handler_prio\":%d",
+           c->app, fl->decl.key, fl->value, safe, w->misses, w->cycles, handler_prio());
+        if (fi == e->flag) hit_exp = 1;
+        f[n] = fi;
+        v[n++] = safe;
+    }
+    if (!n) return 0;
+    uint32_t g = apply(n, f, v);
+    c->rb_gen = g;
+    c->rb_first_miss_ns = w->first_miss_ns;
+    c->rb_detect_ns = now;
+    if (hit_exp && e->state == TWIG_EXP_RUNNING) {
+        e->trips++;
+        exp_finish(TWIG_EXP_ABORTED, "guardrail: treatment breached deadline budget", now);
+    }
+    return n;
+}
+
+/* Did this client window run the experiment treatment? */
+static int ran_treatment(int slot, uint32_t gen)
+{
+    exp_t *e = &S.exp;
+    if (e->state != TWIG_EXP_RUNNING || !(S.tab->flags[e->flag].owners & (1u << slot))) return 0;
+    for (uint32_t b = 0; b <= e->block && b < e->spec.blocks; b++)
+        if (e->gen[b] == gen) return e->arm[b];
+    return 0;
+}
+
+static void on_breach(int slot, const twig_window_t *w, uint64_t now)
+{
+    client_t *c = &S.cl[slot];
+    exp_t *e = &S.exp;
+    if (c->rb_gen && w->gen < c->rb_gen) return;          /* already rolled back */
+    if (w->gen == S.tab->gen && guard_rollback(slot, w, now)) return;
+    if (ran_treatment(slot, w->gen)) {
+        if (S.tab->flags[e->flag].value == e->spec.treatment) { guard_rollback(slot, w, now); return; }
+        /* The treatment block already ended: still a trip. */
+        latch(e->flag, e->spec.treatment);
+        ev("\"ev\":\"rollback\",\"app\":\"%s\",\"key\":\"%s\",\"from\":%" PRId64 ",\"to\":%" PRId64 ","
+           "\"window_misses\":%u,\"window_cycles\":%u,\"late\":1",
+           c->app, e->spec.key, e->spec.treatment, e->spec.control, w->misses, w->cycles);
+        e->trips++;
+        exp_finish(TWIG_EXP_ABORTED, "guardrail: treatment breached deadline budget", now);
+        return;
+    }
+    ev("\"ev\":\"baseline_breach\",\"app\":\"%s\",\"gen\":%u,\"misses\":%u,\"cycles\":%u",
+       c->app, w->gen, w->misses, w->cycles);
+}
+
+/* ---------------------------------------------------------- telemetry ---- */
+
+static int read_window(twig_slot_t *sl, uint32_t id, twig_window_t *out)
+{
+    twig_window_t *src = &sl->ring[id % TWIG_RING];
+    for (int i = 0; i < 4; i++) {
+        uint32_t s1 = atomic_load_explicit(&src->seq, memory_order_acquire);
+        if (s1 & 1u) continue;
+        memcpy(out, src, sizeof *out);
+        atomic_thread_fence(memory_order_acquire);
+        if (atomic_load_explicit(&src->seq, memory_order_relaxed) == s1 && out->id == id) return 0;
+    }
+    return -1;
+}
+
+static void on_window(int slot, const twig_window_t *w, uint64_t now)
+{
+    client_t *c = &S.cl[slot];
+    exp_t *e = &S.exp;
+
+    if (w->cycles == 0 || w->cycles > 10000000u || w->misses > w->cycles) {
+        ev("\"ev\":\"window_invalid\",\"app\":\"%s\",\"id\":%u", c->app, w->id);
+        return;
+    }
+    ev("\"ev\":\"window\",\"app\":\"%s\",\"id\":%u,\"gen\":%u,\"cycles\":%u,\"misses\":%u,"
+       "\"mean_ns\":%" PRIu64 ",\"p99_ns\":%" PRIu64 ",\"max_ns\":%" PRIu64 ","
+       "\"metric_mean\":%.9g,\"breach\":%u,\"t_start\":%" PRIu64,
+       c->app, w->id, w->gen, w->cycles, w->misses, w->sum_ns / w->cycles,
+       twig_hist_quantile_ns(w->hist, w->cycles, 0.99), w->max_ns,
+       w->metric_n ? w->metric_sum / w->metric_n : 0.0, w->breach, w->t_start_ns);
+
+    /* First window running the rolled-back generation: rollback complete. */
+    if (c->rb_gen && w->gen == c->rb_gen) {
+        ev("\"ev\":\"rollback_applied\",\"app\":\"%s\",\"gen\":%u,\"detect_us\":%.1f,\"latency_us\":%.1f",
+           c->app, w->gen,
+           (double)(c->rb_detect_ns - c->rb_first_miss_ns) / 1000.0,
+           (double)(w->t_start_ns - c->rb_first_miss_ns) / 1000.0);
+        c->rb_gen = 0;
+    }
+
+    /* Attribute to an experiment block (statistics exclude washout; the
+     * guardrail below never does). */
+    if (e->state != TWIG_EXP_IDLE && (S.tab->flags[e->flag].owners & (1u << slot))) {
+        uint32_t top = e->block < e->spec.blocks ? e->block : e->spec.blocks - 1;
+        for (int64_t b = top; b >= 0; b--) {
+            if (e->gen[b] != w->gen) continue;
+            agg_t *a = &e->agg[b];
+            if (w->since_change < e->spec.washout_cycles) { a->washout_cycles += w->cycles; break; }
+            a->cycles += w->cycles;
+            a->misses += w->misses;
+            a->sum_ns += w->sum_ns;
+            if (w->max_ns > a->max_ns) a->max_ns = w->max_ns;
+            for (int k = 0; k < TWIG_HIST_BUCKETS; k++) a->hist[k] += w->hist[k];
+            a->msum += w->metric_sum;
+            a->msumsq += w->metric_sumsq;
+            a->mn += w->metric_n;
+            break;
+        }
+    }
+
+    uint32_t gm = S.tab->guard_misses;
+    if (w->breach || (gm && w->misses >= gm)) on_breach(slot, w, now);
+}
+
+static void drain(int slot, uint64_t now)
+{
+    client_t *c = &S.cl[slot];
+    uint32_t head = atomic_load_explicit(&c->sl->head, memory_order_acquire);
+    if (head - c->last_id > TWIG_RING) {
+        ev("\"ev\":\"drop\",\"app\":\"%s\",\"lost\":%u", c->app, head - c->last_id - TWIG_RING);
+        c->last_id = head - TWIG_RING;
+    }
+    for (; c->last_id != head; c->last_id++) {
+        twig_window_t w;
+        if (read_window(c->sl, c->last_id, &w) == 0) on_window(slot, &w, now);
+        else ev("\"ev\":\"torn\",\"app\":\"%s\",\"id\":%u", c->app, c->last_id);
+    }
+}
+
+/* ----------------------------------------------------------- commands ---- */
+
+static void fill_status(twig_reply_cmd_t *r)
+{
+    r->gen = S.tab->gen;
+    r->exp_state = S.exp.state;
+    r->exp_block = S.exp.block;
+    r->exp_blocks = S.exp.spec.blocks;
+    r->trips = S.exp.trips;
+    snprintf(r->exp_id, sizeof r->exp_id, "%s", S.exp.spec.id);
+}
+
+static void do_command(rcvid_t rcvid, const twig_msg_cmd_t *m, const struct _msg_info *info)
+{
+    twig_reply_cmd_t r;
+    memset(&r, 0, sizeof r);
+    char key[TWIG_KEY_MAX + 1];
+    snprintf(key, sizeof key, "%.*s", TWIG_KEY_MAX, m->key);
+
+    switch (m->hdr.type) {
+    case TWIG_MSG_SET: {
+        int f = find_flag(key);
+        if (f < 0) { addr(r.reason, "unknown flag"); r.status = ENOENT; break; }
+        if (!twig_value_valid(&S.tab->flags[f].decl, m->value)) {
+            addr(r.reason, "value outside declared schema"); r.status = EINVAL; break;
+        }
+        if (latched(f, m->value)) {
+            addr(r.reason, "value tripped the guardrail earlier; clear it first"); r.status = EPERM; break;
+        }
+        if (S.exp.state == TWIG_EXP_RUNNING && f == S.exp.flag) {
+            addr(r.reason, "flag under experiment %s", S.exp.spec.id); r.status = EBUSY; break;
+        }
+        int64_t v = m->value;
+        apply(1, &f, &v);
+        ev("\"ev\":\"set\",\"key\":\"%s\",\"value\":%" PRId64 ",\"gen\":%u,\"by_pid\":%d",
+           key, v, S.tab->gen, info->pid);
+        break;
+    }
+    case TWIG_MSG_VALIDATE:
+    case TWIG_MSG_START: {
+        twig_spec_t sp = m->spec;
+        sp.id[TWIG_KEY_MAX - 1] = sp.key[TWIG_KEY_MAX - 1] = 0;
+        if (!admit(&sp, r.reason)) {
+            r.status = EINVAL;
+            ev("\"ev\":\"admission\",\"id\":\"%s\",\"ok\":0,\"reasons\":\"%s\"",
+               valid_name(sp.id) ? sp.id : "?", r.reason);
+            break;
+        }
+        ev("\"ev\":\"admission\",\"id\":\"%s\",\"ok\":1", sp.id);
+        if (m->hdr.type == TWIG_MSG_START) exp_start(&sp);
+        break;
+    }
+    case TWIG_MSG_ABORT:
+        if (S.exp.state != TWIG_EXP_RUNNING) { addr(r.reason, "no experiment running"); r.status = ESRCH; break; }
+        {
+            int f = S.exp.flag;
+            int64_t v = S.exp.spec.control;
+            apply(1, &f, &v);
+            exp_finish(TWIG_EXP_ABORTED, "aborted by operator", twig_now_ns());
+        }
+        break;
+    case TWIG_MSG_CLEAR: {
+        int f = find_flag(key);
+        if (f < 0) { addr(r.reason, "unknown flag"); r.status = ENOENT; break; }
+        S.nlatch[f] = 0;
+        ev("\"ev\":\"clear\",\"key\":\"%s\",\"by_pid\":%d", key, info->pid);
+        break;
+    }
+    case TWIG_MSG_STATUS:
+        break;
+    }
+    fill_status(&r);
+    MsgReply(rcvid, EOK, &r, sizeof r);
+}
+
+/* --------------------------------------------------------------- main ---- */
+
+static void on_signal(int sig) { (void)sig; S.stop = 1; }
+
+static int start_tick_timer(int chid)
+{
+    int coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
+    if (coid == -1) return -1;
+    struct sigevent sev;
+    SIGEV_PULSE_INIT(&sev, coid, SIGEV_PULSE_PRIO_INHERIT, TWIG_PULSE_TICK, 0);
+    timer_t tid;
+    if (timer_create(CLOCK_MONOTONIC, &sev, &tid) == -1) return -1;
+    struct itimerspec its = {
+        .it_value    = { 0, (long)TICK_NS },
+        .it_interval = { 0, (long)TICK_NS },
+    };
+    return timer_settime(tid, 0, &its, NULL);
+}
+
+typedef union {
+    struct _pulse        pulse;
+    twig_hdr_t           hdr;
+    twig_msg_register_t  reg;
+    twig_msg_cmd_t       cmd;
+} msg_t;
+
+int main(int argc, char **argv)
+{
+    const char *evpath = "/tmp/twig-events.jsonl";
+    S.name = getenv("TWIG_NAME");
+    if (!S.name || !*S.name) S.name = TWIG_DEFAULT_NAME;
+    S.default_guard = 5;
+    int opt;
+    while ((opt = getopt(argc, argv, "n:o:g:")) != -1) {
+        switch (opt) {
+        case 'n': S.name = optarg; break;
+        case 'o': evpath = optarg; break;
+        case 'g': S.default_guard = (uint32_t)strtoul(optarg, NULL, 10); break;
+        default:
+            fprintf(stderr, "usage: twigd [-n name] [-o events.jsonl|-] [-g guard_misses]\n");
+            return 2;
+        }
+    }
+    if (!valid_name(S.name)) { fprintf(stderr, "twigd: invalid name\n"); return 2; }
+    S.ev = strcmp(evpath, "-") == 0 ? stdout : fopen(evpath, "a");
+    if (!S.ev) { perror("twigd: events"); return 1; }
+
+    char shm[64];
+    snprintf(shm, sizeof shm, "/%s", S.name);
+    int fd = shm_open(shm, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd == -1 || ftruncate(fd, sizeof(twig_table_t)) == -1) { perror("twigd: shm"); return 1; }
+    S.tab = mmap(NULL, sizeof(twig_table_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (S.tab == MAP_FAILED) { perror("twigd: mmap"); return 1; }
+    memset(S.tab, 0, sizeof *S.tab);
+    S.tab->proto = TWIG_PROTO;
+    S.tab->guard_misses = S.default_guard;
+    S.tab->magic = TWIG_TABLE_MAGIC;
+
+    S.att = name_attach(NULL, S.name, 0);
+    if (!S.att) { perror("twigd: name_attach"); shm_unlink(shm); return 1; }
+    if (start_tick_timer(S.att->chid) == -1) { perror("twigd: timer"); return 1; }
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_signal;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
+    S.cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
+    ev("\"ev\":\"twigd_start\",\"version\":\"%s\",\"name\":\"%s\",\"pid\":%d,"
+       "\"cycles_per_sec\":%" PRIu64 ",\"guard_misses\":%u",
+       TWIG_VERSION, S.name, getpid(), S.cps, S.default_guard);
+
+    msg_t msg;
+    struct _msg_info info;
+    while (!S.stop) {
+        rcvid_t rcvid = MsgReceive(S.att->chid, &msg, sizeof msg, &info);
+        uint64_t now = twig_now_ns();
+        atomic_store_explicit(&S.tab->heartbeat_ns, now, memory_order_relaxed);
+        if (rcvid == -1) {
+            if (errno == EINTR) continue;
+            perror("twigd: MsgReceive");
+            break;
+        }
+        if (rcvid == 0) {
+            int slot = msg.pulse.value.sival_int;
+            switch (msg.pulse.code) {
+            case _PULSE_CODE_DISCONNECT:
+                for (int i = 0; i < TWIG_MAX_CLIENTS; i++)
+                    if (S.cl[i].active && S.cl[i].scoid == msg.pulse.scoid) client_down(i);
+                ConnectDetach(msg.pulse.scoid);
+                break;
+            case TWIG_PULSE_WINDOW:
+            case TWIG_PULSE_BREACH:
+                if (slot >= 0 && slot < TWIG_MAX_CLIENTS && S.cl[slot].active &&
+                    S.cl[slot].scoid == msg.pulse.scoid)
+                    drain(slot, now);
+                else
+                    ev("\"ev\":\"pulse_rejected\",\"slot\":%d,\"scoid\":%d", slot, msg.pulse.scoid);
+                break;
+            case TWIG_PULSE_TICK:
+                for (int i = 0; i < TWIG_MAX_CLIENTS; i++) if (S.cl[i].active) drain(i, now);
+                exp_tick(now);
+                break;
+            default:
+                break;
+            }
+            continue;
+        }
+        if (msg.hdr.type == _IO_CONNECT) { MsgReply(rcvid, EOK, NULL, 0); continue; }
+        if (msg.hdr.type > _IO_BASE && msg.hdr.type <= _IO_MAX) { MsgError(rcvid, ENOSYS); continue; }
+        switch (msg.hdr.type) {
+        case TWIG_MSG_REGISTER:
+            if (info.msglen < sizeof msg.reg) { MsgError(rcvid, EBADMSG); break; }
+            do_register(rcvid, &msg.reg, &info);
+            break;
+        case TWIG_MSG_SET: case TWIG_MSG_VALIDATE: case TWIG_MSG_START:
+        case TWIG_MSG_ABORT: case TWIG_MSG_CLEAR: case TWIG_MSG_STATUS:
+            if (info.msglen < sizeof msg.cmd) { MsgError(rcvid, EBADMSG); break; }
+            do_command(rcvid, &msg.cmd, &info);
+            break;
+        default:
+            MsgError(rcvid, ENOSYS);
+        }
+    }
+
+    ev("\"ev\":\"twigd_stop\"");
+    for (int i = 0; i < TWIG_MAX_CLIENTS; i++) if (S.cl[i].active) client_down(i);
+    name_detach(S.att, 0);
+    shm_unlink(shm);
+    return 0;
+}

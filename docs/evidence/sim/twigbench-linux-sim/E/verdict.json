@@ -10,68 +10,67 @@
       "ok": true,
       "evidence": {
         "model_status_seen": [
-          "dependent",
           "heavy_tail"
         ],
-        "xi_max": 0.796,
+        "xi_max": 0.713,
         "predictive_rollbacks": 0
       }
     },
     {
       "criterion": "feature protected",
       "ok": true,
-      "evidence": "rolled back by the budget layer"
+      "evidence": "rolled back by the warmup layer"
     },
     {
       "criterion": "ledger verifies",
       "ok": true,
       "evidence": {
         "ok": true,
-        "events": 92,
+        "events": 93,
         "chains": 1,
-        "head": "488ffa527089efe046106f2d38bd1367826d7b84dab737664073c7d393efb581",
-        "seq": 91,
+        "head": "bc42ff00ffd70806c27f904f72d6470b3398fb5fb0c2d585b68c93a810a8c5c5",
+        "seq": 92,
         "anchor": {
-          "seq": 90,
-          "head": "1c76c59a73e4803a3eb0caebe66207a0361455e9a589c8b884d205728dce41f4"
+          "seq": 91,
+          "head": "dedb3cdf44f8792798796967e92d9faa8c7389045b789e48f92e410f44d080dc"
         },
         "anchored": true
       }
     }
   ],
   "measurements": {
-    "windows": 76,
+    "windows": 77,
     "cycles": 1500,
-    "deadline_misses": 3,
-    "max_cycle_us": 3455.456,
-    "p99_window_p99_us": 3670.016,
+    "deadline_misses": 1,
+    "max_cycle_us": 2921.978,
+    "p99_window_p99_us": 3145.728,
     "rollbacks": [
       {
         "key": "ctl",
         "from": 1,
         "to": 0,
-        "mode": "budget"
+        "mode": "warmup"
       },
       {
         "key": "mpc_horizon",
-        "from": 200,
+        "from": 222,
         "to": 32,
-        "mode": "budget"
+        "mode": "warmup"
       }
     ],
     "rollback_applied": [
       {
-        "latency_us": 96561.5,
-        "detect_us": 86963.0,
+        "latency_us": 7040.0,
+        "detect_us": 63.0,
         "before_first_miss": 0
       }
     ],
-    "ledger_events": 92,
+    "ledger_events": 93,
     "app": {
       "app": "ecu_thermal",
       "platform": "linux-sim",
       "cycles": 1500,
-      "mpc_cycles": 680,
+      "mpc_cycles": 213,
       "safe_point_changes": 2,
       "published_mid_cycle": 0,
       "view_changed_mid_cycle": 0,
@@ -80,8 +79,8 @@
         "cycle": 0,
         "values_are_defaults": -1
       },
-      "metric_mean": 1.42177,
-      "final_temp_c": 30.268
+      "metric_mean": 1.35482,
+      "final_temp_c": 30.007
     }
   },
   "seconds": 15.3

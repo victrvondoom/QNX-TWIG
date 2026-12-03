@@ -32,11 +32,11 @@
         "ok": true,
         "events": 38,
         "chains": 1,
-        "head": "6f9d8159ff5db86b88b3e64580376263357053443e70a17ce53f1918d328106d",
+        "head": "62939398b85acfdd6f86ad20045ddc2357368da7a3f20a49a1b8b2937af37fce",
         "seq": 37,
         "anchor": {
           "seq": 36,
-          "head": "62393d95522a873ada27ec2c293768a5103f9099a9970e5bf4f26e3c86af1a22"
+          "head": "0db1388b5848fe0e9a343218c7468bc153aa3b7e8ed15240290be6c7c0955b86"
         },
         "anchored": true
       }
@@ -46,8 +46,8 @@
     "windows": 30,
     "cycles": 600,
     "deadline_misses": 0,
-    "max_cycle_us": 16.54,
-    "p99_window_p99_us": 20.48,
+    "max_cycle_us": 48.531,
+    "p99_window_p99_us": 49.152,
     "rollbacks": [],
     "rollback_applied": [],
     "ledger_events": 38,

@@ -20,14 +20,14 @@
         },
         "ledger": {
           "seq": 14,
-          "head": "e5520034648b1164a67f38242bef3b6db5e51ae7d33e8361b05d3f80fb67ccb8"
+          "head": "c96446bdc84130772f27b6c613e289fc0cbf03992a4ab6654fdd93df1ee68651"
         }
       }
     },
     {
       "criterion": "picked up within two periods",
       "ok": true,
-      "evidence": "first cycle at gen 2 began 3.3 ms after the set (period 10 ms)"
+      "evidence": "first cycle at gen 2 began 6.0 ms after the set (period 10 ms)"
     },
     {
       "criterion": "feature ran",
@@ -60,11 +60,11 @@
         "ok": true,
         "events": 51,
         "chains": 1,
-        "head": "ec655b028fcb4581c37613fe60d2c831daa57a60daed263e4050ae215a5c8c70",
+        "head": "f3704f6c37fe0838f66e0d9e6269b03149f772fc8524641003d447d3713e3af4",
         "seq": 50,
         "anchor": {
           "seq": 49,
-          "head": "49fb8b565176bc2e2a8cc811ae04ae7c37a499827e2dd43ee3526ef670c9fc84"
+          "head": "0dcd0c06fda4384ec492becdce2460d7a66bd1cfc3567f00b40d8596e10118ec"
         },
         "anchored": true
       }
@@ -73,9 +73,9 @@
   "measurements": {
     "windows": 41,
     "cycles": 800,
-    "deadline_misses": 0,
-    "max_cycle_us": 759.831,
-    "p99_window_p99_us": 786.432,
+    "deadline_misses": 1,
+    "max_cycle_us": 2234.465,
+    "p99_window_p99_us": 2621.44,
     "rollbacks": [],
     "rollback_applied": [],
     "ledger_events": 51,

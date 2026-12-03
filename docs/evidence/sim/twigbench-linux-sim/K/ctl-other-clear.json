@@ -1,1 +1,1 @@
-{"ok":false,"gen":0,"exp":{"id":"","state":"idle","block":0,"blocks":0,"trips":0},"ledger":{"seq":6,"head":"bacc5f34f924bcfa191f1a64ba6c13ff4e54e07777a8d26ff6b13304ae7f09a6"},"reasons":["not permitted: state-changing commands need root, twigd's uid or the -G group"]}
+{"ok":false,"gen":0,"exp":{"id":"","state":"idle","block":0,"blocks":0,"trips":0},"ledger":{"seq":5,"head":"ad0b0d3db62588c16208e04677ea7d4a6c20fe349277d7a8d49ae4f2b39c41ca"},"reasons":["not permitted: state-changing commands need root, twigd's uid or the -G group"]}

@@ -20,7 +20,7 @@
         },
         "ledger": {
           "seq": 11,
-          "head": "b73eea4dd568f63c536f0345b202d1f28619bbc5fda587b8c34e7112485a8664"
+          "head": "50d8e2f38e09e095635851e1ee19a55b507425302173c6f4a4f11e5479403b9f"
         }
       }
     },
@@ -34,16 +34,16 @@
       "ok": true,
       "evidence": {
         "exp_end": {
-          "t": 2604787349470,
-          "seq": 24,
+          "t": 3766479982649,
+          "seq": 25,
           "ev": "exp_end",
           "id": "h1",
           "state": "aborted",
           "reason": "guardrail: deadline miss while the treatment was in warm-up",
           "trips": 1,
-          "h": "44fd2630a857bd1240cb3b44c6e18632672382eafc0bdc8c26698a800058f4e6"
+          "h": "53e4837c40539367b25fece6e011ea2b39ee8e1d8468178b0397d47715b27745"
         },
-        "rollback_latency_us": 7594.8
+        "rollback_latency_us": 6919.8
       }
     },
     {
@@ -64,24 +64,24 @@
       "ok": true,
       "evidence": {
         "ok": true,
-        "events": 73,
+        "events": 74,
         "chains": 1,
-        "head": "e2d42f17eb6f174fc9ba2c7b945665b289d65e3f8eade745d869ef5051f22332",
-        "seq": 72,
+        "head": "d1aaa11dd4b545fc23630c74575e08d5992022d7a2b685bded805c32acf34d3f",
+        "seq": 73,
         "anchor": {
-          "seq": 71,
-          "head": "98732029b7145939437600fa85430f4b813ea750d34c29f87f4cd818e0d2e5c6"
+          "seq": 72,
+          "head": "3b53a88db7085b8aff753ba04b4b0cda96724c3e1004d195f34417ad9f9d3076"
         },
         "anchored": true
       }
     }
   ],
   "measurements": {
-    "windows": 52,
+    "windows": 53,
     "cycles": 1000,
     "deadline_misses": 1,
-    "max_cycle_us": 2331.76,
-    "p99_window_p99_us": 2621.44,
+    "max_cycle_us": 3057.939,
+    "p99_window_p99_us": 3145.728,
     "rollbacks": [
       {
         "key": "ctl",
@@ -91,19 +91,19 @@
       },
       {
         "key": "mpc_horizon",
-        "from": 6000,
+        "from": 8353,
         "to": 32,
         "mode": "warmup"
       }
     ],
     "rollback_applied": [
       {
-        "latency_us": 7594.8,
-        "detect_us": 82.9,
+        "latency_us": 6919.8,
+        "detect_us": 121.2,
         "before_first_miss": 0
       }
     ],
-    "ledger_events": 73,
+    "ledger_events": 74,
     "app": {
       "app": "ecu_thermal",
       "platform": "linux-sim",
@@ -117,7 +117,7 @@
         "cycle": 0,
         "values_are_defaults": -1
       },
-      "metric_mean": 1.96919,
+      "metric_mean": 1.9692,
       "final_temp_c": 30.571
     }
   },

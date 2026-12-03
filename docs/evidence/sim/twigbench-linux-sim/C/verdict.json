@@ -10,7 +10,7 @@
       "ok": true,
       "evidence": {
         "mode": "warmup",
-        "horizon_at_rollback": 2800,
+        "horizon_at_rollback": 2227,
         "before_first_miss": 0
       }
     },
@@ -39,11 +39,11 @@
         "ok": true,
         "events": 109,
         "chains": 1,
-        "head": "be9156a10a6ff98fb7ae8fd2f69ddbdabfcacbf91538ad495c2982e09cad4fc9",
+        "head": "f2a2818d686617d20c68d851bacc733edddb620429f0111430dcf5dbaf562fa5",
         "seq": 108,
         "anchor": {
           "seq": 107,
-          "head": "f38ce75f837b524357b58e5415c20f8db3488163d91bf6e04cb0f79e43ea3e97"
+          "head": "093fb02ca40967241d655e62942bdccde101dbbd30a19a344998ddf01379d14f"
         },
         "anchored": true
       }
@@ -53,8 +53,8 @@
     "windows": 86,
     "cycles": 1600,
     "deadline_misses": 1,
-    "max_cycle_us": 2952.817,
-    "p99_window_p99_us": 3145.728,
+    "max_cycle_us": 3175.733,
+    "p99_window_p99_us": 3670.016,
     "rollbacks": [
       {
         "key": "ctl",
@@ -64,15 +64,15 @@
       },
       {
         "key": "mpc_horizon",
-        "from": 2800,
+        "from": 2227,
         "to": 32,
         "mode": "warmup"
       }
     ],
     "rollback_applied": [
       {
-        "latency_us": 7024.4,
-        "detect_us": 77.9,
+        "latency_us": 6671.7,
+        "detect_us": 83.5,
         "before_first_miss": 0
       }
     ],
@@ -81,17 +81,17 @@
       "app": "ecu_thermal",
       "platform": "linux-sim",
       "cycles": 1600,
-      "mpc_cycles": 657,
+      "mpc_cycles": 382,
       "safe_point_changes": 14,
-      "published_mid_cycle": 2,
+      "published_mid_cycle": 0,
       "view_changed_mid_cycle": 0,
       "orphaned": 0,
       "fallback": {
         "cycle": 0,
         "values_are_defaults": -1
       },
-      "metric_mean": 1.50296,
-      "final_temp_c": 30.368
+      "metric_mean": 1.43095,
+      "final_temp_c": 30.338
     }
   },
   "seconds": 16.3

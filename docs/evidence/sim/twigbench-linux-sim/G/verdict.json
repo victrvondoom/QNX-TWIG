@@ -8,7 +8,7 @@
     {
       "criterion": "forged pulses rejected",
       "ok": true,
-      "evidence": "398093 forged pulses rejected (load sent 398093) in 401 ledger lines"
+      "evidence": "399199 forged pulses rejected (load sent 399199) in 401 ledger lines"
     },
     {
       "criterion": "ledger growth bounded",
@@ -37,11 +37,11 @@
         "ok": true,
         "events": 450,
         "chains": 1,
-        "head": "9947369041be121b91ba8ba7283765728dce3f5fd8f489a49bbdfd3eac47652d",
+        "head": "bc6f53d69225fa74c8b089fa9b657bb7d062219c04f11f47df59fbec6fd6c56b",
         "seq": 449,
         "anchor": {
           "seq": 448,
-          "head": "5a5a4b1ce2ae4c585db654c40737f77fb2da5919a0c4f7982edd05c18a931550"
+          "head": "f700900d667093014bd449e36f53e5759c7fc6f0f0665c5a99d4435bdfcae248"
         },
         "anchored": true
       }
@@ -51,8 +51,8 @@
     "windows": 40,
     "cycles": 800,
     "deadline_misses": 0,
-    "max_cycle_us": 12.337,
-    "p99_window_p99_us": 14.336,
+    "max_cycle_us": 10.663,
+    "p99_window_p99_us": 12.288,
     "rollbacks": [],
     "rollback_applied": [],
     "ledger_events": 450,

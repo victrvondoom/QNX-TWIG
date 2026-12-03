@@ -40,7 +40,7 @@ cd host && python3 -m twig bench run all --platform linux-sim
 
 | Claim | Evidence | Where |
 |---|---|---|
-| A new feature is enabled only at a cycle boundary; an application never sees a mid-cycle change | scenarios B and I: during 300 flag flips, 7 publications landed mid-cycle and the application's view still changed only at safe points (`view_changed_mid_cycle = 0`, 52 safe-point changes) | `docs/evidence/sim/twigbench-linux-sim/{B,I}/` |
+| A new feature is enabled only at a cycle boundary; an application never sees a mid-cycle change | scenarios B and I: during 300 flag flips, 11 publications landed mid-cycle and the application's view still changed only at safe points (`view_changed_mid_cycle = 0`, 46 safe-point changes) | `docs/evidence/sim/twigbench-linux-sim/{B,I}/` |
 | The target rolls back a degrading feature with no host in the loop | scenarios C, D and H: rollback, latch, experiment aborted, no host command before the rollback | `.../{C,D,H}/events.jsonl` |
 | The predictive layer stands down when its model is invalid | scenario E: `model: heavy_tail`, 0 predictive rollbacks, protected by the budget layer | `.../E/` |
 | The guardrail's trip rules work against ground truth | 400-run studies with Wilson CIs: 0/400 safe rollbacks, 391/400 risky detected (329 before any miss); the limits are stated | STATISTICAL_VALIDATION.md, `docs/evidence/sim/guardrail_study_*.json` |

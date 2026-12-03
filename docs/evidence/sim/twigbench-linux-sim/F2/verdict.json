@@ -11,7 +11,7 @@
       "evidence": {
         "orphaned": 1,
         "fallback": {
-          "cycle": 301,
+          "cycle": 321,
           "values_are_defaults": 1
         }
       }
@@ -23,25 +23,25 @@
     }
   ],
   "measurements": {
-    "windows": 16,
-    "cycles": 301,
+    "windows": 17,
+    "cycles": 321,
     "deadline_misses": 0,
-    "max_cycle_us": 29.714,
-    "p99_window_p99_us": 32.768,
+    "max_cycle_us": 149.208,
+    "p99_window_p99_us": 163.84,
     "rollbacks": [],
     "rollback_applied": [],
-    "ledger_events": 22,
+    "ledger_events": 23,
     "app": {
       "app": "ecu_thermal",
       "platform": "linux-sim",
       "cycles": 600,
-      "mpc_cycles": 200,
+      "mpc_cycles": 220,
       "safe_point_changes": 2,
       "published_mid_cycle": 0,
       "view_changed_mid_cycle": 0,
       "orphaned": 1,
       "fallback": {
-        "cycle": 301,
+        "cycle": 321,
         "values_are_defaults": 1
       },
       "metric_mean": 2.61964,

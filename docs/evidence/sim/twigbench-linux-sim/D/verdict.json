@@ -8,7 +8,7 @@
     {
       "criterion": "interference reproduced",
       "ok": true,
-      "evidence": "1 deadline misses under burst interference"
+      "evidence": "2 deadline misses under burst interference"
     },
     {
       "criterion": "feature protected",
@@ -25,24 +25,24 @@
       "ok": true,
       "evidence": {
         "ok": true,
-        "events": 71,
+        "events": 73,
         "chains": 1,
-        "head": "6f6a991dd710a660ca483b3bc9343861ebe753d817c6ae49b852a6863e86cc6a",
-        "seq": 70,
+        "head": "bc6afd8058b8663e97a414ce982da66f172694a598821fcc858b54b44146b3a9",
+        "seq": 72,
         "anchor": {
-          "seq": 69,
-          "head": "61eefd3256087aa223cfa3e7b3bd47f64f6989653ee9b15a01fc61bbe99c7fc0"
+          "seq": 71,
+          "head": "89e1fd5540f53ae13cc51645b79a71c8a8a268d28dc4f1a97439970363e8c1c8"
         },
         "anchored": true
       }
     }
   ],
   "measurements": {
-    "windows": 57,
+    "windows": 58,
     "cycles": 1100,
-    "deadline_misses": 1,
-    "max_cycle_us": 3984.922,
-    "p99_window_p99_us": 4194.304,
+    "deadline_misses": 2,
+    "max_cycle_us": 3065.152,
+    "p99_window_p99_us": 3145.728,
     "rollbacks": [
       {
         "key": "ctl",
@@ -52,34 +52,34 @@
       },
       {
         "key": "mpc_horizon",
-        "from": 2500,
+        "from": 2684,
         "to": 32,
         "mode": "warmup"
       }
     ],
     "rollback_applied": [
       {
-        "latency_us": 5963.8,
-        "detect_us": 86.3,
+        "latency_us": 4270.2,
+        "detect_us": 76.7,
         "before_first_miss": 0
       }
     ],
-    "ledger_events": 71,
+    "ledger_events": 73,
     "app": {
       "app": "ecu_thermal",
       "platform": "linux-sim",
       "cycles": 1100,
-      "mpc_cycles": 226,
+      "mpc_cycles": 92,
       "safe_point_changes": 2,
-      "published_mid_cycle": 0,
+      "published_mid_cycle": 1,
       "view_changed_mid_cycle": 0,
       "orphaned": 0,
       "fallback": {
         "cycle": 0,
         "values_are_defaults": -1
       },
-      "metric_mean": 1.81936,
-      "final_temp_c": 30.455
+      "metric_mean": 1.81554,
+      "final_temp_c": 30.412
     }
   },
   "seconds": 11.3

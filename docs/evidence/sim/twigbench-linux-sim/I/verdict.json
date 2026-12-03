@@ -10,19 +10,19 @@
       "ok": true,
       "evidence": {
         "view_changed_mid_cycle": 0,
-        "published_mid_cycle": 7,
-        "safe_point_changes": 52
+        "published_mid_cycle": 11,
+        "safe_point_changes": 46
       }
     },
     {
       "criterion": "mid-cycle publication observed",
       "ok": true,
-      "evidence": "twigd published 7 generations in the middle of a cycle"
+      "evidence": "twigd published 11 generations in the middle of a cycle"
     },
     {
       "criterion": "safe points picked the changes up",
       "ok": true,
-      "evidence": 52
+      "evidence": 46
     },
     {
       "criterion": "no rollback",
@@ -34,42 +34,42 @@
       "ok": true,
       "evidence": {
         "ok": true,
-        "events": 400,
+        "events": 394,
         "chains": 1,
-        "head": "50da880ba189cfa0d99455e1684745e16256185fdfa4bf6c84de811b22454dc1",
-        "seq": 399,
+        "head": "b4bc1010c8f1dc814d3e5bf19a323579658ca64af49532c9169002541b70709e",
+        "seq": 393,
         "anchor": {
-          "seq": 398,
-          "head": "afbc287c6126d3cd90db1ef73d789486dd88b3a3800d714bd473b684de9c0d76"
+          "seq": 392,
+          "head": "d980f6d674b2fc34122f506752493c577cfbeedd566e78d2007154d5f28cc30c"
         },
         "anchored": true
       }
     }
   ],
   "measurements": {
-    "windows": 89,
+    "windows": 83,
     "cycles": 800,
-    "deadline_misses": 2,
-    "max_cycle_us": 3442.605,
-    "p99_window_p99_us": 3670.016,
+    "deadline_misses": 0,
+    "max_cycle_us": 1962.56,
+    "p99_window_p99_us": 2097.152,
     "rollbacks": [],
     "rollback_applied": [],
-    "ledger_events": 400,
+    "ledger_events": 394,
     "app": {
       "app": "ecu_thermal",
       "platform": "linux-sim",
       "cycles": 800,
       "mpc_cycles": 749,
-      "safe_point_changes": 52,
-      "published_mid_cycle": 7,
+      "safe_point_changes": 46,
+      "published_mid_cycle": 11,
       "view_changed_mid_cycle": 0,
       "orphaned": 0,
       "fallback": {
         "cycle": 0,
         "values_are_defaults": -1
       },
-      "metric_mean": 2.37499,
-      "final_temp_c": 31.098
+      "metric_mean": 2.4011,
+      "final_temp_c": 31.132
     }
   },
   "seconds": 8.3

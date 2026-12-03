@@ -20,14 +20,14 @@
       "criterion": "aborted on application exit",
       "ok": true,
       "evidence": {
-        "t": 2623008065379,
-        "seq": 21,
+        "t": 3784705455506,
+        "seq": 22,
         "ev": "exp_end",
         "id": "j1",
         "state": "aborted",
         "reason": "application exited during the experiment",
         "trips": 0,
-        "h": "25b53d68bfbde8512a52db822e47b6be8247f0dde16ce8518a85e6357c77627e"
+        "h": "721d43eebd19e8bb5f05ee8fceb147f6c7559bc7553adfcb5a38f20fdaa2df72"
       }
     },
     {
@@ -35,27 +35,27 @@
       "ok": true,
       "evidence": {
         "ok": true,
-        "events": 23,
+        "events": 24,
         "chains": 1,
-        "head": "d0fcc05b5ad1197cdd924f9505cc1d2ac89b171b7325ee7f014e2a8dfecea429",
-        "seq": 22,
+        "head": "bf5ca48c62e1b8caf60ab2c5b4f0d2e8c71b6ea5a94c10b6f03b2cd3ad1232a3",
+        "seq": 23,
         "anchor": {
-          "seq": 21,
-          "head": "25b53d68bfbde8512a52db822e47b6be8247f0dde16ce8518a85e6357c77627e"
+          "seq": 22,
+          "head": "721d43eebd19e8bb5f05ee8fceb147f6c7559bc7553adfcb5a38f20fdaa2df72"
         },
         "anchored": true
       }
     }
   ],
   "measurements": {
-    "windows": 9,
-    "cycles": 142,
+    "windows": 10,
+    "cycles": 143,
     "deadline_misses": 0,
-    "max_cycle_us": 12.002,
+    "max_cycle_us": 10.245,
     "p99_window_p99_us": 12.288,
     "rollbacks": [],
     "rollback_applied": [],
-    "ledger_events": 23,
+    "ledger_events": 24,
     "app": null
   },
   "seconds": 2.5

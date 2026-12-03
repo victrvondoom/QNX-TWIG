@@ -8,9 +8,13 @@ uname -a > "$O/uname.txt" 2>/dev/null
 TWIGD=$!
 "$B/twigctl" wait 300
 ctl() { name="$1"; shift; "$B/twigctl" "$@" > "$O/ctl-$name.json" 2>&1; }
+# Workloads are stated as a share of the cycle budget, calibrated on THIS
+# machine (absolute MPC horizons overrun on one CPU and not on another).
+CAL100=$("$B/ecu_thermal" -H 100 2>> "$O/calibration.jsonl")
+hp() { echo $((CAL100 * $1 / 100)); }
 "$B/ecu_thermal" -p $PRIO -c 0 -d 11 > "$O/app.out" 2>&1 & APP=$!
 "$B/twigctl" wait 1000
-ctl set-horizon set mpc_horizon 2500
+ctl set-horizon set mpc_horizon $(hp 50)
 ctl set-ctl set ctl mpc
 "$B/twigctl" wait 2000
 "$B/twigload" -p $LOADPRIO -c 0 -b 3000 -i 20 -j 15 -d 6 > "$O/load.out" 2>&1

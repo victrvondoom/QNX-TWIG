@@ -2,8 +2,10 @@
 
   python3 -m twig [--target user@qnx | --local] COMMAND ...
 
+TwigBench (scenarios A-I on a QNX target or the Linux simulation build):
+  bench doctor | build | list | run [ID|all] [--target H] | report DIR | compare A B
 Target control (via on-target twigctl):
-  flags | clients | status | abort | clear KEY | set KEY VALUE
+  flags | clients | status | abort [ID] | clear KEY | set KEY VALUE
   config guard_misses|tick_ms VALUE | start KEY CONTROL TREATMENT [k=v ...]
   fetch [--remote PATH] [--out FILE]          copy events.jsonl from the target
 AI (Sarvam or any OpenAI-compatible endpoint; see twig/llm.py):
@@ -233,7 +235,13 @@ def main(argv=None) -> int:
     c, rest = a.command, a.args
 
     try:
-        if c in ("flags", "clients", "status", "abort"):
+        if c == "bench":
+            from . import bench
+            return bench.main(rest)
+        if c in ("flags", "clients", "status"):
+            _out(getattr(_target(a), c)())
+        elif c == "abort":
+            _out(_target(a).abort(rest[0] if rest else None))
             _out(getattr(_target(a), c)())
         elif c in ("clear",) and len(rest) == 1:
             _out(_target(a).clear(rest[0]))
@@ -326,9 +334,23 @@ def main(argv=None) -> int:
             p = argparse.ArgumentParser(prog="twig verify")
             p.add_argument("events")
             p.add_argument("--head", help="expected final h, recorded out of band")
+            p.add_argument("--device", help="also check every head the host anchored for this device "
+                                            "(twig status/commands record them in the host journal)")
+            p.add_argument("--db", help="host store holding the anchors (default: $TWIG_DB)")
             o = p.parse_args(rest)
             with open(o.events, encoding="utf-8") as f:
-                r = ledger.verify(f, o.head)
+                lines = f.readlines()
+            r = ledger.verify(lines, o.head)
+            if o.device:
+                from .store import Store
+                st = Store(o.db or os.environ.get("TWIG_DB") or None)
+                anc = st.q("SELECT seq, head, t FROM anchors WHERE device=? ORDER BY id", (o.device,))
+                missing = [a for a in anc if not ledger.contains(lines, a["head"])]
+                r["anchors_checked"], r["anchors_missing"] = len(anc), missing
+                if missing:
+                    r["ok"] = False
+                    r["error"] = (f"{len(missing)} anchored head(s) not in this file: it was truncated or "
+                                  "rewritten after the host observed it (or it is a different/rotated file)")
             _out(r)
             return 0 if r["ok"] else 1
         elif c == "incident":

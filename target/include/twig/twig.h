@@ -22,8 +22,8 @@
 extern "C" {
 #endif
 
-#define TWIG_VERSION        "0.1.0"
-#define TWIG_PROTO          1u
+#define TWIG_VERSION        "0.2.0"
+#define TWIG_PROTO          2u
 #define TWIG_DEFAULT_NAME   "twig"          /* name_attach() name and shm prefix */
 
 #define TWIG_MAX_FLAGS      16
@@ -68,7 +68,10 @@ typedef struct {
     uint64_t period_ns;
     uint64_t budget_ns;
     uint32_t window_cycles;
-    uint32_t pad;
+    uint32_t guard_misses;                  /* effective deterministic guard for
+                                               this client: the table guard, or
+                                               the stricter warm-up guard while a
+                                               non-default configuration is new */
 } twig_client_info_t;
 
 /* "/<name>" — written only by twigd, mapped read-only by everyone else. */
@@ -78,7 +81,8 @@ typedef struct {
     _Atomic uint32_t    seq;                /* seqlock: odd while writing    */
     uint32_t            gen;                /* bumps on every flag change    */
     uint32_t            nflags;
-    uint32_t            guard_misses;       /* breach threshold per window   */
+    uint32_t            guard_misses;       /* breach threshold per window
+                                               (clients use clients[slot].guard_misses) */
     uint32_t            tick_us;            /* twigd heartbeat period        */
     uint32_t            pad0;
     _Atomic uint64_t    heartbeat_ns;       /* CLOCK_MONOTONIC, outside lock */
@@ -171,7 +175,9 @@ typedef struct {
     twig_hdr_t  hdr;
     char        key[TWIG_KEY_MAX];          /* SET / CLEAR / CONFIG          */
     int64_t     value;                      /* SET / CONFIG                  */
-    twig_spec_t spec;                       /* VALIDATE / START              */
+    twig_spec_t spec;                       /* VALIDATE / START; ABORT uses
+                                               spec.id (if set) as the id the
+                                               caller expects to abort       */
 } twig_msg_cmd_t;
 
 typedef struct {
@@ -183,6 +189,12 @@ typedef struct {
     uint32_t trips;
     char     exp_id[TWIG_KEY_MAX];
     char     reason[TWIG_REASON_MAX];       /* "; "-separated                */
+    uint64_t ledger_seq;                    /* events written in this chain  */
+    char     ledger_head[65];               /* current hash-chain head, hex:
+                                               the host records it so the
+                                               on-target log cannot be
+                                               rewritten unnoticed later     */
+    char     pad[7];
 } twig_reply_cmd_t;
 
 typedef enum {
@@ -212,6 +224,11 @@ int     twig_cycle_begin(twig_t *t);        /* safe point; 1 if flags changed */
 void    twig_cycle_end(twig_t *t);
 void    twig_metric(twig_t *t, double v);   /* application quality sample    */
 int64_t twig_get(const twig_t *t, unsigned app_flag);
+
+/* Diagnostic, real-time safe: the generation twigd has published right now.
+ * It can be ahead of twig_generation() until the next safe point; the
+ * difference is how cycle-boundary correctness is shown, not assumed. */
+uint32_t twig_published_generation(const twig_t *t);
 
 /* 1 if twigd was lost and the client fell back to declared safe values. */
 int     twig_orphaned(const twig_t *t);

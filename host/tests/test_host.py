@@ -169,12 +169,22 @@ def test_evt_runs_gate_rejects_trend():
     assert not evt.fit(ramp, 140000.0).independent
 
 
-def test_evt_study_separates_risky_from_safe():
+def test_evt_study_two_layer_ground_truth():
     from twig import evt_study
     r = evt_study.study(runs=40, windows=300, seed=3)
-    risky, safe = r["risky"], r["safe"]
-    assert risky["trips_before_first_miss"] >= 0.5 * 40
-    assert safe["predictive_trips"] <= 2
+    assert r["_meta"]["kind"].startswith("SIMULATION")
+    risky, safe, heavy = r["risky"], r["safe"], r["heavy_tail"]
+    assert risky["should_roll_back"] and not safe["should_roll_back"]
+    assert risky["rollbacks"] >= 0.9 * 40                     # detected (any layer)
+    assert risky["rollback_before_first_miss"] >= 0.3 * 40    # often before any miss (predictive)
+    assert safe["rollbacks_without_any_miss"] <= 2            # few false rollbacks
+    # Known limitation (docs/STATISTICAL_VALIDATION.md): sporadic heavy-tail
+    # misses are caught only by the miss budget, ~half the runs within 300
+    # windows. The predictive layer correctly stands down instead of acting.
+    assert heavy["should_roll_back"] and heavy["rollbacks"] >= 0.25 * 40
+    assert heavy["predictive_standdown_rate"] > 0.3
+    lo, hi = risky["rollback_rate_ci95"]
+    assert 0 <= lo <= hi <= 1
 
 
 # --- hash-chained ledger ---

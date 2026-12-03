@@ -3,7 +3,9 @@ Standard library only (http.server); one process, one SQLite store, one
 background worker that drives workflows.
 
 Auth: `Authorization: Bearer <token>` (users come from `twig user add`). The
-event stream takes ?token= because EventSource cannot send headers. Every
+bearer token is never accepted in a URL. EventSource cannot send headers, so
+the client first POSTs /api/stream-ticket (with the bearer header) and opens
+/api/stream?ticket=..., a single-use ticket that expires in 60 s. Every
 mutating endpoint re-checks the caller's permission server-side; the UI only
 hides what the server would refuse anyway."""
 from __future__ import annotations
@@ -86,6 +88,8 @@ class Api:
                                       "GROUP BY suite, variant, t ORDER BY t DESC LIMIT 20")
             return 404, {"error": "no such endpoint"}
         if method == "POST":
+            if path == "/api/stream-ticket":
+                return 200, {"ticket": S.identity.stream_ticket(user), "ttl_s": 60}
             if path == "/api/intent":
                 if not can("intent"):
                     return 403, {"error": "your role cannot start work"}
@@ -157,8 +161,7 @@ def make_handler(api: Api):
 
         def _user(self, query):
             h = self.headers.get("Authorization", "")
-            tok = h[7:] if h.startswith("Bearer ") else query.get("token")
-            return api.sys.identity.user(tok)
+            return api.sys.identity.user(h[7:] if h.startswith("Bearer ") else None)
 
         def _send(self, code, obj, ctype="application/json"):
             data = obj if isinstance(obj, bytes) else dumps(obj).encode()
@@ -206,9 +209,9 @@ def make_handler(api: Api):
             self._send(code, obj)
 
         def _stream(self, query):
-            user = self._user(query)
+            user = api.sys.identity.redeem_ticket(query.get("ticket"))
             if not user:
-                return self._send(401, {"error": "token required"})
+                return self._send(401, {"error": "a fresh ticket from POST /api/stream-ticket is required"})
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")

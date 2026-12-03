@@ -54,6 +54,7 @@ struct twig {
     uint32_t            since_change;
     int                 orphaned;
     int                 pending_change;
+    uint32_t            pulses_dropped;     /* EAGAIN: kernel pulse pool busy */
 };
 
 /* -------------------------------------------------------------- helpers -- */
@@ -151,7 +152,7 @@ static int snapshot(twig_t *t, uint32_t seq_hint)
         if (s1 & 1u) continue;
         int64_t v[TWIG_MAX_APP_FLAGS];
         for (uint32_t j = 0; j < t->nflags; j++) v[j] = t->tab->flags[t->idx[j]].value;
-        uint32_t gen = t->tab->gen, gm = t->tab->guard_misses;
+        uint32_t gen = t->tab->gen, gm = t->tab->clients[t->slot].guard_misses;
         atomic_thread_fence(memory_order_acquire);
         uint32_t s2 = atomic_load_explicit(&((twig_table_t *)t->tab)->seq,
                                            memory_order_relaxed);
@@ -199,9 +200,13 @@ static void publish(twig_t *t, int code)
     t->next_id++;
     atomic_store_explicit(&t->sl->head, t->next_id, memory_order_release);
 
-    /* Non-blocking notification; failure means twigd is gone. */
+    /* Non-blocking notification. EAGAIN only means the pulse could not be
+     * queued right now: the window is already in shared memory and twigd
+     * drains every ring on its tick, so it is late, not lost. Any other
+     * failure means the connection to twigd is gone. */
     if (MsgSendPulse(t->coid, current_priority(), code, t->slot) == -1) {
-        orphan(t);
+        if (errno == EAGAIN) t->pulses_dropped++;
+        else orphan(t);
     } else {
         uint64_t hb = atomic_load_explicit(&((twig_table_t *)t->tab)->heartbeat_ns,
                                            memory_order_relaxed);
@@ -265,6 +270,11 @@ int64_t twig_get(const twig_t *t, unsigned i)
 }
 
 int      twig_orphaned(const twig_t *t)   { return t->orphaned; }
+uint32_t twig_published_generation(const twig_t *t)
+{
+    atomic_thread_fence(memory_order_acquire);
+    return ((const volatile twig_table_t *)t->tab)->gen;
+}
 uint32_t twig_generation(const twig_t *t) { return t->gen; }
 
 /* ------------------------------------------------------------ lifecycle -- */

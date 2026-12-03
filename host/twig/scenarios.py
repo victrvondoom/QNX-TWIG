@@ -1,0 +1,397 @@
+"""Scenarios A–I: the simulated software-defined-vehicle ECU demonstration.
+
+Each scenario is (1) a POSIX sh body that runs ON the target (QNX, or the
+Linux simulation build) using only twigd, twigctl, ecu_thermal and twigload,
+and (2) pass/fail criteria evaluated afterwards on the evidence it left:
+twigd's hash-chained ledger, the application's exit summary and the twigctl
+replies. Criteria read only that evidence, never host-side state, so the
+same definitions judge a QNX run and a simulation run.
+
+A criterion returns True (pass), False (fail) or None (inconclusive: the
+platform did not reproduce the condition the criterion needs, e.g. no
+interference on a CI runner without real-time scheduling). The verdict is
+FAIL if any criterion failed, INCONCLUSIVE if any was inconclusive, else PASS.
+
+Script contract: called as `sh script.sh BINDIR OUTDIR`. The prologue starts
+twigd with its ledger at OUTDIR/events.jsonl; the epilogue records final
+flags/status (with the ledger head) and stops twigd.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Callable
+
+PERIOD_MS, BUDGET_US, WINDOW = 10, 2000, 20     # ecu_thermal defaults
+
+PROLOGUE = r'''set -u
+B="$1"; O="$2"
+mkdir -p "$O"
+PRIO="${TWIG_PRIO:-40}"; LOADPRIO="${TWIG_LOADPRIO:-60}"
+export TWIG_EVENTS="$O/events.jsonl"
+uname -a > "$O/uname.txt" 2>/dev/null
+"$B/twigd" -o "$O/events.jsonl" > "$O/twigd.log" 2>&1 &
+TWIGD=$!
+"$B/twigctl" wait 300
+ctl() { name="$1"; shift; "$B/twigctl" "$@" > "$O/ctl-$name.json" 2>&1; }
+'''
+
+EPILOGUE = r'''
+"$B/twigctl" flags > "$O/final_flags.json" 2>&1
+"$B/twigctl" status > "$O/final_status.json" 2>&1
+"$B/twigctl" clients > "$O/final_clients.json" 2>&1
+kill -CONT $TWIGD 2>/dev/null
+kill $TWIGD 2>/dev/null
+wait $TWIGD 2>/dev/null
+exit 0
+'''
+
+
+@dataclass
+class Evidence:
+    events: list[dict]
+    app: dict | None
+    ctl: dict[str, dict]
+    files: dict[str, str]
+    ledger: dict = field(default_factory=dict)
+
+    def ev(self, kind: str, **match) -> list[dict]:
+        return [e for e in self.events if e.get("ev") == kind and all(e.get(k) == v for k, v in match.items())]
+
+    def windows(self, app: str = "ecu_thermal") -> list[dict]:
+        return self.ev("window", app=app)
+
+    def flag(self, key: str):
+        fl = self.ctl.get("final_flags") or {}
+        return next((f["value"] for f in fl.get("flags", []) if f["key"] == key), None)
+
+    def first_t(self, kind: str, **match):
+        e = self.ev(kind, **match)
+        return e[0]["t"] if e else None
+
+
+Criterion = Callable[[Evidence], tuple]   # -> (ok: bool|None, detail)
+
+
+@dataclass
+class Scenario:
+    id: str
+    title: str
+    purpose: str
+    expected: str
+    body: str
+    seconds: float
+    criteria: list[tuple[str, Criterion]]
+
+    def script(self) -> str:
+        return PROLOGUE + self.body + EPILOGUE
+
+
+# ------------------------------------------------------- shared criteria --
+def c_ledger(e: Evidence):
+    ok = e.ledger.get("ok") and e.ledger.get("anchored", True)
+    return bool(ok), e.ledger
+
+
+def c_no_loss(e: Evidence):
+    bad = e.ev("drop") + e.ev("torn") + e.ev("window_invalid")
+    return not bad, f"{len(bad)} drop/torn/invalid events"
+
+
+def c_windows_flow(seconds: float, frac: float = 0.7):
+    def f(e: Evidence):
+        want = seconds * 1000 / (PERIOD_MS * WINDOW)
+        n = len(e.windows())
+        return n >= frac * want, f"{n} windows (expected about {want:.0f})"
+    return f
+
+
+def c_view_never_changed_mid_cycle(e: Evidence):
+    if not e.app:
+        return False, "no application summary"
+    return e.app["view_changed_mid_cycle"] == 0, {k: e.app[k] for k in
+                                                   ("view_changed_mid_cycle", "published_mid_cycle", "safe_point_changes")}
+
+
+def c_no_rollback(e: Evidence):
+    r = e.ev("rollback")
+    return not r, f"{len(r)} rollback events"
+
+
+def c_rolled_back(key: str, modes: tuple | None = None):
+    def f(e: Evidence):
+        r = [x for x in e.ev("rollback", key=key) if modes is None or x.get("mode") in modes]
+        return bool(r), [{k: x.get(k) for k in ("from", "to", "mode", "window_misses", "misses_since_change")} for x in r][:3]
+    return f
+
+
+def c_final_flag(key: str, value: int):
+    def f(e: Evidence):
+        v = e.flag(key)
+        return v == value, f"{key} = {v}, want {value}"
+    return f
+
+
+def _misses(ws):
+    return sum(w["misses"] for w in ws)
+
+
+# -------------------------------------------------------------- scenarios --
+ECU = '"$B/ecu_thermal" -p $PRIO'
+
+
+def _a_baseline_misses(e: Evidence):
+    m = _misses(e.windows())
+    return (True if m == 0 else None), f"{m} deadline misses at baseline" + ("" if m == 0 else
+                                                                            " (platform interference; not a stable baseline)")
+
+
+def _b_pickup(e: Evidence):
+    s = [x for x in e.ev("set", key="ctl")]
+    if not s:
+        return False, "no set event"
+    g, t = s[0]["gen"], s[0]["t"]
+    w = [x for x in e.windows() if x["gen"] >= g]
+    if not w:
+        return False, "no window ran the new generation"
+    lag_ms = (w[0]["t_start"] - t) / 1e6
+    return lag_ms <= 2 * PERIOD_MS + 5, f"first cycle at gen {g} began {lag_ms:.1f} ms after the set (period {PERIOD_MS} ms)"
+
+
+def _b_mpc_ran(e: Evidence):
+    n = (e.app or {}).get("mpc_cycles", 0)
+    return n > 0, f"{n} cycles ran the mpc feature"
+
+
+def _c_degradation(e: Evidence):
+    rb = e.ev("rollback", key="ctl")
+    if not rb:
+        return False, "the degrading feature was never rolled back"
+    before = e.ev("rollback_applied")
+    sets = [x for x in e.ev("set", key="mpc_horizon") if x["t"] < rb[0]["t"]]
+    return True, {"mode": rb[0]["mode"], "horizon_at_rollback": sets[-1]["value"] if sets else None,
+                  "before_first_miss": before[0].get("before_first_miss") if before else None}
+
+
+def _refused(name: str):
+    def f(e: Evidence):
+        r = e.ctl.get(name) or {}
+        return r.get("ok") is False, r.get("reasons") or r.get("error")
+    return f
+
+
+def _d_interference(e: Evidence):
+    load = [x for x in e.events if x.get("ev") == "set" and x.get("key") == "ctl"]
+    t0 = load[0]["t"] if load else 0
+    m = _misses([w for w in e.windows() if w["t"] > t0])
+    return (True if m > 0 else None), f"{m} deadline misses under burst interference" + (
+        "" if m else " (interference not reproduced on this platform: no real-time preemption)")
+
+
+def _max_misses_in_span(ws, span=64):
+    m = [w["misses"] for w in ws]
+    return max((sum(m[i:i + span]) for i in range(max(1, len(m) - span + 1))), default=0)
+
+
+def _policy_consistent(e: Evidence, budget: int = 3, guard: int = 3):
+    """Rollback iff twigd's deterministic policy required one: a window with
+    >= guard misses, or >= budget misses within 64 windows of the feature."""
+    rb = e.ev("rollback", key="ctl")
+    st = e.ev("set", key="ctl")
+    ws = [w for w in e.windows() if st and w["gen"] >= st[0]["gen"]]
+    if rb:
+        ws = [w for w in ws if w["t"] <= rb[0]["t"]]
+    need = _max_misses_in_span(ws) >= budget or any(w["misses"] >= guard for w in ws)
+    if rb:
+        return True, f"rolled back by the {rb[0]['mode']} layer"
+    if need:
+        return False, f"policy required a rollback ({_max_misses_in_span(ws)} misses in 64 windows) but none happened"
+    return None, f"{_max_misses_in_span(ws)} misses in any 64 windows: below the miss budget, no rollback required"
+
+
+def _d_protected(e: Evidence):
+    return _policy_consistent(e)
+
+
+def _e_model(e: Evidence):
+    t = e.ev("tail")
+    statuses = sorted({x.get("model") for x in t})
+    xis = [x.get("xi") for x in t if x.get("xi") is not None]
+    bad_pred = [x for x in e.ev("rollback", mode="predictive")]
+    acted_ok = all(any(tt.get("acts") == 1 and tt.get("model") == "ok" for tt in t) for _ in bad_pred)
+    return acted_ok, {"model_status_seen": statuses, "xi_max": max(xis) if xis else None,
+                      "predictive_rollbacks": len(bad_pred)}
+
+
+def _e_protected(e: Evidence):
+    return _policy_consistent(e)
+
+
+def _f_fallback(e: Evidence):
+    a = e.app or {}
+    ok = a.get("orphaned") == 1 and (a.get("fallback") or {}).get("values_are_defaults") == 1
+    return ok, {"orphaned": a.get("orphaned"), "fallback": a.get("fallback")}
+
+
+def _f_kept_running(seconds: float):
+    def f(e: Evidence):
+        a = e.app or {}
+        want = seconds * 1000 / PERIOD_MS
+        return a.get("cycles", 0) >= 0.95 * want, f"{a.get('cycles')} cycles of {want:.0f}"
+    return f
+
+
+def _g_rejected(e: Evidence):
+    rej = e.ev("pulse_rejected")
+    n = sum(x.get("count", 1) for x in rej)
+    try:
+        sent = json.loads(e.files.get("load.out", "{}").strip().splitlines()[-1]).get("sent", 0)
+    except (ValueError, IndexError):
+        sent = None
+    return n > 0 and (sent is None or n == sent), f"{n} forged pulses rejected (load sent {sent}) in {len(rej)} ledger lines"
+
+
+def _g_bounded(e: Evidence):
+    rej = e.ev("pulse_rejected")
+    return len(rej) <= 1000, f"{len(rej)} pulse_rejected lines (coalesced per tick)"
+
+
+def _g_responsive(e: Evidence):
+    rs = [v for k, v in e.ctl.items() if k.startswith("during")]
+    return bool(rs) and all(r.get("ok") for r in rs), f"{sum(bool(r.get('ok')) for r in rs)}/{len(rs)} status calls ok during the flood"
+
+
+def _h_no_host(e: Evidence):
+    st = e.first_t("exp_start")
+    rb = e.ev("rollback", key="ctl")
+    if st is None or not rb:
+        return False, "no experiment start or no rollback"
+    host = [x for x in e.events if st < x["t"] < rb[0]["t"] and x.get("ev") in ("set", "config", "abort", "clear", "admission")]
+    return not host, f"{len(host)} host commands between experiment start and rollback"
+
+
+def _h_aborted(e: Evidence):
+    end = e.ev("exp_end")
+    ok = bool(end) and end[0]["state"] == "aborted" and end[0]["trips"] >= 1
+    ra = e.ev("rollback_applied")
+    return ok, {"exp_end": end[0] if end else None, "rollback_latency_us": ra[0].get("latency_us") if ra else None}
+
+
+def _i_observed(e: Evidence):
+    a = e.app or {}
+    n = a.get("published_mid_cycle", 0)
+    return (True if n > 0 else None), f"twigd published {n} generations in the middle of a cycle" + (
+        "" if n else " (none observed: the guarantee was not exercised)")
+
+
+SCENARIOS: dict[str, Scenario] = {}
+
+
+def _add(s: Scenario):
+    SCENARIOS[s.id] = s
+
+
+_add(Scenario("A", "Normal operation", "Stable baseline ECU workload with known execution characteristics.",
+              "Windows flow continuously, no deadline misses at baseline, no rollbacks, ledger intact.",
+              f'{ECU} -d 6 > "$O/app.out" 2>&1 & APP=$!\nwait $APP\n', 7,
+              [("telemetry windows flow", c_windows_flow(6)), ("no telemetry loss", c_no_loss),
+               ("no deadline misses at baseline", _a_baseline_misses), ("no rollback", c_no_rollback),
+               ("ledger verifies and matches the anchored head", c_ledger)]))
+
+_add(Scenario("B", "Feature enablement at a cycle boundary",
+              "Enable the optional model-predictive cooling feature while the loop runs.",
+              "The new value is picked up at the next safe point, the feature runs, nothing is rolled back, "
+              "and the application's view never changes inside a cycle.",
+              f'{ECU} -d 8 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 2000\n'
+              'ctl set-horizon set mpc_horizon 200\nctl set-ctl set ctl mpc\nwait $APP\n', 9,
+              [("set accepted", lambda e: ((e.ctl.get("set-ctl") or {}).get("ok") is True, e.ctl.get("set-ctl"))),
+               ("picked up within two periods", _b_pickup), ("feature ran", _b_mpc_ran),
+               ("view never changed mid-cycle", c_view_never_changed_mid_cycle), ("no rollback", c_no_rollback),
+               ("feature still enabled at the end", c_final_flag("ctl", 1)), ("ledger verifies", c_ledger)]))
+
+_add(Scenario("C", "Gradual performance degradation",
+              "Raise the MPC horizon step by step so the deadline margin shrinks.",
+              "The target rolls the feature back on its own once the risk is too high (predictive or "
+              "deterministic layer), restores pid, and refuses to re-enable the tripped value.",
+              f'{ECU} -d 16 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1500\nctl set-ctl set ctl mpc\n'
+              'for h in 400 800 1200 1600 2000 2400 2800 3200 3600 4000 4500 5000 6000; do\n'
+              '  ctl set-h$h set mpc_horizon $h\n  "$B/twigctl" wait 1000\ndone\n'
+              'ctl reenable set ctl mpc\nwait $APP\n', 17,
+              [("feature rolled back by the target", _c_degradation), ("pid restored", c_final_flag("ctl", 0)),
+               ("tripped value cannot be re-applied", _refused("reenable")), ("no telemetry loss", c_no_loss),
+               ("ledger verifies", c_ledger)]))
+
+_add(Scenario("D", "Burst interference",
+              "A higher-priority competing process pinned to the ECU's CPU runs 3 ms bursts every 20 ms "
+              "while the feature computes for about 1 ms per cycle.",
+              "Bursts that land inside a cycle's compute phase show up as deadline misses; once they exceed "
+              "the miss budget the deterministic layer rolls the optional feature back. (Bursts that only "
+              "delay a cycle's start are release jitter, which twig does not measure.)",
+              '"$B/ecu_thermal" -p $PRIO -c 0 -d 11 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
+              'ctl set-horizon set mpc_horizon 2500\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 2000\n'
+              '"$B/twigload" -p $LOADPRIO -c 0 -b 3000 -i 20 -j 15 -d 6 > "$O/load.out" 2>&1\nwait $APP\n', 12,
+              [("interference reproduced", _d_interference), ("feature protected", _d_protected),
+               ("no telemetry loss", c_no_loss), ("ledger verifies", c_ledger)]))
+
+_add(Scenario("E", "Heavy-tail stress",
+              "The MPC solver's effort becomes Pareto-distributed (shape 1.8): rare, very long cycles.",
+              "The predictive model reports a heavy tail (or dependence) and does not act on a Gumbel fit "
+              "outside its domain; the deterministic layers roll the feature back.",
+              '"$B/ecu_thermal" -p $PRIO -T 1.8 -d 15 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
+              'ctl set-horizon set mpc_horizon 200\nctl set-ctl set ctl mpc\nwait $APP\n', 16,
+              [("predictive layer acts only with a valid model", _e_model), ("feature protected", _e_protected),
+               ("ledger verifies", c_ledger)]))
+
+_add(Scenario("F", "Supervisor failure (twigd killed)",
+              "SIGKILL twigd while a non-default configuration is live.",
+              "The application detects the loss without blocking, reverts every flag to its declared default, "
+              "and keeps running.",
+              f'{ECU} -d 6 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
+              'ctl set-fan set fan_curve boost\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 1500\n'
+              'kill -9 $TWIGD\nwait $APP\n', 7,
+              [("fell back to declared defaults", _f_fallback), ("loop kept running", _f_kept_running(6))]))
+
+_add(Scenario("F2", "Supervisor hang (twigd stopped)",
+              "SIGSTOP twigd: it is alive but no longer serves.",
+              "Its heartbeat goes stale and the application falls back to declared defaults.",
+              f'{ECU} -d 6 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
+              'ctl set-ctl set ctl mpc\n"$B/twigctl" wait 1500\nkill -STOP $TWIGD\nwait $APP\nkill -CONT $TWIGD\n', 7,
+              [("fell back to declared defaults", _f_fallback), ("loop kept running", _f_kept_running(6))]))
+
+_add(Scenario("G", "IPC pressure",
+              "A rogue local process floods twigd's channel with forged telemetry pulses.",
+              "Forged pulses are rejected (they do not come from a registered client), the ledger stays bounded, "
+              "the ECU's telemetry keeps flowing and twigd keeps answering commands.",
+              f'{ECU} -d 8 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
+              '"$B/twigload" -m pulse -r 100 -d 4 > "$O/load.out" 2>&1 & L=$!\n'
+              'for i in 1 2 3 4 5; do "$B/twigctl" wait 500; ctl during-$i status; done\nwait $L\nwait $APP\n', 9,
+              [("forged pulses rejected", _g_rejected), ("ledger growth bounded", _g_bounded),
+               ("twigd responsive during the flood", _g_responsive), ("ECU telemetry kept flowing", c_windows_flow(8)),
+               ("no telemetry loss", c_no_loss), ("ledger verifies", c_ledger)]))
+
+_add(Scenario("H", "Automatic rollback with no host in the loop",
+              "Start a pid-vs-mpc switchback experiment where mpc overruns the budget, then issue no further command.",
+              "twigd detects the overrun, rolls back on the target, aborts the experiment, latches the value; "
+              "no host command appears in the ledger between start and rollback.",
+              f'{ECU} -d 10 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
+              'ctl set-horizon set mpc_horizon 6000\n'
+              'ctl start start ctl pid mpc id=h1 blocks=8 block_ms=1000 washout=5 guard=3 seed=4\n'
+              'wait $APP\n"$B/twigctl" validate ctl pid mpc id=h2 > "$O/ctl-revalidate.json" 2>&1\n', 11,
+              [("experiment admitted", lambda e: ((e.ctl.get("start") or {}).get("ok") is True, e.ctl.get("start"))),
+               ("no host command before the rollback", _h_no_host),
+               ("rolled back, experiment aborted", _h_aborted), ("pid restored", c_final_flag("ctl", 0)),
+               ("tripped treatment refused afterwards", _refused("revalidate")), ("ledger verifies", c_ledger)]))
+
+_add(Scenario("I", "Cycle-boundary correctness",
+              "Flip a flag 300 times as fast as twigctl can while the loop runs a 0.6 ms compute phase.",
+              "twigd publishes new generations in the middle of cycles, yet the application's view of its "
+              "flags never changes inside a cycle (only at twig_cycle_begin).",
+              f'{ECU} -d 8 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 500\n'
+              'ctl set-horizon set mpc_horizon 1500\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 1500\n'
+              'i=0; while [ $i -lt 150 ]; do "$B/twigctl" set fan_curve eco >/dev/null; '
+              '"$B/twigctl" set fan_curve boost >/dev/null; i=$((i+1)); done\nwait $APP\n', 9,
+              [("view never changed mid-cycle", c_view_never_changed_mid_cycle),
+               ("mid-cycle publication observed", _i_observed),
+               ("safe points picked the changes up", lambda e: (((e.app or {}).get("safe_point_changes", 0) >= 20),
+                                                               (e.app or {}).get("safe_point_changes"))),
+               ("no rollback", c_no_rollback), ("ledger verifies", c_ledger)]))

@@ -128,6 +128,9 @@ class Target:
     def __init__(self, runner: Runner, bindir: str = "/tmp/twig"):
         self.run = runner
         self.bindir = bindir.rstrip("/")
+        # Called with every reply that carries twigd's ledger {seq, head}; the
+        # host records these as independent anchors of the target's log.
+        self.on_ledger = None
 
     def ctl(self, *args: str, check: bool = True) -> dict:
         out = self.run([f"{self.bindir}/twigctl", *args])
@@ -135,6 +138,8 @@ class Target:
         if not lines:
             raise TwigError(f"no reply from twigctl {' '.join(args)}: {out.strip()[:200]}")
         reply = json.loads(lines[-1])
+        if self.on_ledger and isinstance(reply.get("ledger"), dict):
+            self.on_ledger(reply["ledger"])
         if check and not reply.get("ok"):
             raise TwigError(reply.get("error") or "; ".join(reply.get("reasons", [])) or "rejected", reply)
         return reply
@@ -142,7 +147,10 @@ class Target:
     def flags(self) -> dict:      return self.ctl("flags")
     def clients(self) -> dict:    return self.ctl("clients")
     def status(self) -> dict:     return self.ctl("status")
-    def abort(self) -> dict:      return self.ctl("abort")
+    def abort(self, exp_id: str | None = None) -> dict:
+        """Abort; with exp_id, twigd refuses unless that experiment is the one
+        running (a retried abort cannot stop a newer experiment)."""
+        return self.ctl("abort", exp_id) if exp_id else self.ctl("abort")
     def clear(self, key: str) -> dict: return self.ctl("clear", key)
     def set(self, key: str, value) -> dict: return self.ctl("set", key, str(value))
     def config(self, key: str, value: int) -> dict: return self.ctl("config", key, str(value))

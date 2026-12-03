@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 
 from .datasets import Datasets
 from .journal import Journal
@@ -84,13 +85,39 @@ class System:
                     self.devices[d.name] = d.target
             elif os.environ.get("TWIG_TARGET"):
                 self.devices["default"] = self._make_target(os.environ["TWIG_TARGET"])
-        for name in self.devices:
+        for name, t in self.devices.items():
             self.kg.entity("device", name)
+            if isinstance(t, Target):
+                t.on_ledger = (lambda led, n=name: self.anchor(n, led))
 
     @staticmethod
     def _make_target(host: str) -> Target:
         bindir = os.environ.get("TWIG_BINDIR", "/tmp/twig")
         return Target(local_runner() if host == "local" else ssh_runner(host), bindir)
+
+    def anchor(self, device: str, led: dict) -> dict | None:
+        """Record a target ledger head the host observed (from `twigctl status`
+        and every command reply). The anchor goes into the host's own hash-
+        chained journal, so truncating or rewriting twigd's events.jsonl after
+        the fact is detectable: `twig ledger verify FILE --device D` checks the
+        file still contains every anchored head (ledger.contains)."""
+        try:
+            seq, head = int(led.get("seq") or 0), str(led.get("head") or "")
+        except (TypeError, ValueError):
+            return None
+        if not seq or len(head) != 64:
+            return None
+        last = self.store.one("SELECT seq, head FROM anchors WHERE device=? ORDER BY id DESC LIMIT 1", (device,))
+        if last and last["seq"] == seq and last["head"] == head:
+            return None
+        e = self.journal.append("ledger_anchor", actor="host", subject=device, seq=seq, head=head,
+                                restarted=bool(last and seq < last["seq"]))
+        self.store.x("INSERT INTO anchors (device, seq, head, t, journal_seq) VALUES (?,?,?,?,?)",
+                     (device, seq, head, time.time(), (e or {}).get("seq")))
+        return {"device": device, "seq": seq, "head": head}
+
+    def anchors(self, device: str) -> list[dict]:
+        return self.store.q("SELECT seq, head, t, journal_seq FROM anchors WHERE device=? ORDER BY id", (device,))
 
     def device(self, name: str) -> Target:
         if name == "default" and "default" not in self.devices and len(self.devices) >= 1:

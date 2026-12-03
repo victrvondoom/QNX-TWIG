@@ -157,6 +157,7 @@ class Ctx:
     trace_id: str
     scope: str
     scopes: list
+    cancel: object = None          # threading.Event set by the gateway on timeout
 
 
 def _get(obj, path):
@@ -175,10 +176,45 @@ class Engine:
         self.sys = sys
         self.s, self.j, self.tel = sys.store, sys.journal, sys.telemetry
         self.pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="twig-step")
+        self.ticks = ThreadPoolExecutor(max_workers=8, thread_name_prefix="twig-tick")
         self.grants: dict[tuple, str] = {}
-        self.lock = threading.RLock()
+        # Per-run locks: a slow step (an LLM call, a long ssh) in one run never
+        # blocks any other run. _locks_mu only guards the dict itself.
+        self._locks: dict[str, threading.RLock] = {}
+        self._locks_mu = threading.Lock()
+        self._inflight: set[str] = set()
         self._worker = None
         self._stop = threading.Event()
+        self.lease_ttl = 3600.0
+
+    def _run_lock(self, rid: str) -> threading.RLock:
+        with self._locks_mu:
+            return self._locks.setdefault(rid, threading.RLock())
+
+    # ---------------------------------------------------- device leases ---
+    @staticmethod
+    def _devices(skill_name: str, args: dict) -> list[str]:
+        if isinstance(args.get("devices"), list):
+            return sorted(set(args["devices"]))
+        return [args.get("device") or "default"]
+
+    def _lease(self, rid: str, devices: list[str]) -> str | None:
+        """Take (or renew) the lease on every device for this run, all or
+        nothing. Returns the run holding a conflicting lease, or None."""
+        now = time.time()
+        with self.s.tx() as db:
+            for d in devices:
+                r = db.execute("SELECT run_id, expires FROM leases WHERE device=?", (d,)).fetchone()
+                if r and r[0] != rid and r[1] > now:
+                    holder = db.execute("SELECT state FROM runs WHERE id=?", (r[0],)).fetchone()
+                    if holder and holder[0] in ("running", "waiting_approval"):
+                        return r[0]
+            for d in devices:
+                db.execute("INSERT OR REPLACE INTO leases VALUES (?,?,?,?)", (d, rid, now, now + self.lease_ttl))
+        return None
+
+    def _release(self, rid: str) -> None:
+        self.s.x("DELETE FROM leases WHERE run_id=?", (rid,))
 
     # ---------------------------------------------------------- create ---
     def create(self, text: str, user: dict, lang: str | None = None, channel: str = "text",
@@ -230,9 +266,10 @@ class Engine:
     # ------------------------------------------------------------- tick ---
     def _grant(self, rid: str, agent: str) -> str:
         k = (rid, agent)
-        if k not in self.grants:
-            self.grants[k] = self.sys.identity.grant(agent, rid)
-        return self.grants[k]
+        with self._locks_mu:
+            if k not in self.grants:
+                self.grants[k] = self.sys.identity.grant(agent, rid)
+            return self.grants[k]
 
     def _resolve(self, v, results: dict, rid: str):
         if isinstance(v, str) and v == "$run":
@@ -253,8 +290,9 @@ class Engine:
         self.s.x(f"UPDATE steps SET {cols} WHERE run_id=? AND id=?", (*kv.values(), rid, sid))
 
     def tick(self, rid: str) -> bool:
-        """Advance one run as far as possible right now. Returns True on progress."""
-        with self.lock:
+        """Advance one run as far as possible right now. Returns True on progress.
+        Holds only this run's lock, so runs advance independently."""
+        with self._run_lock(rid):
             run = self.run(rid)
             if run["state"] in ("succeeded", "failed", "cancelled"):
                 return False
@@ -337,6 +375,21 @@ class Engine:
                               require=req, got=got)
                 return self._fail(run, None, s, f"precondition {ref} = {got}, needs {want}", dead=False)
         skill = self.sys.registry.get(s["skill"])
+        if skill and skill.write:
+            holder = self._lease(rid, self._devices(s["skill"], args))
+            if holder:
+                self._set(rid, s["id"], state="pending", not_before=time.time() + 2.0)
+                self.j.append("lease_wait", actor="engine", run=rid, subject=s["id"], held_by=holder,
+                              devices=self._devices(s["skill"], args))
+                self.tel.end(span, "OK", {"twig.lease_wait": holder})
+                return None
+        if skill and skill.write and s["attempts"] > 0 and not skill.reconcile and \
+                (s["error"] or "").find("outcome unknown") >= 0:
+            # A previous attempt timed out with an unknown outcome and this
+            # skill cannot check what happened: do not risk doing it twice.
+            self.tel.end(span, "ERROR", {"error.type": "unknown_outcome"})
+            return self._fail(run, None, s, "previous attempt timed out with an unknown outcome and the effect "
+                              "cannot be reconciled; resolve by hand", dead=True)
         if skill and skill.write and skill.reconcile and s["attempts"] > 0:
             try:
                 prior = skill.reconcile(ctx, args)
@@ -419,9 +472,11 @@ class Engine:
                 pres = next((s["result"] for s in run["steps"] if s["id"] == "present" and s["state"] == "done"), None)
                 outcome = dumps({"state": new, "failed": [s["id"] for s in run["steps"] if s["state"] in ("failed", "dead")],
                                  "view": pres})
-                for k in [k for k in self.grants if k[0] == rid]:
-                    del self.grants[k]
+                with self._locks_mu:
+                    for k in [k for k in self.grants if k[0] == rid]:
+                        del self.grants[k]
                 self.sys.identity.revoke_run(rid)
+                self._release(rid)
                 self.tel.end(run["slots"]["_span"], "OK" if new == "succeeded" else "ERROR")
             self.s.x("UPDATE runs SET state=?, updated=?, outcome=COALESCE(?, outcome) WHERE id=?",
                      (new, time.time(), outcome, rid))
@@ -473,6 +528,7 @@ class Engine:
         self.sys.identity.revoke_run(rid)
         self.s.x("UPDATE runs SET state='cancelled', updated=? WHERE id=? AND state NOT IN ('succeeded','failed')",
                  (time.time(), rid))
+        self._release(rid)
         self.j.append("run_cancelled", actor=user["id"], run=rid, steps=n)
         return self.run(rid)
 
@@ -523,16 +579,27 @@ class Engine:
             return
         self.resume_all()
 
+        def one(rid):
+            try:
+                return self.tick(rid)
+            except Exception as e:  # noqa: BLE001 - keep the worker alive; the error is journaled
+                self.j.append("worker_error", actor="engine", run=rid, error=f"{type(e).__name__}: {e}")
+                return False
+            finally:
+                with self._locks_mu:
+                    self._inflight.discard(rid)
+
         def loop():
+            # Each run's tick goes to its own pool thread; a run already being
+            # ticked is skipped, so a slow run never delays the others.
             while not self._stop.is_set():
-                busy = False
                 for r in self.s.q("SELECT id FROM runs WHERE state IN ('running','waiting_approval')"):
-                    try:
-                        busy = self.tick(r["id"]) or busy
-                    except Exception as e:  # noqa: BLE001 - keep the worker alive; the error is journaled
-                        self.j.append("worker_error", actor="engine", run=r["id"], error=f"{type(e).__name__}: {e}")
-                if not busy:
-                    self._stop.wait(interval)
+                    with self._locks_mu:
+                        if r["id"] in self._inflight:
+                            continue
+                        self._inflight.add(r["id"])
+                    self.ticks.submit(one, r["id"])
+                self._stop.wait(interval)
         self._worker = threading.Thread(target=loop, daemon=True, name="twig-worker")
         self._worker.start()
 

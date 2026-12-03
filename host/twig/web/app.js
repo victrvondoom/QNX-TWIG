@@ -69,9 +69,17 @@ async function loadPresence() {
 }
 
 // ------------------------------------------------------------------ stream ---
-function stream() {
+// The bearer token never goes in a URL: fetch a single-use ticket first. A
+// ticket cannot be reused, so on error we close and reconnect with a new one.
+let retry = 0;
+async function stream() {
   if (state.es) state.es.close();
-  state.es = new EventSource(`/api/stream?token=${encodeURIComponent(state.token)}`);
+  let ticket;
+  try { ticket = (await api('/api/stream-ticket', { method: 'POST', body: '{}' })).ticket; } catch (e) {
+    $('#health').textContent = 'reconnecting…'; retry = Math.min(retry + 1, 6);
+    return setTimeout(stream, 500 * 2 ** retry);
+  }
+  state.es = new EventSource(`/api/stream?ticket=${encodeURIComponent(ticket)}`);
   state.es.onmessage = (m) => {
     const e = JSON.parse(m.data);
     const li = h('li', {}, h('time', {}, new Date(e.t / 1e6).toLocaleTimeString()), `${e.ev}${e.subject ? ' · ' + e.subject : ''}${e.actor ? ' · ' + e.actor : ''}${e.error ? ' · ' + e.error : ''}`);
@@ -81,8 +89,11 @@ function stream() {
     if (e.ev === 'run_state' && e.run === state.run) speak(t(e.subject) || e.subject);
     if (e.ev === 'approval_requested' && e.run === state.run) speak(t('waiting_approval'));
   };
-  state.es.onerror = () => { $('#health').textContent = 'reconnecting…'; };
-  state.es.onopen = () => { $('#health').textContent = 'live'; };
+  state.es.onerror = () => {
+    $('#health').textContent = 'reconnecting…'; state.es.close(); retry = Math.min(retry + 1, 6);
+    setTimeout(stream, 500 * 2 ** retry);
+  };
+  state.es.onopen = () => { retry = 0; $('#health').textContent = 'live'; };
 }
 let pending = null;
 const refreshSoon = () => { clearTimeout(pending); pending = setTimeout(() => state.run && openRun(state.run, true), 250); };

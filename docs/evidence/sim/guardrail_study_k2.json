@@ -1,0 +1,300 @@
+{
+  "_meta": {
+    "kind": "SIMULATION (synthetic cycle times; not a QNX measurement)",
+    "runs": 400,
+    "windows": 300,
+    "window_cycles": 50,
+    "budget_us": 1500.0,
+    "seed": 1,
+    "risk_per_window": 0.001,
+    "guard": 3,
+    "warmup_guard": 1,
+    "tail_min": 12,
+    "k_sigma": 2.0,
+    "keep": 64,
+    "miss_budget": 3,
+    "predictive": true
+  },
+  "safe": {
+    "desc": "600us + Exp(60us)",
+    "true_p_window": 1.5295001393411667e-05,
+    "should_roll_back": false,
+    "runs": 400,
+    "runs_with_real_miss": 1,
+    "rollbacks": 0,
+    "rollback_rate_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollback_by_layer": {},
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": null,
+      "max": null
+    },
+    "misses_before_rollback": {
+      "median": null,
+      "max": null
+    },
+    "predictive_fits": 115600,
+    "predictive_standdown_rate": 0.1001,
+    "model_status": {
+      "ok": 104032,
+      "dependent": 9323,
+      "heavy_tail": 2245
+    }
+  },
+  "borderline_safe": {
+    "desc": "600us + Exp(75us)",
+    "true_p_window": 0.0003071643768148835,
+    "should_roll_back": false,
+    "runs": 400,
+    "runs_with_real_miss": 41,
+    "rollbacks": 3,
+    "rollback_rate_ci95": [
+      0.0026,
+      0.0218
+    ],
+    "rollback_by_layer": {
+      "warmup": 3
+    },
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 24,
+      "max": 28
+    },
+    "misses_before_rollback": {
+      "median": 1,
+      "max": 1
+    },
+    "predictive_fits": 114733,
+    "predictive_standdown_rate": 0.1056,
+    "model_status": {
+      "heavy_tail": 2415,
+      "ok": 102621,
+      "dependent": 9697
+    }
+  },
+  "risky": {
+    "desc": "600us + Exp(90us)",
+    "true_p_window": 0.002267473408053111,
+    "should_roll_back": true,
+    "runs": 400,
+    "runs_with_real_miss": 182,
+    "rollbacks": 158,
+    "rollback_rate_ci95": [
+      0.3483,
+      0.4437
+    ],
+    "rollback_by_layer": {
+      "predictive": 146,
+      "warmup": 11,
+      "budget": 1
+    },
+    "rollback_before_first_miss": 47,
+    "before_first_miss_ci95": [
+      0.0895,
+      0.1528
+    ],
+    "rollbacks_without_any_miss": 47,
+    "no_miss_rollback_ci95": [
+      0.0895,
+      0.1528
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 867,
+      "max": 12596
+    },
+    "misses_before_rollback": {
+      "median": 1,
+      "max": 3
+    },
+    "predictive_fits": 91592,
+    "predictive_standdown_rate": 0.1063,
+    "model_status": {
+      "ok": 81859,
+      "dependent": 8101,
+      "heavy_tail": 1632
+    }
+  },
+  "very_risky": {
+    "desc": "600us + Exp(120us)",
+    "true_p_window": 0.027282782843301434,
+    "should_roll_back": true,
+    "runs": 400,
+    "runs_with_real_miss": 252,
+    "rollbacks": 400,
+    "rollback_rate_ci95": [
+      0.9905,
+      1.0
+    ],
+    "rollback_by_layer": {
+      "predictive": 288,
+      "warmup": 110,
+      "budget": 2
+    },
+    "rollback_before_first_miss": 148,
+    "before_first_miss_ci95": [
+      0.3241,
+      0.4183
+    ],
+    "rollbacks_without_any_miss": 148,
+    "no_miss_rollback_ci95": [
+      0.3241,
+      0.4183
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 40,
+      "max": 1884
+    },
+    "misses_before_rollback": {
+      "median": 1,
+      "max": 3
+    },
+    "predictive_fits": 5980,
+    "predictive_standdown_rate": 0.1246,
+    "model_status": {
+      "ok": 5235,
+      "heavy_tail": 396,
+      "dependent": 349
+    }
+  },
+  "heavy_tail": {
+    "desc": "600us + Pareto(a=3, 60us): outside the Gumbel domain",
+    "true_p_window": 0.012134299961333084,
+    "should_roll_back": true,
+    "runs": 400,
+    "runs_with_real_miss": 389,
+    "rollbacks": 168,
+    "rollback_rate_ci95": [
+      0.3726,
+      0.4689
+    ],
+    "rollback_by_layer": {
+      "budget": 115,
+      "warmup": 53
+    },
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 1928,
+      "max": 13256
+    },
+    "misses_before_rollback": {
+      "median": 3,
+      "max": 6
+    },
+    "predictive_fits": 84428,
+    "predictive_standdown_rate": 0.7772,
+    "model_status": {
+      "heavy_tail": 58784,
+      "ok": 18811,
+      "dependent": 6833
+    }
+  },
+  "dependent": {
+    "desc": "600us + AR(1) window offset (phi .95, sd 60us) + Exp(60us)",
+    "true_p_window": 0.0,
+    "should_roll_back": false,
+    "runs": 400,
+    "runs_with_real_miss": 1,
+    "rollbacks": 0,
+    "rollback_rate_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollback_by_layer": {},
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": null,
+      "max": null
+    },
+    "misses_before_rollback": {
+      "median": null,
+      "max": null
+    },
+    "predictive_fits": 115600,
+    "predictive_standdown_rate": 0.2166,
+    "model_status": {
+      "heavy_tail": 1384,
+      "ok": 90563,
+      "dependent": 23653
+    }
+  },
+  "drift": {
+    "desc": "base rises 600->1350us over 300 windows + Exp(60us) (gradual degradation)",
+    "true_p_window": null,
+    "should_roll_back": true,
+    "runs": 400,
+    "runs_with_real_miss": 246,
+    "rollbacks": 400,
+    "rollback_rate_ci95": [
+      0.9905,
+      1.0
+    ],
+    "rollback_by_layer": {
+      "predictive": 334,
+      "budget": 66
+    },
+    "rollback_before_first_miss": 154,
+    "before_first_miss_ci95": [
+      0.3386,
+      0.4336
+    ],
+    "rollbacks_without_any_miss": 154,
+    "no_miss_rollback_ci95": [
+      0.3386,
+      0.4336
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 841,
+      "max": 8167
+    },
+    "misses_before_rollback": {
+      "median": 1,
+      "max": 4
+    },
+    "predictive_fits": 66976,
+    "predictive_standdown_rate": 0.54,
+    "model_status": {
+      "ok": 30808,
+      "dependent": 35506,
+      "heavy_tail": 662
+    }
+  }
+}

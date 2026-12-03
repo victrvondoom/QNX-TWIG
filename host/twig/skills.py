@@ -85,6 +85,14 @@ def _t(ctx, args):
     return ctx.sys.device(args.get("device") or "default")
 
 
+def _live(ctx) -> None:
+    """Call right before a side effect: a call the gateway already timed out
+    must not go on to change a target behind everyone's back."""
+    ev = getattr(ctx, "cancel", None)
+    if ev is not None and ev.is_set():
+        raise TwigError("cancelled: the call timed out before this side effect was sent")
+
+
 def _flag(cat: dict, key: str) -> dict:
     f = next((x for x in cat.get("flags", []) if x["key"] == key), None)
     if not f:
@@ -130,6 +138,7 @@ def builtin(reg: Registry) -> Registry:
             verify_value, timeout_s=30))
 
     def start(c, a):
+        _live(c)
         return _t(c, a).start(Spec.from_dict(a["spec"]))
 
     def start_reconcile(c, a):
@@ -140,6 +149,7 @@ def builtin(reg: Registry) -> Registry:
             obj(["spec"], device=DEVICE, spec=SPEC), OUT, start, write=True, timeout_s=30, reconcile=start_reconcile))
 
     def set_(c, a):
+        _live(c)
         return _t(c, a).set(a["key"], a["value"])
 
     def set_reconcile(c, a):
@@ -150,8 +160,19 @@ def builtin(reg: Registry) -> Registry:
     A(Skill("target.set", "1.0", "Set a flag on one target (schema, latch and guardrail enforced by twigd).",
             obj(["key", "value"], device=DEVICE, key=KEY, value=VALUE), OUT, set_, write=True, timeout_s=30,
             reconcile=set_reconcile))
-    A(Skill("target.abort", "1.0", "Abort the running experiment; control values are restored.",
-            obj([], device=DEVICE), OUT, lambda c, a: _t(c, a).abort(), write=True, timeout_s=30))
+    def abort(c, a):
+        _live(c)
+        return _t(c, a).abort(a.get("id"))
+
+    def abort_reconcile(c, a):
+        exp = (_t(c, a).status().get("exp") or {})
+        if a.get("id") and exp.get("id") == a["id"] and exp.get("state") in ("aborted", "done"):
+            return {"reconciled": "experiment already ended", "exp": exp}
+        return None
+    A(Skill("target.abort", "1.1", "Abort the running experiment; control values are restored. With id, twigd "
+            "refuses unless that experiment is the one running, so a retried abort cannot stop a newer one.",
+            obj([], device=DEVICE, id={"type": "string", "pattern": r"^[a-z0-9_.-]{1,23}$"}), OUT, abort, write=True,
+            timeout_s=30, reconcile=abort_reconcile))
 
     def wait(c, a):
         st = _t(c, a).status()
@@ -255,6 +276,7 @@ def builtin(reg: Registry) -> Registry:
     def stage(c, a):
         done = []
         for d in a["devices"]:
+            _live(c)
             c.sys.device(d).set(a["key"], a["value"])
             done.append(d)
         return {"set": done}
@@ -289,6 +311,7 @@ def builtin(reg: Registry) -> Registry:
         out = []
         for d in a["devices"]:
             try:
+                _live(c)
                 c.sys.device(d).set(a["key"], a["value"])
                 out.append({"device": d, "ok": True})
             except TwigError as e:

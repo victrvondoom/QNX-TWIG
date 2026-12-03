@@ -2,10 +2,10 @@
  * twigctl — on-target control CLI for twigd. Prints one JSON object per
  * invocation so that host tooling can drive it over ssh.
  *
- *   twigctl flags | clients | status | abort
+ *   twigctl flags | clients | status | abort [ID]
  *   twigctl set KEY VALUE
  *   twigctl clear KEY
- *   twigctl config guard_misses|tick_ms|tail_risk_ppm|tail_min_windows|tail_k_milli VALUE
+ *   twigctl config guard_misses|tick_ms|tail_risk_ppm|tail_min_windows|tail_k_milli|warmup_guard|miss_budget VALUE
  *   twigctl watch [EVENT ...]                      (live event stream)
  *   twigctl validate|start KEY CONTROL TREATMENT [id=] [block_ms=] [blocks=]
  *                                                [washout=] [guard=] [seed=]
@@ -129,8 +129,9 @@ static int cmd_clients(void)
         const twig_client_info_t *c = &t.clients[i];
         if (!c->active) continue;
         printf("%s{\"slot\":%d,\"app\":\"%s\",\"pid\":%d,\"period_ns\":%" PRIu64
-               ",\"budget_ns\":%" PRIu64 ",\"window_cycles\":%u}",
-               first ? "" : ",", i, c->app, c->pid, c->period_ns, c->budget_ns, c->window_cycles);
+               ",\"budget_ns\":%" PRIu64 ",\"window_cycles\":%u,\"guard_misses\":%u}",
+               first ? "" : ",", i, c->app, c->pid, c->period_ns, c->budget_ns, c->window_cycles,
+               c->guard_misses);
         first = 0;
     }
     printf("]}\n");
@@ -153,9 +154,11 @@ static int send_cmd(twig_msg_cmd_t *m)
         printf("{\"ok\":false,\"error\":\"MsgSend: %s\"}\n", strerror(errno));
         return 1;
     }
-    printf("{\"ok\":%s,\"gen\":%u,\"exp\":{\"id\":\"%s\",\"state\":\"%s\",\"block\":%u,\"blocks\":%u,\"trips\":%u}",
+    r.ledger_head[64] = 0;
+    printf("{\"ok\":%s,\"gen\":%u,\"exp\":{\"id\":\"%s\",\"state\":\"%s\",\"block\":%u,\"blocks\":%u,\"trips\":%u},"
+           "\"ledger\":{\"seq\":%" PRIu64 ",\"head\":\"%s\"}",
            rc == 0 ? "true" : "false", r.gen, r.exp_id, state_name(r.exp_state),
-           r.exp_block, r.exp_blocks, r.trips);
+           r.exp_block, r.exp_blocks, r.trips, r.ledger_seq, r.ledger_head);
     if (r.reason[0]) { printf(","); json_reason(r.reason); }
     printf("}\n");
     return rc == 0 ? 0 : 1;
@@ -190,10 +193,10 @@ static int cmd_watch(int n, char **types)
 static int usage(void)
 {
     fprintf(stderr,
-        "usage: twigctl flags|clients|status|abort\n"
+        "usage: twigctl flags|clients|status|abort [ID]\n"
         "       twigctl set KEY VALUE | clear KEY\n"
-        "       twigctl config guard_misses|tick_ms|tail_risk_ppm|tail_min_windows|tail_k_milli VALUE\n"
-        "       twigctl watch [EVENT ...]\n"
+        "       twigctl config guard_misses|tick_ms|tail_risk_ppm|tail_min_windows|tail_k_milli|warmup_guard|miss_budget VALUE\n"
+        "       twigctl watch [EVENT ...] | wait MS\n"
         "       twigctl validate|start KEY CONTROL TREATMENT [id=exp] [block_ms=500]\n"
         "               [blocks=20] [washout=25] [guard=3] [seed=1]\n");
     return 2;
@@ -206,11 +209,21 @@ int main(int argc, char **argv)
     if (!strcmp(c, "flags"))   return cmd_flags();
     if (!strcmp(c, "clients")) return cmd_clients();
     if (!strcmp(c, "watch"))   return cmd_watch(argc - 2, argv + 2);
+    if (!strcmp(c, "wait") && argc == 3) {          /* portable sub-second sleep for scripts */
+        long ms = atol(argv[2]);
+        struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+        while (nanosleep(&ts, &ts) == -1 && errno == EINTR) {}
+        return 0;
+    }
 
     twig_msg_cmd_t m;
     memset(&m, 0, sizeof m);
     if (!strcmp(c, "status")) { m.hdr.type = TWIG_MSG_STATUS; return send_cmd(&m); }
-    if (!strcmp(c, "abort"))  { m.hdr.type = TWIG_MSG_ABORT;  return send_cmd(&m); }
+    if (!strcmp(c, "abort")) {
+        m.hdr.type = TWIG_MSG_ABORT;
+        if (argc > 2) snprintf(m.spec.id, sizeof m.spec.id, "%s", argv[2]);  /* bind to this id */
+        return send_cmd(&m);
+    }
     if (argc < 3) return usage();
     snprintf(m.key, sizeof m.key, "%s", argv[2]);
     if (!strcmp(c, "clear")) { m.hdr.type = TWIG_MSG_CLEAR; return send_cmd(&m); }

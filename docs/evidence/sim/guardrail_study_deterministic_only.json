@@ -1,0 +1,270 @@
+{
+  "_meta": {
+    "kind": "SIMULATION (synthetic cycle times; not a QNX measurement)",
+    "runs": 400,
+    "windows": 300,
+    "window_cycles": 50,
+    "budget_us": 1500.0,
+    "seed": 1,
+    "risk_per_window": 0.001,
+    "guard": 3,
+    "warmup_guard": 1,
+    "tail_min": 12,
+    "k_sigma": 1.0,
+    "keep": 64,
+    "miss_budget": 3,
+    "predictive": false
+  },
+  "safe": {
+    "desc": "600us + Exp(60us)",
+    "true_p_window": 1.5295001393411667e-05,
+    "should_roll_back": false,
+    "runs": 400,
+    "runs_with_real_miss": 1,
+    "rollbacks": 0,
+    "rollback_rate_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollback_by_layer": {},
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": null,
+      "max": null
+    },
+    "misses_before_rollback": {
+      "median": null,
+      "max": null
+    },
+    "predictive_fits": 0,
+    "predictive_standdown_rate": null,
+    "model_status": {}
+  },
+  "borderline_safe": {
+    "desc": "600us + Exp(75us)",
+    "true_p_window": 0.0003071643768148835,
+    "should_roll_back": false,
+    "runs": 400,
+    "runs_with_real_miss": 41,
+    "rollbacks": 3,
+    "rollback_rate_ci95": [
+      0.0026,
+      0.0218
+    ],
+    "rollback_by_layer": {
+      "warmup": 3
+    },
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 24,
+      "max": 28
+    },
+    "misses_before_rollback": {
+      "median": 1,
+      "max": 1
+    },
+    "predictive_fits": 0,
+    "predictive_standdown_rate": null,
+    "model_status": {}
+  },
+  "risky": {
+    "desc": "600us + Exp(90us)",
+    "true_p_window": 0.002267473408053111,
+    "should_roll_back": true,
+    "runs": 400,
+    "runs_with_real_miss": 182,
+    "rollbacks": 11,
+    "rollback_rate_ci95": [
+      0.0154,
+      0.0486
+    ],
+    "rollback_by_layer": {
+      "warmup": 9,
+      "budget": 2
+    },
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 37,
+      "max": 2583
+    },
+    "misses_before_rollback": {
+      "median": 1,
+      "max": 3
+    },
+    "predictive_fits": 0,
+    "predictive_standdown_rate": null,
+    "model_status": {}
+  },
+  "very_risky": {
+    "desc": "600us + Exp(120us)",
+    "true_p_window": 0.027282782843301434,
+    "should_roll_back": true,
+    "runs": 400,
+    "runs_with_real_miss": 400,
+    "rollbacks": 353,
+    "rollback_rate_ci95": [
+      0.8472,
+      0.9105
+    ],
+    "rollback_by_layer": {
+      "budget": 248,
+      "warmup": 105
+    },
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 1895,
+      "max": 14086
+    },
+    "misses_before_rollback": {
+      "median": 3,
+      "max": 8
+    },
+    "predictive_fits": 0,
+    "predictive_standdown_rate": null,
+    "model_status": {}
+  },
+  "heavy_tail": {
+    "desc": "600us + Pareto(a=3, 60us): outside the Gumbel domain",
+    "true_p_window": 0.012134299961333084,
+    "should_roll_back": true,
+    "runs": 400,
+    "runs_with_real_miss": 389,
+    "rollbacks": 168,
+    "rollback_rate_ci95": [
+      0.3726,
+      0.4689
+    ],
+    "rollback_by_layer": {
+      "budget": 115,
+      "warmup": 53
+    },
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 1928,
+      "max": 13256
+    },
+    "misses_before_rollback": {
+      "median": 3,
+      "max": 6
+    },
+    "predictive_fits": 0,
+    "predictive_standdown_rate": null,
+    "model_status": {}
+  },
+  "dependent": {
+    "desc": "600us + AR(1) window offset (phi .95, sd 60us) + Exp(60us)",
+    "true_p_window": 0.0,
+    "should_roll_back": false,
+    "runs": 400,
+    "runs_with_real_miss": 1,
+    "rollbacks": 0,
+    "rollback_rate_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollback_by_layer": {},
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": null,
+      "max": null
+    },
+    "misses_before_rollback": {
+      "median": null,
+      "max": null
+    },
+    "predictive_fits": 0,
+    "predictive_standdown_rate": null,
+    "model_status": {}
+  },
+  "drift": {
+    "desc": "base rises 600->1350us over 300 windows + Exp(60us) (gradual degradation)",
+    "true_p_window": null,
+    "should_roll_back": true,
+    "runs": 400,
+    "runs_with_real_miss": 400,
+    "rollbacks": 400,
+    "rollback_rate_ci95": [
+      0.9905,
+      1.0
+    ],
+    "rollback_by_layer": {
+      "budget": 397,
+      "deterministic": 3
+    },
+    "rollback_before_first_miss": 0,
+    "before_first_miss_ci95": [
+      0.0,
+      0.0095
+    ],
+    "rollbacks_without_any_miss": 0,
+    "no_miss_rollback_ci95": [
+      0.0,
+      0.0095
+    ],
+    "detection_delay_cycles_after_first_miss": {
+      "median": 1631,
+      "max": 7272
+    },
+    "misses_before_rollback": {
+      "median": 3,
+      "max": 6
+    },
+    "predictive_fits": 0,
+    "predictive_standdown_rate": null,
+    "model_status": {}
+  }
+}

@@ -73,10 +73,19 @@ class SimTwigd(FakeTwigctl):
 
     def __call__(self, argv):
         if argv[0] == "cat":
-            body = [json.dumps({"ev": "ledger", "alg": "sha256-chain", "pid": 1}, separators=(",", ":"))[1:-1]]
-            body += [json.dumps(e, separators=(",", ":"))[1:-1] for e in self.events]
-            return "\n".join(ledger.chain(body)) + "\n"
+            return "\n".join(self._ledger()) + "\n"
         args = list(argv[1:])
+        if args[0] == "abort":
+            # like twigd: an ID-bound abort refuses unless that experiment runs
+            running = self.exp and not self._finished()
+            if len(args) > 1 and (not running or args[1] != self.exp["id"]):
+                return json.dumps({"ok": False, "error": f"experiment '{args[1]}' is not the running one"})
+            if running:
+                self.events.append({"t": 50, "ev": "abort", "id": self.exp["id"]})
+                self.events.append({"t": 51, "ev": "exp_end", "id": self.exp["id"], "state": "aborted",
+                                    "reason": "aborted by operator", "trips": 0})
+            return json.dumps({"ok": True, "gen": 2, "exp": {"id": (self.exp or {}).get("id", ""),
+                                                              "state": "aborted" if running else "idle"}})
         if args[0] == "clients":
             return json.dumps({"ok": True, "clients": [{"slot": 0, "app": self.inject or "sensorfuse", "pid": 9,
                                                         "period_ns": 2000000, "budget_ns": 1500000, "window_cycles": 50}]})
@@ -92,15 +101,18 @@ class SimTwigd(FakeTwigctl):
                 out["exp"] = {"id": self.exp["id"], "state": "running", "block": 0, "blocks": self.exp["blocks"], "trips": 0}
             return json.dumps(out)
         if args[0] == "status":
+            lines = self._ledger()
+            led = {"seq": len(lines) - 1, "head": json.loads(lines[-1])["h"]}
             if not self.exp:
-                return json.dumps({"ok": True, "gen": 1, "exp": {"id": "", "state": "idle"}})
+                return json.dumps({"ok": True, "gen": 1, "exp": {"id": "", "state": "idle"}, "ledger": led})
             self.status_calls += 1
             done = self.status_calls > self.polls
             if done and not any(e.get("ev") == "exp_end" and e["id"] == self.exp["id"] for e in self.events):
                 self._emit_experiment()
             return json.dumps({"ok": True, "gen": 2, "exp": {"id": self.exp["id"], "state": "done" if done else "running",
                                                               "block": self.exp["blocks"] if done else 3,
-                                                              "blocks": self.exp["blocks"], "trips": 0}})
+                                                              "blocks": self.exp["blocks"], "trips": 0},
+                               "ledger": led})
         out = super().__call__(argv)
         if args[0] == "set" and self.rollback_on and json.loads(out)["ok"]:
             f = self._flag(args[1])
@@ -115,6 +127,14 @@ class SimTwigd(FakeTwigctl):
             self._pending_rollback = None
             out = super().__call__(argv)
         return out
+
+    def _ledger(self) -> list[str]:
+        body = [json.dumps({"ev": "ledger", "alg": "sha256-chain", "pid": 1}, separators=(",", ":"))[1:-1]]
+        body += [json.dumps(e, separators=(",", ":"))[1:-1] for e in self.events]
+        return ledger.chain(body)
+
+    def _finished(self) -> bool:
+        return any(e.get("ev") == "exp_end" and e.get("id") == self.exp["id"] for e in self.events)
 
     def _emit_experiment(self):
         x, rng = self.exp, random.Random(self.seed)

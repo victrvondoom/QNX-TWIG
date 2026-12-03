@@ -36,6 +36,12 @@ static uint32_t WINDOW = 50;
 
 static const twig_decl_t FLAGS[] = { { .key = "bench_burn", .type = TWIG_BOOL, .def = 0 } };
 
+#ifdef QNXSIM
+#define TWIG_PLATFORM "linux-sim"   /* NOT QNX: numbers are not QNX evidence */
+#else
+#define TWIG_PLATFORM "qnx"
+#endif
+
 static uint64_t cps;
 static uint64_t c2ns(uint64_t c) { return (c / cps) * 1000000000ull + ((c % cps) * 1000000000ull) / cps; }
 
@@ -166,6 +172,10 @@ int main(int argc, char **argv)
 
     /* 1. safe-point overhead */
     uint64_t *ov = malloc(sizeof(uint64_t) * (size_t)n_over);
+    uint64_t *rtt = malloc(sizeof(uint64_t) * (size_t)n_rtt);
+    rb_cycles = calloc((size_t)rb_trials, sizeof(uint64_t));
+    rb_us = calloc((size_t)rb_trials, sizeof(uint64_t));
+    if (!ov || !rtt || !rb_cycles || !rb_us) { perror("twigbench: malloc"); return 1; }
     for (long i = 0; i < n_over; i++) {
         uint64_t a = ClockCycles();
         twig_cycle_begin(t);
@@ -175,7 +185,6 @@ int main(int argc, char **argv)
     qsort(ov, (size_t)n_over, sizeof *ov, cmp_u64);
 
     /* 2. MsgSend round trip */
-    uint64_t *rtt = malloc(sizeof(uint64_t) * (size_t)n_rtt);
     for (long i = 0; i < n_rtt; i++) {
         uint64_t a = ClockCycles();
         command(TWIG_MSG_STATUS, "", 0);
@@ -184,8 +193,6 @@ int main(int argc, char **argv)
     qsort(rtt, (size_t)n_rtt, sizeof *rtt, cmp_u64);
 
     /* 3. rollback under a real periodic SCHED_FIFO loop */
-    rb_cycles = calloc((size_t)rb_trials, sizeof(uint64_t));
-    rb_us = calloc((size_t)rb_trials, sizeof(uint64_t));
     atomic_store(&T.running, 1);
     pthread_t th;
     pthread_attr_t at;
@@ -194,7 +201,8 @@ int main(int argc, char **argv)
     pthread_attr_setschedpolicy(&at, SCHED_OTHER);
     struct sched_param lp = { .sched_priority = 10 };
     pthread_attr_setschedparam(&at, &lp);
-    if (pthread_create(&th, &at, controller, NULL) != 0) { perror("pthread_create"); return 1; }
+    if (pthread_create(&th, &at, controller, NULL) != 0 &&      /* e.g. Linux: SCHED_OTHER needs prio 0 */
+        pthread_create(&th, NULL, controller, NULL) != 0) { perror("pthread_create"); return 1; }
 
     struct timespec next;
     clock_gettime(CLOCK_MONOTONIC, &next);
@@ -236,7 +244,7 @@ int main(int argc, char **argv)
     FILE *f = strcmp(out, "-") ? fopen(out, "w") : stdout;
     if (!f) f = stdout;
     fprintf(f,
-        "{\"bench\":\"twigbench\",\"version\":\"%s\",\"os\":\"%s %s\",\"machine\":\"%s\","
+        "{\"bench\":\"twigbench\",\"platform\":\"" TWIG_PLATFORM "\",\"version\":\"%s\",\"os\":\"%s %s\",\"machine\":\"%s\","
         "\"cycles_per_sec\":%" PRIu64 ",\"prio\":%d,\n"
         " \"safepoint_overhead_ns\":{\"n\":%ld,\"p50\":%" PRIu64 ",\"p99\":%" PRIu64
         ",\"p999\":%" PRIu64 ",\"max\":%" PRIu64 "},\n"

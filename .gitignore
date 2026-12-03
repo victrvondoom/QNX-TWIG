@@ -4,3 +4,7 @@ __pycache__/
 .pytest_cache/
 mcp-audit.jsonl
 rollout-audit.jsonl
+*.db
+*.db-journal
+*.db-wal
+grant.key

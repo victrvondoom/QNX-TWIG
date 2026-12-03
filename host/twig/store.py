@@ -58,6 +58,19 @@ MIGRATIONS = [
     CREATE TABLE datasets (id TEXT PRIMARY KEY, device TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL,
         retrieved REAL NOT NULL, events INTEGER, quality REAL, issues TEXT, ledger_head TEXT, stored TEXT);
     """,
+    # 3: concurrency and security hardening
+    #    leases: one run at a time may change a device (target-session lease)
+    #    rate: per-principal, per-minute counters shared by every process on this store
+    #    stream_tickets: single-use, short-lived tickets for the event stream (no tokens in URLs)
+    #    anchors: target ledger heads recorded by the host (independent anchoring of twigd's log)
+    """
+    CREATE TABLE leases (device TEXT PRIMARY KEY, run_id TEXT NOT NULL, acquired REAL NOT NULL, expires REAL NOT NULL);
+    CREATE TABLE rate (principal TEXT NOT NULL, minute INTEGER NOT NULL, n INTEGER NOT NULL,
+        PRIMARY KEY (principal, minute));
+    CREATE TABLE stream_tickets (hash TEXT PRIMARY KEY, principal TEXT NOT NULL, expires REAL NOT NULL);
+    CREATE TABLE anchors (id INTEGER PRIMARY KEY, device TEXT NOT NULL, seq INTEGER NOT NULL, head TEXT NOT NULL,
+        t REAL NOT NULL, journal_seq INTEGER);
+    """,
 ]
 
 

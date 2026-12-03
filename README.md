@@ -68,7 +68,7 @@ dependence. The C fit is checked against the Python twin with golden vectors
 | Item | State |
 |---|---|
 | Target code (`target/`) | Written against QNX SDP 8.0 APIs only. Not yet compiled with `qcc`: the SDP needs a myQNX licence that this repo's CI does not have. |
-| Host tooling (`host/`) | Implemented, standard library only; 31 unit tests pass (`python3 -m pytest host/tests`). Sarvam planner/Q&A and the Flagsmith read path were checked live against the real APIs, with a stand-in twigctl in place of the target. |
+| Host tooling (`host/`) | Implemented, standard library only; 43 unit tests pass (`python3 -m pytest host/tests`). Sarvam planner/Q&A and the Flagsmith read path were checked live against the real APIs, with a stand-in twigctl in place of the target. |
 | Numbers | **None are claimed yet.** Every figure in [Evidence](#evidence) comes from `scripts/target-run.sh` running on a QNX 8.0 target, along with a provenance file (git commit and binary SHA-256 hashes). |
 
 ## Host tooling
@@ -90,6 +90,45 @@ Credentials: `SARVAM_API_KEY` (or `TWIG_LLM_URL` + `TWIG_LLM_KEY` for any
 OpenAI-compatible endpoint), `FLAGSMITH_ENVIRONMENT_KEY`.
 
 The rule throughout: **AI proposes, the QNX target decides, statistics judge.**
+
+## Fleet operations: memory, AI SRE, flag debt, gated rollout, MCP
+
+The host side turns single-target experiments into fleet operations. Every
+step stays behind twigd: the host proposes, each QNX target decides.
+
+| Command | What it does |
+|---|---|
+| `memory remember events.jsonl --device car-17` | Learns each experiment's verdict into a local knowledge graph (`~/.twig/memory.json`). Each fact cites the ledger head of the log it came from. A log that fails the hash chain is refused. |
+| `memory recall [KEY]`, `decision KEY VALUE`, `improve`, `forget`, `graph` | `decision` gives a fleet verdict for flag=value: `PROVEN`, `BLOCKED` (any guardrail trip vetoes), `CONFLICTING` or `UNPROVEN`. `improve` supersedes stale results and lists devices that disagree. `forget` removes facts by id, flag or device. The LLM planner reads this memory, so it does not re-test settled questions. |
+| `incident events.jsonl [--narrate --lang Tamil]` | AI SRE. Rules turn the log into incidents: predictive or reactive rollbacks (with the tail-model numbers), baseline breaches, telemetry loss, client crashes, twigd restarts, and tampered evidence. Each comes with a root cause, the evidence line numbers and next actions. The optional LLM narration can be in any language; line or note citations that the rules did not produce are flagged. |
+| `debt --src target/` | Flag-debt worklist built from the C sources, the live catalog and memory: proven variants not yet rolled out, losing variants (with the `file:line` of their code paths), proven flags to hard-code, orphaned and never-tested flags. |
+| `rollout KEY VALUE --fleet fleet.json` | Progressive rollout (default stages 1 device, 25 %, 100 %). It starts only if memory says `PROVEN` (`--force` overrides, and the override is audited) and needs a person's approval at each stage. Each device's twigd still enforces its guardrail. If any device's value has been rolled back or its app has gone after the soak, every device changed so far is reverted. All decisions go to a hash-chained `rollout-audit.jsonl`. |
+| `mcp [--allow-writes]` | Model Context Protocol server on stdio, so Claude Code, IDEs or other agents can use the target. Read tools are always on. `start`/`set`/`abort` are only offered with `--allow-writes` and still go through twigd admission. `clear` (releases a latch) and `rollout` are never offered to an agent. Every call goes to a hash-chained `mcp-audit.jsonl`. |
+| `ask` / `report --explain` with `TWIG_LANG=Hindi` | Answers in the chosen language (Sarvam handles Indian languages), with citations unchanged. |
+
+MCP client config (e.g. `.mcp.json`):
+
+```json
+{"mcpServers": {"qnx-twig": {"command": "python3", "args": ["-m", "twig", "--target", "root@qnx", "mcp"], "cwd": "host"}}}
+```
+
+### Which hackathon themes this covers
+
+QNX-Twig was extended with the themes from the WeMakeDevs archive that fit a QNX
+real-time target. Themes outside that domain (weddings, contact apps, climate
+monitoring, generative UI, video agents) are deliberately left out.
+
+| Archive theme | Where |
+|---|---|
+| Feature flags, A/B experiments, experiment-driven rollout, safe progressive deployment, automated incident rollback | switchback experiments in twigd, `rollout` |
+| Stale-flag detection, flag-debt elimination | `debt` |
+| Human-approved rollouts and agents, audit trails | rollout stage approval, MCP write gating, hash-chained ledgers |
+| AI SRE, root-cause investigation, observability, self-healing | `incident`, on-target predictive and reactive guardrails |
+| Agent memory (remember, recall, improve, forget), knowledge graph | `memory` |
+| MCP tools, agent harness, sandboxed and secure tool access | `mcp` |
+| RAG over docs with citations | `ask` (BM25 over `host/kb/`, citation checking) |
+| Multilingual AI | `--lang` / `TWIG_LANG` |
+| Open-source engineering, CI, docs | Apache-2.0, GitHub Actions, codelab |
 
 ## Architecture
 
@@ -218,7 +257,8 @@ target/demo/sensorfuse.c     500 Hz radar-fusion loop: ema | kalman | particle
 target/bench/twigbench.c     evidence benchmark
 scripts/                     deploy + on-target evidence suite
 host/twig_analyze.py         block-level statistics and verdicts (stdlib only)
-host/twig/                   CLI: target transport, planner, grounded Q&A, Flagsmith sync, HTML report
+host/twig/                   CLI: target transport, planner, grounded Q&A, Flagsmith sync, HTML report,
+                             memory, incident, debt, rollout, mcp, ledger, evt (+ evt_study)
 host/kb/                     curated QNX 8.0 knowledge notes with doc links
 docs/codelab.md              30-minute tutorial
 docs/demo-script.md          3-minute video script

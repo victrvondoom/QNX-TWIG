@@ -15,6 +15,13 @@ Results:
   analyze EVENTS [--follow] [--markdown] [--alpha A] [--margin M]
   report EVENTS [-o report.html] [--explain]
   verify EVENTS [--head H]                     check the SHA-256 hash-chained ledger
+  incident EVENTS [--narrate] [--lang L]       AI SRE: incidents, root cause, actions
+Fleet memory and operations:
+  memory remember EVENTS --device D | recall [KEY] | decision KEY VALUE
+         | improve | forget [--id F] [--key K] [--device D] | graph
+  debt [--src DIR ...]                         flag-debt worklist (rollouts, dead variants)
+  rollout KEY VALUE --fleet FILE [--stages 1,25,100] [--soak S] [--yes] [--force]
+  mcp [--allow-writes] [--src DIR ...]         MCP server on stdio for AI agents
 """
 from __future__ import annotations
 
@@ -95,7 +102,8 @@ def main(argv=None) -> int:
             p.add_argument("--rounds", type=int, default=3)
             o = p.parse_args(rest)
             t = _target(a)
-            planner = agents.RulePlanner() if o.rules else agents.LLMPlanner(ChatLLM())
+            from .memory import Memory
+            planner = agents.RulePlanner() if o.rules else agents.LLMPlanner(ChatLLM(), memory=Memory())
             res = agents.plan(o.request, t, planner, o.rounds)
             out = {"accepted": res.accepted, "spec": res.spec.args() if res.spec else None,
                    "transcript": [x.__dict__ for x in res.transcript]}
@@ -108,7 +116,8 @@ def main(argv=None) -> int:
             if not q:
                 sys.exit("twig ask: QUESTION")
             try:
-                ans = agents.ask(q, ChatLLM())
+                lang = os.environ.get("TWIG_LANG")
+                ans = agents.ask(q, ChatLLM(), lang=lang)
                 _out(ans.__dict__)
             except LLMError as e:
                 hits = kb.default_index().search(q, 3)
@@ -144,7 +153,7 @@ def main(argv=None) -> int:
                 llm, notes = ChatLLM(), []
                 for r in report.ta.summarise(o.events)["experiments"]:
                     try:
-                        notes.append((r["id"], agents.explain(r, llm)))
+                        notes.append((r["id"], agents.explain(r, llm, lang=os.environ.get("TWIG_LANG"))))
                     except LLMError as e:
                         notes.append((r["id"], f"(explanation unavailable: {e})"))
                 extra = "".join(f"<h2>{report._e(i)}: explanation</h2><div class='card'>{report._e(t)}</div>"
@@ -163,6 +172,95 @@ def main(argv=None) -> int:
                 r = ledger.verify(f, o.head)
             _out(r)
             return 0 if r["ok"] else 1
+        elif c == "incident":
+            from . import incident
+            p = argparse.ArgumentParser(prog="twig incident")
+            p.add_argument("events")
+            p.add_argument("--narrate", action="store_true", help="add an LLM narration (cites evidence lines)")
+            p.add_argument("--lang", default=os.environ.get("TWIG_LANG"), help="narration language, e.g. Hindi")
+            o = p.parse_args(rest)
+            r = incident.diagnose(o.events)
+            if o.narrate:
+                try:
+                    r["narration"] = incident.narrate(r, ChatLLM(), o.lang)
+                except LLMError as e:
+                    r["narration"] = {"error": str(e)}
+            _out(r)
+            return 1 if r["summary"]["critical"] else 0
+        elif c == "memory":
+            from .memory import Memory
+            m = Memory()
+            p = argparse.ArgumentParser(prog="twig memory")
+            p.add_argument("op", choices=["remember", "recall", "decision", "improve", "forget", "graph"])
+            p.add_argument("args", nargs="*")
+            p.add_argument("--device")
+            p.add_argument("--key")
+            p.add_argument("--id")
+            o = p.parse_args(rest)
+            if o.op == "remember":
+                if len(o.args) != 1 or not o.device:
+                    sys.exit("twig memory remember EVENTS --device NAME")
+                out = {"remembered": m.remember(o.args[0], o.device)}
+                out.update(m.improve())
+            elif o.op == "recall":
+                out = m.recall(o.args[0] if o.args else o.key, o.device)
+            elif o.op == "decision":
+                if len(o.args) != 2:
+                    sys.exit("twig memory decision KEY VALUE")
+                v = o.args[1]
+                out = m.decision(o.args[0], int(v) if v.lstrip("-").isdigit() else v)
+            elif o.op == "improve":
+                out = m.improve()
+            elif o.op == "forget":
+                out = {"forgotten": m.forget(o.id, o.key, o.device)}
+            else:
+                out = m.graph()
+            if o.op in ("remember", "improve", "forget"):
+                m.save()
+            _out(out)
+        elif c == "debt":
+            from . import debt
+            from .memory import Memory
+            p = argparse.ArgumentParser(prog="twig debt")
+            p.add_argument("--src", action="append", default=[], help="C source directory (repeatable)")
+            p.add_argument("--offline", action="store_true", help="do not contact the target")
+            o = p.parse_args(rest)
+            cat = None if o.offline else _target(a).flags()
+            _out(debt.audit(cat, o.src, Memory()))
+        elif c == "rollout":
+            from . import rollout as ro
+            from .ledger import AuditLog
+            from .memory import Memory
+            p = argparse.ArgumentParser(prog="twig rollout")
+            p.add_argument("key")
+            p.add_argument("value")
+            p.add_argument("--control", help="value to revert to (default: current value on the first device)")
+            p.add_argument("--fleet", required=True, help='JSON {"devices":[{"name","target"}]} or "name user@host" lines')
+            p.add_argument("--stages", default="1,25,100")
+            p.add_argument("--soak", type=float, default=30.0, help="seconds to watch each stage")
+            p.add_argument("--audit", default="rollout-audit.jsonl")
+            p.add_argument("--yes", action="store_true", help="approve every stage without asking")
+            p.add_argument("--force", action="store_true", help="roll out without PROVEN evidence (audited)")
+            o = p.parse_args(rest)
+            devs = ro.load_fleet(o.fleet, lambda h: Target(local_runner() if h == "local" else ssh_runner(h), a.bindir))
+
+            def approve(stage):
+                if o.yes:
+                    return True
+                print(json.dumps(stage, indent=1, default=str), file=sys.stderr)
+                return input(f"approve stage {stage['percent']}% ({len(stage['devices'])} devices)? [y/N] ").strip().lower() == "y"
+            _out(ro.rollout(devs, o.key, o.value, o.control, [int(x) for x in o.stages.split(",")], o.soak,
+                            Memory(), AuditLog(o.audit), approve, o.force))
+        elif c == "mcp":
+            from .ledger import AuditLog
+            from .mcp import Server
+            p = argparse.ArgumentParser(prog="twig mcp")
+            p.add_argument("--allow-writes", action="store_true")
+            p.add_argument("--src", action="append", default=[])
+            p.add_argument("--audit", default="mcp-audit.jsonl")
+            o = p.parse_args(rest)
+            t = _target(a) if (a.local or a.target or os.environ.get("TWIG_TARGET")) else None
+            Server(t, o.allow_writes, AuditLog(o.audit), sources=o.src).serve()
         else:
             ap.print_help()
             return 2

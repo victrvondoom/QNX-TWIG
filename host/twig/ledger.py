@@ -48,3 +48,40 @@ def chain(events: list[str]) -> list[str]:
         prev = hashlib.sha256((prev + prefix).encode()).hexdigest()
         out.append(f'{prefix},"h":"{prev}"}}')
     return out
+
+
+class AuditLog:
+    """Host-side append-only log using the same chain rule as twigd, so
+    `twig verify` checks host decisions (rollouts, MCP tool calls, approvals)
+    exactly like target events."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.prev = None
+        try:
+            with open(path, encoding="utf-8") as f:
+                r = verify(f)
+            if not r["ok"]:
+                raise ValueError(f"{path}: audit log fails verification at line {r['line']}: {r['error']}")
+            self.prev = r["head"]
+        except FileNotFoundError:
+            pass
+
+    def append(self, ev: str, **fields) -> str:
+        if self.prev is None:
+            self.prev = ZERO
+            self._write("ledger", alg="sha256-chain", host=True)
+        return self._write(ev, **fields)
+
+    def _write(self, ev: str, **fields) -> str:
+        import os
+        import time
+        body = json.dumps({"t": time.time_ns(), "ev": ev, **fields}, separators=(",", ":"), ensure_ascii=False)
+        prefix = body[:-1]  # drop the closing brace
+        h = hashlib.sha256(((ZERO if ev == "ledger" else self.prev) + prefix).encode()).hexdigest()
+        d = os.path.dirname(os.path.abspath(self.path))
+        os.makedirs(d, exist_ok=True)
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(f'{prefix},"h":"{h}"}}\n')
+        self.prev = h
+        return h

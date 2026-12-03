@@ -2,3 +2,5 @@ target/build/
 results/*/
 __pycache__/
 .pytest_cache/
+mcp-audit.jsonl
+rollout-audit.jsonl

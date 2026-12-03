@@ -96,14 +96,17 @@ class RulePlanner:
 
 
 class LLMPlanner:
-    def __init__(self, llm: LLM, index: Index | None = None):
-        self.llm, self.index = llm, index or default_index()
+    def __init__(self, llm: LLM, index: Index | None = None, memory=None):
+        self.llm, self.index, self.memory = llm, index or default_index(), memory
         self.name = f"llm:{llm.name}"
 
     def propose(self, request: str, cat: dict, feedback: list[str] | None = None) -> Spec:
         ctx, _ = self.index.context(request + " switchback guardrail admission", k=4)
         user = (f"Flag catalog (live from the QNX target):\n{catalog_text(cat)}\n\n"
                 f"Knowledge notes:\n{ctx}\n\nRequest: {request}")
+        if self.memory is not None:
+            user += ("\n\nAlready decided on this fleet (do not re-test a decided pair unless asked; "
+                     "never propose a treatment that tripped the guardrail):\n" + self.memory.context())
         if feedback:
             user += "\n\nYour previous spec was REJECTED by the on-target safety authority:\n- " + \
                     "\n- ".join(feedback) + "\nReturn a corrected JSON spec."
@@ -146,12 +149,16 @@ class Answer:
     invalid_citations: list[str]
 
 
-def ask(question: str, llm: LLM, index: Index | None = None, k: int = 4) -> Answer:
+def _lang(lang: str | None) -> str:
+    return f"\n\nWrite the answer in {lang}; keep code, API names and citations unchanged." if lang else ""
+
+
+def ask(question: str, llm: LLM, index: Index | None = None, k: int = 4, lang: str | None = None) -> Answer:
     index = index or default_index()
     ctx, hits = index.context(question, k)
     if not hits:
         return Answer("The knowledge notes do not cover this question.", [], [], [])
-    text = llm.complete(ASK_SYSTEM, f"Knowledge notes:\n{ctx}\n\nQuestion: {question}")
+    text = llm.complete(ASK_SYSTEM, f"Knowledge notes:\n{ctx}\n\nQuestion: {question}" + _lang(lang))
     ids = {c.id for c in hits}
     cited = list(dict.fromkeys(re.findall(r"\[([a-z0-9_.-]+)\]", text)))
     return Answer(text, [c for c in cited if c in ids],
@@ -159,8 +166,8 @@ def ask(question: str, llm: LLM, index: Index | None = None, k: int = 4) -> Answ
                   [c for c in cited if c not in ids])
 
 
-def explain(experiment: dict, llm: LLM, index: Index | None = None) -> str:
+def explain(experiment: dict, llm: LLM, index: Index | None = None, lang: str | None = None) -> str:
     index = index or default_index()
     ctx, _ = index.context("guardrail rollback deadline miss latency switchback verdict", k=3)
     return llm.complete(EXPLAIN_SYSTEM, f"Knowledge notes:\n{ctx}\n\nResult (final):\n"
-                        + json.dumps(experiment, indent=1))
+                        + json.dumps(experiment, indent=1) + _lang(lang))

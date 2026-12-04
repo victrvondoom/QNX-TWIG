@@ -51,7 +51,28 @@ class Composer:
             if s["state"] in ("failed", "dead") and s["error"]:
                 C.append(component("error", message=s["error"][:600], step=s["id"]))
         k = r["kind"]
-        if k == "experiment":
+        if k == "reproduce":
+            cap = res.get("capsule") or {}
+            if cap.get("card"):
+                cd = cap["card"]
+                C.append(component("table", title="Reproducing a shared capsule (its numbers are NOT local evidence)",
+                                   columns=["field", "value"], rows=[["capsule", cd["id"]], ["title", cd["title"]],
+                                                                     ["reported verdict", cd["verdict"]],
+                                                                     ["where it ran", cd["source_text"]],
+                                                                     ["publisher", cd["publisher"]]]))
+            pl = res.get("plan") or {}
+            if pl.get("checklist"):
+                C.append(component("table", title="Reproduction checklist", columns=["#", "item"],
+                                   rows=[[i + 1, x] for i, x in enumerate(pl["checklist"])]))
+            at = res.get("attest")
+            if at:
+                C.append(component("metrics", title="Independent local result", items=[
+                    {"label": "local verdict", "value": at["local_verdict"]},
+                    {"label": "reported verdict", "value": at["original_verdict"]},
+                    {"label": "agree", "value": "yes" if at["agree"] else "no"},
+                    {"label": "local evidence", "value": at["local_source"]},
+                    {"label": "local capsule", "value": at["local_capsule"]}]))
+        if k in ("experiment", "reproduce"):
             plan = (res.get("plan") or {}).get("spec")
             if plan:
                 C.append(component("table", title="Experiment plan (accepted by twigd admission control)",

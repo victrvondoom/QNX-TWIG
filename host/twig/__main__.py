@@ -24,6 +24,12 @@ Fleet memory and operations:
   debt [--src DIR ...]                         flag-debt worklist (rollouts, dead variants)
   rollout KEY VALUE --fleet FILE [--stages 1,25,100] [--soak S] [--yes] [--force]
   mcp [--allow-writes] [--src DIR ...]         MCP server on stdio for AI agents
+TWIG Exchange (portable, evidence-carrying experiment capsules):
+  exchange create EVENTS --exp ID [--publisher P]  package an experiment (preview: exchange preview ...)
+  exchange import FILE|GIST_URL | verify FILE      bring someone's capsule in (checked, never executed)
+  exchange list | inspect ID | explain ID | search WORDS | compare A B | compat ID --device D
+  exchange reproduce ID --as NAME [--device D]     a guarded local run (approval + twigd admission)
+  exchange publish ID --visibility unlisted|public --yes   (needs TWIG_GITHUB_TOKEN; unlisted is not private)
 Unified system (one store: $TWIG_HOME/twig.db; fleet: $TWIG_FLEET or --target):
   serve [--port 8765] [--sim N]                web console + API + worker (--sim: N simulated targets)
   user add NAME --role viewer|operator|approver|admin
@@ -250,6 +256,130 @@ def _system_cmd(a, c: str, rest: list[str]) -> int:
     return 2
 
 
+def _exchange_cmd(a, rest: list[str]) -> int:
+    """twig exchange: create, share, import, compare and reproduce experiment capsules."""
+    from . import capsule as C
+    from .exchange import ExchangeError
+    from .share import FileProvider, GistProvider, ShareError, providers
+    p = argparse.ArgumentParser(prog="twig exchange", description="TWIG Exchange: portable, evidence-carrying "
+                                "experiment capsules. Knowledge travels; safety authority stays local.")
+    p.add_argument("op", nargs="?", default="list", choices=[
+        "list", "experiments", "preview", "create", "inspect", "export", "import", "verify", "compare", "compat",
+        "plan", "reproduce", "publish", "search", "explain", "providers"])
+    p.add_argument("args", nargs="*")
+    p.add_argument("--exp", help="experiment id inside the events file")
+    p.add_argument("--dataset", help="a stored dataset id instead of an events file")
+    p.add_argument("--title")
+    p.add_argument("--publisher", default="anonymous", help="the pseudonym recipients will see")
+    p.add_argument("--description", default="")
+    p.add_argument("--environment", help="declared: qemu | board | vm | linux-sim (where you ran it)")
+    p.add_argument("--qnx-version")
+    p.add_argument("--arch")
+    p.add_argument("--include-raw", action="store_true", help="also disclose per-window telemetry (off by default)")
+    p.add_argument("--no-evidence", action="store_true", help="report only: disclose no ledger lines")
+    p.add_argument("--out", help="export path (default <id>.twig-capsule.json)")
+    p.add_argument("--device", default="default")
+    p.add_argument("--visibility", choices=["unlisted", "public"], help="required for publish; unlisted is NOT private")
+    p.add_argument("--yes", action="store_true", help="confirm an outward action (publish)")
+    p.add_argument("--as", dest="who")
+    p.add_argument("--flag")
+    p.add_argument("--source")
+    o = p.parse_args(rest)
+    if o.op == "providers":
+        _out(providers())
+        return 0
+    if o.op == "verify":
+        try:
+            if not o.args:
+                sys.exit("twig exchange verify FILE")
+            c = C.parse(FileProvider().read(o.args[0]))
+            r = C.validate(c)
+        except (C.CapsuleError, ShareError) as e:
+            _out({"ok": False, "reasons": getattr(e, "reasons", [str(e)])})
+            return 1
+        _out({"ok": True, "capsule_id": c["capsule_id"], "source": r["source"], "meaning": C.SOURCE_TEXT[r["source"]],
+              "integrity": r["integrity"], "chain": r["chain"], "rederived": r["rederived"], "warnings": r["warnings"],
+              "note": "checked, not imported; integrity and chain consistency are not proof the publisher is honest"})
+        return 0
+    S = _system(a)
+    X = S.exchange
+    user = _who(S, o.who) if o.who else None
+    decl = {k: v for k, v in (("qnx_version", o.qnx_version), ("architecture", o.arch)) if v}
+    opts = dict(title=o.title, publisher=o.publisher, description=o.description, environment=o.environment,
+                include_raw=o.include_raw, include_evidence=not o.no_evidence, declared=decl)
+    try:
+        if o.op == "list":
+            s = X.sections(user)
+            _out({"counts": s["counts"], "mine": s["mine"], "received": s["received"]})
+        elif o.op == "experiments":
+            _out(X.experiments())
+        elif o.op in ("preview", "create"):
+            path = o.args[0] if o.args else None
+            if not o.exp or not (path or o.dataset):
+                sys.exit(f"twig exchange {o.op} EVENTS.jsonl --exp ID  (or --dataset D --exp ID)")
+            if o.op == "preview":
+                _out(X.preview(dataset=o.dataset, path=path, exp=o.exp, **opts)["preview"])
+            else:
+                r = X.create(user=user, dataset=o.dataset, path=path, exp=o.exp, **opts)
+                out = o.out or FileProvider.default_name(r["capsule_id"])
+                FileProvider().export(X.export(r["capsule_id"], user), out)
+                _out({**r, "exported": out, "published": False,
+                      "next": "send the file by any channel, or: twig exchange publish ID --visibility unlisted --yes"})
+        elif o.op == "inspect":
+            d = X.detail(X.resolve(o.args[0] if o.args else "latest", user)["id"], user)
+            X.mark_inspected(d["card"]["id"], user)
+            _out({"card": d["card"], "trust": d["trust"], "assessment": d["assessment"], "history": d["history"]})
+        elif o.op == "export":
+            r = X.resolve(o.args[0] if o.args else "latest", user)
+            out = o.out or FileProvider.default_name(r["id"])
+            _out(FileProvider().export(X.export(r["id"], user), out))
+        elif o.op == "import":
+            if not o.args:
+                sys.exit("twig exchange import FILE.json | https://gist.github.com/USER/ID")
+            src = o.args[0]
+            if src.startswith("https://") or __import__("re").fullmatch(r"[0-9a-f]{20,40}", src):
+                _out(X.import_url(src, user=user))
+            else:
+                _out(X.import_text(FileProvider().read(src), user=user, source={"kind": "file",
+                                                                                 "name": os.path.basename(src)}))
+        elif o.op == "compare":
+            if len(o.args) != 2:
+                sys.exit("twig exchange compare A B")
+            _out(X.compare(o.args[0], o.args[1], user))
+        elif o.op in ("compat", "plan"):
+            r = X.compatibility(o.args[0] if o.args else "latest", o.device, user)
+            _out(r if o.op == "compat" else {"reproducible": r["reproducible"], "missing": r["missing"],
+                                             "plan": r["plan"], "profile_errors": r["profile_errors"]})
+        elif o.op == "reproduce":
+            if not user:
+                sys.exit("twig exchange reproduce ID --as NAME (the run's start step then needs an approver)")
+            _out(X.reproduce(o.args[0] if o.args else "latest", user, o.device))
+        elif o.op == "publish":
+            if not o.args or not o.visibility:
+                sys.exit("twig exchange publish ID --visibility unlisted|public --yes   (unlisted is NOT private)")
+            if not o.yes:
+                _out({"published": False, "would_publish": X.resolve(o.args[0], user)["id"], "visibility": o.visibility,
+                      "warning": "anyone with the link can read an unlisted gist" if o.visibility == "unlisted" else
+                      "public gists are listed and searchable", "confirm": "re-run with --yes"})
+                return 1
+            _out(X.publish(X.resolve(o.args[0], user)["id"], o.visibility, user=user, confirmed=True))
+        elif o.op == "search":
+            f = {k: v for k, v in (("flag", o.flag), ("source", o.source)) if v}
+            _out(X.search(user, " ".join(o.args), **f))
+        elif o.op == "explain":
+            print(X.explain(o.args[0] if o.args else "latest", user))
+    except (ExchangeError, C.CapsuleError) as e:
+        _out({"ok": False, "reasons": e.reasons})
+        return 1
+    except ShareError as e:
+        _out({"ok": False, "kind": e.kind, "error": str(e)})
+        return 1
+    except KeyError as e:
+        _out({"ok": False, "error": f"not found: {e}"})
+        return 1
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="twig", description="QNX-Twig host CLI",
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
@@ -262,6 +392,8 @@ def main(argv=None) -> int:
     c, rest = a.command, a.args
 
     try:
+        if c == "exchange":
+            return _exchange_cmd(a, rest)
         if c == "bench":
             from . import bench
             return bench.main(rest)

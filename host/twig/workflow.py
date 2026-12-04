@@ -94,6 +94,23 @@ def procedure(kind: str, text: str, slots: dict, devices: list[str], lang: str |
             S(*P, {"run_id": "$run"}, ["analyze", "incidents", "graph", "remember"], always=True),
             S(*L, {"run_id": "$run"}, ["present"], always=True),
         ]
+    if kind == "reproduce":
+        cap = slots["capsule"]
+        return [
+            S("capsule", "research", "exchange.inspect", {"capsule": cap}),
+            S("catalog", "research", "target.flags", {"device": dev}),
+            S("plan", "planner", "exchange.plan", {"capsule": cap, "device": dev}, ["capsule", "catalog"]),
+            S("start", "executor", "target.start", {"device": dev, "spec": "$plan.spec"}, ["plan"], approval=True),
+            S("watch", "monitor", "exp.wait", {"device": dev, "id": "$plan.spec.id"}, ["start"], poll=2.0,
+              deadline=7200),
+            S("acquire", "data", "data.acquire", {"device": dev}, ["watch"]),
+            S("quality", "verifier", "data.verify", {"dataset": "$acquire.dataset"}, ["acquire"]),
+            S("analyze", "verifier", "exp.analyze", {"dataset": "$acquire.dataset"}, ["quality"]),
+            S("attest", "verifier", "exchange.attest", {"capsule": cap, "dataset": "$acquire.dataset",
+                                                        "exp": "$plan.spec.id", "device": dev}, ["analyze"]),
+            S(*P, {"run_id": "$run"}, ["attest"], always=True),
+            S(*L, {"run_id": "$run"}, ["present"], always=True),
+        ]
     if kind == "investigate":
         return [
             S("acquire", "data", "data.acquire", {"device": dev}),

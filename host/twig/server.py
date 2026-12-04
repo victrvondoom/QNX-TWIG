@@ -47,6 +47,8 @@ class Api:
             return 401, {"error": "sign in with a token from `twig user add`"}
         self.presence[user["name"]] = time.time()
         can = lambda p: S.identity.can(user, p)  # noqa: E731
+        if path.startswith("/api/exchange/"):
+            return self._exchange(method, path[len("/api/exchange/"):], query, body, user, can)
         m = re.fullmatch(r"/api/runs/([\w-]+)(/\w+)?", path)
         if method == "GET":
             if path == "/api/me":
@@ -144,11 +146,102 @@ class Api:
                 return 200, {"kill_switch": bool(body.get("on"))}
         return 404, {"error": "no such endpoint"}
 
+    def _exchange(self, method, sub, query, body, user, can):
+        """TWIG Exchange. Reads need 'read'; creating, importing, publishing and
+        reproducing need 'intent' (the same permission that starts any work).
+        Approving a reproduction's start step still needs 'approve', in the
+        ordinary approvals queue."""
+        from . import capsule as C
+        from .exchange import ExchangeError
+        from .share import FileProvider, ShareError, providers
+        S, X, A = self.sys, self.sys.exchange, self.sys.assistant
+        m = re.fullmatch(r"capsules/(tc1-[0-9a-f]{4,24}|latest)(?:/(\w+))?", sub)
+        try:
+            if method == "GET":
+                if sub == "summary":
+                    s = X.sections(user)
+                    return 200, {"counts": s["counts"], "mine": s["mine"], "received": s["received"],
+                                 "shareable": s["shareable"], "providers": providers()}
+                if sub == "experiments":
+                    return 200, X.experiments()
+                if sub == "providers":
+                    return 200, providers()
+                if sub == "capsules":
+                    f = {k: query[k] for k in ("app", "flag", "control", "treatment", "verdict", "source", "origin",
+                                                "state", "architecture", "qnx_version", "environment") if query.get(k)}
+                    return 200, X.search(user, query.get("q", ""), **f)
+                if sub == "compare":
+                    return 200, X.compare(query["a"], query["b"], user)
+                if sub == "devices":
+                    return 200, list(S.devices)
+                if m and not m.group(2):
+                    return 200, X.detail(X.resolve(m.group(1), user)["id"], user)
+                if m and m.group(2) == "export":
+                    cid = X.resolve(m.group(1), user)["id"]
+                    return 200, {"filename": FileProvider.default_name(cid), "text": X.export(cid, user)}
+                if m and m.group(2) == "compat":
+                    return 200, X.compatibility(m.group(1), query.get("device") or next(iter(S.devices), "default"),
+                                                user)
+                return 404, {"error": "no such endpoint"}
+            if method != "POST":
+                return 405, {"error": "method not allowed"}
+            if sub == "assistant":
+                return 200, A.handle(scrub(str(body.get("text", "")))[:1000], user, body.get("lang") or None,
+                                     body.get("focus") or None)
+            if sub == "assistant/confirm":
+                return 200, A.confirm(user, body.get("id") or None, body.get("lang") or "en")
+            if sub == "assistant/cancel":
+                return 200, A.cancel(user, body.get("id") or None, body.get("lang") or "en")
+            if m and m.group(2) == "inspect":
+                return 200, X.mark_inspected(m.group(1), user)
+            if not can("intent"):
+                return 403, {"error": "your role cannot create, import, publish or reproduce capsules"}
+            if sub == "preview":
+                return 200, X.preview(dataset=body.get("dataset"), exp=str(body.get("exp", "")),
+                                      **_share_opts(body))["preview"]
+            if sub == "capsules":
+                return 201, X.create(user=user, dataset=body.get("dataset"), exp=str(body.get("exp", "")),
+                                     **_share_opts(body))
+            if sub == "import":
+                if body.get("url"):
+                    return 201, X.import_url(str(body["url"])[:500], user=user)
+                text = body.get("text")
+                if not isinstance(text, str) or not text.strip():
+                    return 400, {"error": "send the capsule's JSON text, or a gist link"}
+                return 201, X.import_text(text, user=user, source={"kind": "upload",
+                                                                   "name": str(body.get("name") or "")[:120]})
+            if m and m.group(2) == "publish":
+                if body.get("confirm") is not True:
+                    return 400, {"error": "publishing needs confirm: true and a visibility you chose"}
+                return 200, X.publish(X.resolve(m.group(1), user)["id"], body.get("visibility"), user=user,
+                                      confirmed=True)
+            if m and m.group(2) == "reproduce":
+                return 201, X.reproduce(m.group(1), user, body.get("device") or next(iter(S.devices), "default"))
+            return 404, {"error": "no such endpoint"}
+        except ShareError as e:
+            return {"not_configured": 503, "bad_url": 400, "refused": 400, "too_large": 413, "not_found": 404,
+                    "auth": 502, "rate_limited": 429}.get(e.kind, 502), {"error": str(e), "kind": e.kind,
+                                                                          "published": False}
+        except (ExchangeError, C.CapsuleError) as e:
+            return 422, {"error": "; ".join(e.reasons)[:600], "reasons": e.reasons[:12]}
+        except PermissionError as e:
+            return 403, {"error": str(e)}
+
     def _ev_visible(self, user, e) -> bool:
         if not e.get("run"):
             return True
         r = self.sys.store.one("SELECT scope FROM runs WHERE id=?", (e["run"],))
         return not r or r["scope"] in user["scopes"]
+
+
+def _share_opts(body: dict) -> dict:
+    env = body.get("environment")
+    return {"title": (str(body["title"])[:120] if body.get("title") else None),
+            "publisher": str(body.get("publisher") or "anonymous")[:40],
+            "description": str(body.get("description") or "")[:300],
+            "environment": env if env in ("qemu", "board", "vm", "linux-sim") else None,
+            "include_raw": body.get("include_raw") is True,
+            "include_evidence": body.get("include_evidence") is not False}
 
 
 def make_handler(api: Api):
@@ -193,7 +286,9 @@ def make_handler(api: Api):
             body = {}
             if method == "POST":
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > 65536:
+                # Capsule imports may be up to capsule.MAX_BYTES (as JSON text, escaped); all else 64 KiB.
+                limit = 3 * 1024 * 1024 if u.path == "/api/exchange/import" else 65536
+                if n > limit:
                     return self._send(413, {"error": "body too large"})
                 try:
                     body = json.loads(self.rfile.read(n) or b"{}")

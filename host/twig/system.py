@@ -20,7 +20,7 @@ from .ui import Composer
 from .workflow import Engine
 
 DEFAULT_CAPS = {"run.question": True, "run.status": True, "run.investigate": True, "run.debt": True,
-                "run.experiment": True, "run.rollout": True, "ui.voice": True, "ui.graph": True,
+                "run.experiment": True, "run.rollout": True, "run.reproduce": True, "ui.voice": True, "ui.graph": True,
                 "ui.collaboration": True}
 
 
@@ -95,6 +95,10 @@ class System:
         self.caps = Capabilities(self.store, self.journal)
         self.engine = Engine(self)
         self.ui = Composer(self)
+        from .exchange import Exchange
+        self.exchange = Exchange(self)
+        from .assistant import Assistant
+        self.assistant = Assistant(self)
         self._llm = llm
         self.use_llm = use_llm if use_llm is not None else bool(
             os.environ.get("SARVAM_API_KEY") or os.environ.get("TWIG_LLM_KEY") or os.environ.get("TWIG_USE_LLM"))

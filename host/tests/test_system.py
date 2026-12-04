@@ -291,7 +291,7 @@ def test_journal_detects_tampering_and_migrations_are_idempotent():
     assert S.journal.verify()["ok"]
     S.store.x("UPDATE journal SET prefix=replace(prefix, '\"n\":1', '\"n\":9') WHERE kind='x'")
     assert not S.journal.verify()["ok"]
-    assert Store(S.store.path).migrate() == 3
+    assert Store(S.store.path).migrate() == 4      # 4: TWIG Exchange (capsules); re-running changes nothing
 
 
 def test_ui_rejects_invalid_components():

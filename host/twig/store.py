@@ -71,6 +71,20 @@ MIGRATIONS = [
     CREATE TABLE anchors (id INTEGER PRIMARY KEY, device TEXT NOT NULL, seq INTEGER NOT NULL, head TEXT NOT NULL,
         t REAL NOT NULL, journal_seq INTEGER);
     """,
+    # 4: TWIG Exchange (experiment capsules, their chain index for equivocation checks,
+    #    and pending assistant actions awaiting the person's confirmation)
+    """
+    CREATE TABLE capsules (id TEXT PRIMARY KEY, digest TEXT NOT NULL, origin TEXT NOT NULL, state TEXT NOT NULL,
+        title TEXT NOT NULL, app TEXT, flag TEXT, control TEXT, treatment TEXT, verdict TEXT, source TEXT NOT NULL,
+        platform TEXT, publisher TEXT, body TEXT NOT NULL, assessment TEXT NOT NULL, sources TEXT NOT NULL,
+        owner TEXT NOT NULL, scope TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL,
+        reproduction TEXT, published TEXT, history TEXT NOT NULL);
+    CREATE INDEX capsules_flag ON capsules(flag, control, treatment);
+    CREATE TABLE capsule_chain (root TEXT NOT NULL, pos INTEGER NOT NULL, h TEXT NOT NULL, capsule TEXT NOT NULL,
+        PRIMARY KEY (root, pos, capsule));
+    CREATE TABLE exchange_pending (id TEXT PRIMARY KEY, principal TEXT NOT NULL, action TEXT NOT NULL,
+        args TEXT NOT NULL, summary TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL);
+    """,
 ]
 
 

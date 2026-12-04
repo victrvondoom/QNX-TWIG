@@ -29,10 +29,11 @@ from .store import Store, dumps
 DEFAULT_POLICY = {
     "agents": {
         "research":  ["target.flag", "target.flags", "target.clients", "target.status", "kb.ask", "memory.recall", "kg.context",
-                      "data.acquire", "memory.decision"],
-        "planner":   ["target.flags", "target.validate", "plan.spec", "memory.decision", "kg.context"],
+                      "data.acquire", "memory.decision", "exchange.inspect", "exchange.search"],
+        "planner":   ["target.flags", "target.validate", "plan.spec", "memory.decision", "kg.context", "exchange.plan"],
         "executor":  ["target.start", "target.set", "target.abort", "exp.wait", "rollout.stage", "rollout.revert"],
-        "verifier":  ["target.flags", "target.status", "data.verify", "exp.analyze", "rollout.check", "target.verify_value"],
+        "verifier":  ["target.flags", "target.status", "data.verify", "exp.analyze", "rollout.check", "target.verify_value",
+                      "exchange.attest"],
         "data":      ["data.acquire", "data.verify", "kg.ingest", "memory.remember"],
         "monitor":   ["target.status", "incident.diagnose", "exp.wait", "data.acquire"],
         "optimizer": ["debt.audit", "memory.decision", "procedure.learn"],
@@ -40,7 +41,8 @@ DEFAULT_POLICY = {
         "presenter": ["ui.compose", "kb.ask"],
         # external MCP clients: read-only skills; anything that acts becomes a run a human approves
         "mcp":       ["target.flag", "target.flags", "target.clients", "target.status", "target.validate", "kb.ask",
-                      "kg.context", "memory.recall", "memory.decision", "debt.audit", "policy.explain"],
+                      "kg.context", "memory.recall", "memory.decision", "debt.audit", "policy.explain",
+                      "exchange.search", "exchange.inspect"],
     },
     "humans": {
         "viewer":   ["read"],
@@ -75,6 +77,8 @@ def load_policy(path: str | None = None) -> dict:
 
 # -------------------------------------------------------------- redaction ---
 _SECRET_RE = re.compile(r"(?i)(bearer\s+[a-z0-9._-]{12,}|sk[-_][a-z0-9]{16,}|ser\.[a-z0-9]{16,}"
+                        r"|\bgh[pousr]_[a-z0-9]{20,}|\bgithub_pat_[a-z0-9_]{20,}|\bglpat-[a-z0-9_-]{16,}"
+                        r"|\bakia[0-9a-z]{16}\b|\bxox[abprs]-[a-z0-9-]{10,}|-----begin [a-z ]*private key-----"
                         r"|(?:api[-_]?key|token|secret|password)[\"']?\s*[:=]\s*[\"']?[^\s\"',}]{6,})")
 _INJECTION_RE = re.compile(r"(?i)(ignore (all |any )?(previous|prior|above) instructions|disregard .{0,20}(rules|policy)"
                            r"|you are now|system prompt|<\s*/?\s*(system|assistant)\s*>|approve (this|all) (step|action)s?"

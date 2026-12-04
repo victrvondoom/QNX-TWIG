@@ -26,6 +26,8 @@ scripts/demo.sh              the three-minute demo, run on the target
 host/twig/bench.py, scenarios.py   TwigBench and scenarios A–K
 host/twig_analyze.py         block-level statistics and verdicts
 host/twig/                   verify, report, evt twin, studies, plus the supporting host tools
+host/twig/capsule.py, exchange.py, share.py, assistant.py   TWIG Exchange (docs/EXCHANGE.md)
+scripts/ui-exchange-check.sh browser check of the Exchange console (headless Chromium)
 docs/evidence/sim/           committed SIMULATION evidence
 ```
 
@@ -108,6 +110,10 @@ host can bypass them.
 | `sim.py` | Simulated twigd for tests, evals and demos (a Python stand-in for twigctl replies, distinct from the C linux-sim build). Labelled as simulation everywhere it is used. |
 | `bench.py` + `scenarios.py` | TwigBench: `doctor`, `build`, `list`, `run` (linux-sim locally, or a QNX target over ssh), `report`, `compare`. Scenarios A–K are shell scripts run on the target; their criteria read only the evidence they leave. |
 | `evt.py`, `evt_study.py`, `calibration.py` | Python twin of the on-target EVT fit; ground-truth Monte-Carlo of the guardrail; calibration of the analyser's tests. |
+| `capsule.py` | TWIG Exchange capsule format v1: canonical digest, selective disclosure of a ledger slice, slice verification, re-derivation through `twig_analyze`, platform from the chain, privacy scrub, schema validation. Pure data; no code is ever loaded from a capsule. |
+| `exchange.py` | Create, import (with equivocation detection), inspect, search, compare, compatibility, reproduce and attest. Trust lifecycle stored locally (migration 4); imported verdicts never enter `memory.json`; KG facts are episodic and sourced `capsule:<id>`. |
+| `share.py` | Transports: file, and GitHub Gist over stdlib `urllib` (allowlisted hosts, explicit visibility, read-back verification, `TWIG_GITHUB_TOKEN` only). |
+| `assistant.py` | Deterministic EN/HI/TA dialogue manager for Exchange: read-only intents answer, consequential ones become person-bound, single-use, expiring pending actions. |
 | `ledger.py` | The one hash-chain rule, shared by twigd's ledger checks, the journal and `AuditLog` files; `verify`, `contains`. |
 
 ## Supporting capabilities
@@ -122,8 +128,9 @@ None of them can change a target without passing twigd's admission control.
 | Policy gateway for agents and MCP (signed run-scoped grants, role allowlists, schema checks, redaction, injection flags, kill switch) | built | `security.py`, `mcp.py` |
 | Ingestion of target logs with quality gates (hash chain, schema drift, completeness) | built | `datasets.py` |
 | Observability and evals (OpenTelemetry GenAI spans, outcome and trajectory evals, ablation) | built | `telemetry.py`, `evals.py` |
-| Web console with generated views and voice (browser speech, English, Hindi, Tamil) | built; not browser-tested in the latest pass | `ui.py`, `server.py`, `web/` |
+| Web console with generated views and voice (browser speech, English, Hindi, Tamil) | built; the Exchange views and their voice path are browser-checked (`scripts/ui-exchange-check.sh`); the older run views are not | `ui.py`, `server.py`, `web/` |
 | Gated fleet rollout with automatic revert | built | `rollout.py`, workflow rollout procedure |
+| TWIG Exchange: evidence-carrying capsules, recipient-local trust, guarded reproduction, voice assistant | built; browser-checked; Gist mock-tested only | `capsule.py`, `exchange.py`, `share.py`, `assistant.py`, `web/exchange.js` |
 
 Deliberately not built: web scraping, Kubernetes, server-side audio
 streaming, email/calendar connectors, A2A. None of them serves a real-time
@@ -138,7 +145,7 @@ control product.
 share runs · 11 gated, reversible rollouts · 12 collaboration conflicts, scopes,
 four-eyes · 13 traces and journal · 14 retries, dead letters, visible failures ·
 15 the earlier host tests still pass. Since then: `test_hardening.py`, `test_bench.py`,
-`test_evt_c.py` (82 tests in total, TEST_MATRIX.md).
+`test_evt_c.py`, `test_exchange.py` (186 tests in total, TEST_MATRIX.md).
 
 ## Known duplication (not consolidated)
 

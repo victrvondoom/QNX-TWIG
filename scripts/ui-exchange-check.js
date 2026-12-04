@@ -1,0 +1,76 @@
+// Browser check of the TWIG Exchange console (run by scripts/ui-exchange-check.sh).
+// Uses a scripted SpeechRecognition stand-in: first it reports a denied
+// microphone permission, then it "hears" one phrase. No real audio is used.
+const { chromium } = require('playwright');
+const assert = (c, m) => { if (!c) { console.error('ASSERT FAILED:', m); process.exitCode = 1; } };
+const fs = require('fs');
+const SP = process.argv[2]; const [ana, vic] = fs.readFileSync(SP + '/tokens.txt', 'utf8').trim().split('\n');
+const B = process.argv[3] || 'http://127.0.0.1:8799/';
+(async () => {
+  const br = await chromium.launch();
+  const ctx = await br.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true });
+  // A fake recogniser that behaves like a browser whose microphone permission was denied, then one that hears speech.
+  await ctx.addInitScript(() => {
+    window.__mode = 'deny';
+    window.SpeechRecognition = class { start() { setTimeout(() => {
+      if (window.__mode === 'deny') { this.onerror && this.onerror({ error: 'not-allowed' }); this.onend && this.onend(); return; }
+      const res = [{ 0: { transcript: window.__say }, isFinal: true, length: 1 }];
+      this.onresult && this.onresult({ resultIndex: 0, results: res }); }, 50); } stop() { this.onend && this.onend(); } };
+  });
+  const page = await ctx.newPage();
+  const errors = []; page.on('console', (m) => m.type() === 'error' && errors.push(m.text())); page.on('pageerror', (e) => errors.push(String(e)));
+  const shot = async (n) => { const t = await page.innerText('main'); for (const w of ['null', 'undefined', 'NaN', '[object']) if (t.includes(w)) assert(false, `stray '${w}' on ${n}: ` + t.slice(t.indexOf(w) - 60, t.indexOf(w) + 20)); await page.screenshot({ path: `${SP}/${n}.png`, fullPage: true }); };
+  await page.goto(B); await page.fill('#token', ana); await page.click('#login-form button');
+  await page.waitForSelector('#show-exchange'); await page.click('#show-exchange');
+  await page.waitForSelector('text=TWIG Exchange'); await shot('1-dashboard');
+  const tiles = await page.$$eval('.tile', (t) => t.map((x) => x.innerText.replace('\n', ' ')));
+  console.log('tiles', tiles);
+  // microphone denied -> clear message, typing still works
+  await page.click('#x-mic'); await page.waitForTimeout(200);
+  assert((await page.textContent('#flash')).includes('permission was denied'), 'mic denial message');
+  // typed assistant: share -> preview + confirm
+  await page.fill('#x-say', 'share my last experiment'); await page.press('#x-say', 'Enter');
+  await page.waitForSelector('#x-reply button:has-text("Confirm")');
+  console.log('share reply:', (await page.textContent('#x-reply .reply')).slice(0, 160));
+  const before = await page.evaluate(() => fetch('/api/exchange/summary', { headers: { Authorization: 'Bearer ' + localStorage.getItem('twig.token') } }).then((r) => r.json()).then((s) => s.counts.mine));
+  await shot('2-assistant-pending');
+  // voice: say "yes" in Hindi through the single recogniser
+  await page.selectOption('#lang', 'hi-IN');
+  await page.evaluate(() => { window.__mode = 'speak'; window.__say = 'हाँ'; });
+  await page.click('#x-mic'); await page.waitForSelector('#x-reply button.link'); await page.waitForTimeout(200);
+  const after = await page.evaluate(() => fetch('/api/exchange/summary', { headers: { Authorization: 'Bearer ' + localStorage.getItem('twig.token') } }).then((r) => r.json()).then((s) => s.counts.mine));
+  assert(after === before + 1, 'confirm created exactly one capsule'); console.log('mine before/after confirm:', before, after, '| transcript:', await page.textContent('#x-transcript'), '| reply:', (await page.textContent('#x-reply .reply')).slice(0, 120));
+  await page.selectOption('#lang', 'en-IN');
+  await page.click('#x-reply button.link'); await page.waitForSelector('text=Separate questions'); await shot('3-my-capsule');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('text=Download capsule file')]);
+  const p = await dl.path(); const cap = JSON.parse(fs.readFileSync(p, 'utf8'));
+  console.log('download', dl.suggestedFilename(), cap.capsule_id, cap.execution_status.source);
+  await page.click('text=Publish a link…'); await page.waitForSelector('text=Publish a link (GitHub Gist)');
+  assert(await page.isDisabled('form button[type=submit]:has-text("Publish")'), 'publish disabled without token'); console.log('publish disabled:', await page.isDisabled('form button[type=submit]:has-text("Publish")'), '|', (await page.textContent('.warn')).slice(0, 80));
+  await shot('4-publish-not-configured');
+  // import: a tampered capsule is refused, nothing stored
+  await page.click('text=Back'); await page.waitForSelector('text=Import a capsule');
+  cap.statistical_result.verdict = 'REJECT_TREATMENT';
+  await page.fill('textarea[aria-label="Capsule JSON"]', JSON.stringify(cap)); await page.click('text=Check and import');
+  await page.waitForSelector('text=refused and nothing was stored'); console.log('tampered:', (await page.textContent('section[aria-label="Import a capsule"] .err')).slice(0, 120));
+  await page.fill('textarea[aria-label="Capsule JSON"]', ''); await page.fill('input[aria-label="Gist link"]', 'https://169.254.169.254/latest');
+  await page.click('text=Check and import'); await page.waitForTimeout(300);
+  console.log('internal url:', (await page.textContent('section[aria-label="Import a capsule"] .err')).slice(0, 120));
+  await shot('5-import-refused');
+  // received capsule: trust ladder, compatibility, reproduce (needs approval)
+  await page.click('section[aria-label="Received"] button.link'); await page.waitForSelector('text=Trust on this installation');
+  await page.click('text=Check compatibility'); await page.waitForSelector('text=Reproduction checklist'); await shot('6-received-compat');
+  await page.click('text=Reproduce on this device…'); await page.click('text=Create run (needs approval to start)');
+  await page.waitForSelector('text=Approval required', { timeout: 15000 }); await shot('7-reproduce-awaits-approval');
+  console.log('approval card shown; starts remain gated');
+  await page.click('#show-exchange'); await page.waitForSelector('section[aria-label="Received"] button.link');
+  await page.click('section[aria-label="Received"] button.link'); await page.waitForSelector('text=Compare…');
+  await page.click('text=Compare…'); await page.waitForSelector('.cmp'); assert((await page.textContent('.cmp')) === 'NOT COMPARABLE', 'kalman vs particle not comparable'); await shot('8-compare');
+  // viewer: read-only
+  await page.evaluate((t) => localStorage.setItem('twig.token', t), vic); await page.goto(B);
+  await page.click('#show-exchange'); await page.waitForSelector('text=Your role can read capsules but not import them');
+  console.log('viewer read-only ok');
+  const unexpected = errors.filter((e) => !/status of (400|422)/.test(e)); assert(!unexpected.length, 'console errors: ' + unexpected.join(' | '));
+  console.log(process.exitCode ? 'UI CHECK FAILED' : 'UI CHECK PASSED');
+  await br.close();
+})().catch((e) => { console.error('FAIL', e); process.exit(1); });

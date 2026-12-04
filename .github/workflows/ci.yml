@@ -54,3 +54,23 @@ jobs:
         with:
           name: twigbench-linux-sim
           path: results/twigbench/ci
+
+  exchange-ui:
+    # Drives the TWIG Exchange console in headless Chromium (scripts/ui-exchange-check.sh):
+    # share preview -> confirm, a scripted denied-microphone and spoken "yes" (no real
+    # audio), download, publish disabled without a token, tampered/internal-URL imports
+    # refused, compatibility -> reproduce stops at the approval, comparison, viewer role.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1 && "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - run: OUT="$RUNNER_TEMP/ui" NODE_PATH="$RUNNER_TEMP/pw/node_modules" scripts/ui-exchange-check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exchange-ui-screenshots
+          path: ${{ runner.temp }}/ui/*.png

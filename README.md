@@ -24,7 +24,7 @@ guarantees.**
 | **What it is** | A supervisor (`twigd`) and a client library (`libtwig`) for QNX 8.0. They run A/B experiments *inside* a running SCHED_FIFO control loop, and roll back a variant **on the target** when it threatens the loop's deadline. A host workbench, **TwigBench**, builds, deploys, runs and judges those experiments from the hash-chained evidence ledger the target writes. |
 | **Category** | **Developer Tooling & Host Tools** (primary). Bonus target: **Best Use of QNX-Specific Technologies**. Not entered: Robotics & Medical, Low-level Software. |
 | **What is new** | Feature flags that change only at a cycle boundary. Switchback experiments driven by a QNX timer pulse. A guardrail designed to run at the real-time loop's own priority through pulse priority inheritance (to be measured on QNX). A predictive tail-risk early warning that can act before the first missed deadline. A hash-chained, host-anchored evidence ledger. |
-| **What is shown** (SIMULATION) | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 82 tests, and CI is green. |
+| **What is shown** (SIMULATION) | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 186 tests, and CI is green. |
 | **What is not shown** | Any QNX behaviour: the `qcc` build, `ClockCycles()` timing, priority inheritance, `pidin`. These are **BLOCKED** on the SDP licence. |
 | **Check it yourself (5 min, Linux)** | `scripts/evidence.sh`, then open `results/evidence-linux-sim-*/report.html` |
 | **Committed rehearsal** | [`docs/evidence/sim/demo-linux-sim/`](docs/evidence/sim/demo-linux-sim/), every file of the evidence package, labelled SIMULATION |
@@ -205,7 +205,7 @@ scripts/evidence.sh
 
 This runs the full demo and evidence package, as SIMULATION. For the rest:
 - `make -C target PLATFORM=linux-sim check` runs the C unit tests;
-- `python3 -m pytest -q host/tests` runs the 82 host tests;
+- `python3 -m pytest -q host/tests` runs the 186 host tests;
 - `cd host && python3 -m twig bench run all --platform linux-sim` runs
   scenarios A–K.
 
@@ -231,6 +231,49 @@ Scenarios A–K (baseline, safe-point flips under load, overrunning feature,
 interference, heavy tail, supervisor loss, pulse flood, rollback priority,
 mid-cycle publication, app exit, unauthorised sender) are described in
 [docs/DEMO_SCENARIOS.md](docs/DEMO_SCENARIOS.md).
+
+## TWIG Exchange: share an experiment with its evidence
+
+An experiment can leave the machine as a **capsule**: one JSON file that
+carries a selectively disclosed slice of twigd's on-target hash chain, not
+just the result. A recipient anywhere can then:
+
+- **check it** — digest, chain, and the verdict *recomputed* from the
+  disclosed ledger events. An edited number, a rewritten verdict or a
+  simulation relabelled as QNX is refused.
+- **see where it ran** — QNX, linux-sim or the test double, read from the
+  ledger, never from the publisher.
+- **compare it** with their own results. The console says when two results
+  are *not* comparable, and why.
+- **reproduce it**. This creates a normal run whose start waits for an
+  approver, under the recipient's own admission control and guardrail.
+
+Someone else's capsule never becomes local evidence: it cannot feed a rollout
+gate, and it cannot carry trust or permissions. Trust is decided on the
+recipient's installation:
+IMPORTED → INSPECTED → COMPATIBILITY_CHECKED → REPRODUCED → LOCALLY_VALIDATED.
+
+Sharing works two ways:
+- **a file**, always;
+- **a GitHub Gist link**, with `TWIG_GITHUB_TOKEN`. You must choose
+  `unlisted` (a secret gist: *not private*, anyone with the link can read it)
+  or `public` each time. The publish counts only after a read-back matches.
+
+A voice or typed assistant (English, Hindi, Tamil) handles share, import,
+search, explain, compare and reproduce through preview → confirm → execute.
+It uses the console's single browser voice stack.
+
+```bash
+cd host && python3 -m twig exchange create ../docs/evidence/sim/demo-linux-sim/events.jsonl --exp ab-kalman --publisher you
+```
+
+```bash
+cd host && python3 -m twig exchange verify tc1-*.twig-capsule.json
+```
+
+Design, capsule format, threat model and limits: [docs/EXCHANGE.md](docs/EXCHANGE.md).
+**Status:** tested with linux-sim evidence and simulated targets. The Gist
+transport is tested with a mock only. No capsule from QNX exists yet.
 
 ## Supporting capabilities
 
@@ -263,7 +306,9 @@ and details: [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md). Design:
 | Demo and evidence package | **verified on linux-sim**; not run on QNX |
 | Scenarios A–K | **12/12 PASS on linux-sim**; not run on QNX |
 | Guardrail and analyser statistics | validated by Monte-Carlo against ground truth (SIMULATION) |
-| Host tests | 82/82 pass |
+| Host tests | 186/186 pass (82 before TWIG Exchange, plus 104 Exchange tests) |
+| TWIG Exchange: capsules, import, trust lifecycle, reproduction, assistant, console | **verified on host** with linux-sim evidence and simulated targets; browser-checked in Chromium |
+| TWIG Exchange: GitHub Gist publish/import | tested against a **mock** of GitHub's API only; never published to GitHub |
 | Live Sarvam and Flagsmith | not re-checked in the latest pass |
 | Open-source port to QNX | **NOT READY**: none done |
 | Video | not recorded; it must be recorded on QNX |
@@ -291,6 +336,7 @@ commit they came from.
 | Document | For |
 |---|---|
 | [docs/HACKATHON_EVIDENCE.md](docs/HACKATHON_EVIDENCE.md) | each claim, with its evidence and what is not claimed |
+| [docs/EXCHANGE.md](docs/EXCHANGE.md) | TWIG Exchange: capsule format, trust model, threat model, sharing, assistant |
 | [docs/codelab.md](docs/codelab.md) | tutorial: add guarded experiments to your own QNX loop |
 | [docs/QNX_TARGET_VERIFICATION.md](docs/QNX_TARGET_VERIFICATION.md) | the checklist for the first QNX run (BLOCKED) |
 | [docs/STATISTICAL_VALIDATION.md](docs/STATISTICAL_VALIDATION.md) | guardrail and analyser validation, with assumptions |

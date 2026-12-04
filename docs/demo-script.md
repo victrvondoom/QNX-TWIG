@@ -27,3 +27,15 @@ You can also run the steps of `demo.sh` by hand on the target.
 | 1:50–2:25 | Step 4: the watch pane shows `rollback` (mode `warmup`), `exp_end` aborted, and `rollback_applied` with `latency_us` | "The first treatment cycle missed its deadline. twigd rolled it back at the next safe point, on the target, with no host involved. The rollback was handled at priority 50, the loop's own priority, through pulse priority inheritance: `handler_prio` shows it. And here is the measured time from the miss to the safe variant running." |
 | 2:25–2:45 | Step 5: `twigctl validate filter ema particle ...` is refused with its reason | "The bad value is latched. Nothing can re-apply it, whether a person, a script or an AI planner, until an operator clears it." |
 | 2:45–3:00 | On the host: `ledger.json` (`ok`, `anchored`), `report.html` (before and after), `provenance.txt` | "Every event is in a hash-chained ledger, which the host verifies against the head twigd reported. The report and the commit and binary hashes come from this run." |
+
+## Optional segment: TWIG Exchange (host, about 40 s)
+
+Record it after the main video, or as a separate clip. Unless the capsule was
+made from a QNX run, the screen must say SIMULATION.
+
+| Screen | Say |
+|---|---|
+| Console → **Exchange**: "share my last experiment" (typed or spoken); the preview; **Confirm** | "The result leaves as a capsule that carries its own ledger evidence. You see exactly what is shared before anything is created." |
+| On a second installation: **Import**, then the capsule page with its badge, trust ladder and *Separate questions* | "The recipient's console recomputes the verdict from the evidence and reads the platform from the ledger. It says plainly what is checked and what cannot be proven." |
+| Edit one number in the file and import it again: refused | "Change a number and the capsule is refused." |
+| **Check compatibility** → **Reproduce** → the approval card | "Reproducing it is an ordinary guarded run: it waits for an approver, and the target's own guardrail decides. Knowledge travels; safety authority stays local." |

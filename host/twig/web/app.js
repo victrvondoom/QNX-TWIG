@@ -1,5 +1,6 @@
 // Twig console. Every value from the server is treated as untrusted text:
 // the DOM is built with textContent only (no innerHTML).
+import { mountExchange, exchangeUtterance, exchangeVoiceState } from './exchange.js';
 const $ = (s) => document.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const e = tag === 'svg' || ['g', 'circle', 'line', 'text', 'title'].includes(tag)
@@ -110,7 +111,7 @@ async function submit(text, channel) {
   finally { $('#go').disabled = !state.me.perms.includes('intent'); }
 }
 async function openRun(id, quiet) {
-  state.run = id; if (!quiet) $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Loading…'));
+  state.run = id; state.voiceRoute = null; if (!quiet) $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Loading…'));
   try { const r = await api(`/api/runs/${id}`); render(r.view, r.run); } catch (err) { $('#view').replaceChildren(errorCard(err)); }
 }
 const errorCard = (err) => h('div', { class: 'card' }, h('h2', {}, err.status === 403 ? 'Not allowed' : 'Something went wrong'), h('p', { class: 'err' }, err.message));
@@ -228,26 +229,40 @@ function speak(text) {
   const v = speechSynthesis.getVoices().find((x) => x.lang === lang()); if (v) u.voice = v;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
-$('#mic').addEventListener('click', () => {
+// One recogniser for the whole console. It listens only between a click on a
+// microphone button and the next click (or the end of speech): no background
+// listening. Audio stays in the browser; only the final text is sent.
+const VOICE_ERRORS = {
+  'not-allowed': 'Microphone permission was denied. Allow it in the browser’s site settings, or type instead.',
+  'service-not-allowed': 'Speech recognition is blocked by the browser or its policy. Type instead.',
+  'no-speech': 'No speech heard. Click the microphone and try again.',
+  'audio-capture': 'No microphone was found. Type instead.',
+  network: 'The browser’s speech service is unreachable. Type instead.',
+};
+const voiceState = () => ({ supported: !!SR, listening: !!rec });
+function setListening(on) { $('#mic').setAttribute('aria-pressed', on ? 'true' : 'false'); exchangeVoiceState(on); }
+function toggleVoice() {
   if (!SR) { flash('This browser has no speech recognition; use Chrome or Edge, or type.'); return; }
   if (rec) { rec.stop(); return; }
   rec = new SR(); rec.lang = lang(); rec.interimResults = true; rec.continuous = true; state.voiceOn = true;
-  $('#mic').setAttribute('aria-pressed', 'true');
+  setListening(true);
   rec.onspeechstart = () => speechSynthesis.cancel(); // barge-in: the user talks over the assistant
   rec.onresult = async (ev) => {
     let interim = '';
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const r = ev.results[i], text = r[0].transcript.trim();
       if (!r.isFinal) { interim += text; continue; }
+      if (state.voiceRoute === 'exchange') { await exchangeUtterance(text, true); continue; }
       $('#voice-line').textContent = `${t('heard')}: “${text}”`;
       await onUtterance(text);
     }
-    if (interim) $('#voice-line').textContent = `… ${interim}`;
+    if (interim) { if (state.voiceRoute === 'exchange') exchangeUtterance(interim, false); else $('#voice-line').textContent = `… ${interim}`; }
   };
-  rec.onerror = (e) => flash(`voice: ${e.error}`);
-  rec.onend = () => { rec = null; $('#mic').setAttribute('aria-pressed', 'false'); };
-  rec.start();
-});
+  rec.onerror = (e) => flash(VOICE_ERRORS[e.error] || `voice: ${e.error}`);
+  rec.onend = () => { rec = null; setListening(false); };
+  try { rec.start(); } catch (e) { rec = null; setListening(false); flash(`voice: ${e.message}`); }
+}
+$('#mic').addEventListener('click', toggleVoice);
 async function onUtterance(text) {
   if (state.pendingConfirm && CONFIRM_WORDS.test(text)) {
     const id = state.pendingConfirm; state.pendingConfirm = null;
@@ -262,4 +277,5 @@ async function onUtterance(text) {
   $('#q').value = text; submit(text, 'voice');
 }
 $('#lang').addEventListener('change', () => { if (rec) { rec.stop(); } });
+mountExchange({ $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun });
 boot();

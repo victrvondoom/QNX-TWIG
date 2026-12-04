@@ -48,3 +48,21 @@ svg text{fill:var(--text);font-size:11px}svg .edge{stroke:var(--line);stroke-wid
 .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
 .tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 8px #0002;display:none;max-width:320px;z-index:20}
 .comments textarea{width:100%;min-height:60px}
+/* TWIG Exchange */
+.xh{font-size:20px;margin:4px 0}
+.strip{display:flex;gap:0;list-style:none;padding:0;margin:8px 0 12px;flex-wrap:wrap}
+.strip li{padding:4px 14px;border:1px solid var(--line);background:var(--surface-2);font-size:13px}
+.strip li+li::before{content:"→ ";color:var(--muted)}
+.src{font-size:12px;font-weight:600;padding:1px 8px;border-radius:4px;border:1px solid;white-space:nowrap}
+.src.sim{color:#9a5b00;border-color:#d9a441;background:#fff7e6}.src.qnx{color:#0b6b1e;border-color:#5cb46c;background:#eefaf0}
+@media (prefers-color-scheme:dark){.src.sim{background:#3a2a05;color:#f2c25b}.src.qnx{background:#0c2b12;color:#7fd08b}}
+.ladder{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:6px 0}
+.ladder li{padding:3px 10px;border-radius:99px;border:1px dashed var(--line);font-size:13px;color:var(--muted)}
+.ladder li.done{border-style:solid;border-color:var(--good);color:var(--text)}.ladder li[aria-current=step]{font-weight:700;outline:2px solid var(--good)}
+.lvl.ok,.lvl.same{color:var(--good)}.lvl.warn,.lvl.caution,.lvl.unknown{color:#9a5b00}.lvl.blocking{color:var(--critical);font-weight:600}
+.ok{color:var(--good)}.warn{color:#9a5b00}.small{font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.row input{flex:1;min-width:200px}
+.form{display:grid;gap:8px;margin:8px 0}.form label{display:grid;gap:4px}.opt{display:block!important;margin:4px 0}
+.cmp.COMPARABLE{color:var(--good)}.cmp.COMPARABLE_WITH_CAUTION,.cmp.TIMING_NOT_COMPARABLE{color:#9a5b00}.cmp.NOT_COMPARABLE{color:var(--critical)}
+.reply{font-size:16px;border-left:3px solid var(--accent);padding-left:10px}
+#x-mic[aria-pressed=true]{background:var(--critical);border-color:var(--critical)}

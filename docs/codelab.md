@@ -242,7 +242,49 @@ python3 -m twig verify twig-events.jsonl
 
 checks the hash chain of the whole log.
 
-## 12. Checklist: did you really run it on QNX?
+## 12. Share your result with another engineer (TWIG Exchange)
+
+Package the experiment, with its on-target evidence, as one file:
+
+```bash
+cd host && python3 -m twig exchange preview ../twig-events.jsonl --exp ab-kalman
+```
+
+```bash
+cd host && python3 -m twig exchange create ../twig-events.jsonl --exp ab-kalman --publisher your-handle
+```
+
+The preview lists every field that leaves your machine. Local paths, hosts,
+IPs and secrets are removed from your text. Raw per-window telemetry stays
+out unless you pass `--include-raw`.
+
+Your colleague checks and imports the file. Nothing runs:
+
+```bash
+python3 -m twig exchange verify tc1-XXXX.twig-capsule.json
+```
+
+```bash
+python3 -m twig exchange import tc1-XXXX.twig-capsule.json
+```
+
+The verdict is recomputed from the disclosed ledger events, and the platform
+(QNX or simulation) is read from the ledger. To find out whether it holds on
+their own target:
+
+```bash
+python3 -m twig exchange compat latest --device default
+```
+
+```bash
+python3 -m twig exchange reproduce latest --as ana
+```
+
+The reproduction is an ordinary run: its start waits for an approver, and
+twigd's admission control and guardrail decide. Only a local result is local
+evidence ([EXCHANGE.md](EXCHANGE.md)).
+
+## 13. Checklist: did you really run it on QNX?
 
 | Step | Evidence | File in `scripts/evidence.sh` output |
 |---|---|---|

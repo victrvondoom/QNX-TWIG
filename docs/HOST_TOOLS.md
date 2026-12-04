@@ -33,6 +33,22 @@ OpenAI-compatible endpoint), `FLAGSMITH_ENVIRONMENT_KEY`.
 
 The rule throughout: **AI proposes, the QNX target decides, statistics judge.**
 
+## TWIG Exchange (share, import, compare, reproduce)
+
+| Command (`python3 -m twig exchange ...`) | What it does |
+|---|---|
+| `preview EVENTS --exp ID` / `create EVENTS --exp ID [--publisher P --title T --include-raw --no-evidence --environment qemu\|board\|vm\|linux-sim]` | Show exactly what would be shared, then seal a capsule and write `<id>.twig-capsule.json`. Nothing is sent. |
+| `verify FILE` | Check a capsule (digest, chain, re-derivation, platform) without importing it. |
+| `import FILE \| GIST_URL` | Check and store someone's capsule as IMPORTED. Never runs anything. |
+| `list`, `inspect ID`, `explain ID`, `search WORDS [--flag F --source S]` | Read. |
+| `compare A B` | Dimension-by-dimension comparability, with an explanation. |
+| `compat ID --device D`, `plan ID` | What your installation is missing; the reproduction checklist. |
+| `reproduce ID --as NAME [--device D]` | Create a `reproduce` run; its start waits for an approver. |
+| `publish ID --visibility unlisted\|public --yes` | GitHub Gist (needs `TWIG_GITHUB_TOKEN`). Unlisted is **not private**. Without `--yes` it only shows what would happen. |
+| `providers` | Which transports are configured. |
+
+Details: [EXCHANGE.md](EXCHANGE.md).
+
 ## Unified console: intent → plan → approve → execute → verify → learn
 
 ```bash

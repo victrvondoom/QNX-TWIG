@@ -70,3 +70,33 @@
 - Nothing on the real-time path changes. Exchange is host-only.
 - No live GitHub publish is performed by the agent. Publishing to the user's account is the user's
   decision. The provider is tested with a mocked transport.
+
+## Results (end of mission)
+
+- Host tests: **186 passed** (82 before, plus 104 in `test_exchange.py`), under Python 3.13 locally. The
+  Exchange and system tests were also run under Python 3.12, the CI version.
+- Browser: `scripts/ui-exchange-check.sh` drives the console in headless Chromium and passes. It is also
+  the CI job `exchange-ui`. The speech API in that check is a scripted stand-in: it reports a denied
+  microphone, then "hears" a Hindi "हाँ". No real audio is used.
+- QNX: still nothing built or run on QNX. Every capsule here comes from linux-sim or the Python test double.
+
+## Defects found and fixed during the mission
+
+| Defect | Found by | Fix |
+|---|---|---|
+| A report-only capsule (`--no-evidence`) kept the ledger's classification, so its own `validate` refused it | reading `validate` while writing tests | `execution_status.source = declared_only` when no evidence is disclosed |
+| The attest step crashed when a client had no period (`summary_text` formatted `None`) | the end-to-end reproduce run | guard numeric fields |
+| A failed publish crashed in `Journal.append` (`kind` passed twice) | the CLI smoke test | rename to `error_kind` |
+| `security.redact` missed GitHub tokens longer than 36 characters, so one could leak into a capsule | privacy test | add GitHub, GitLab, AWS, Slack and private-key patterns to `_SECRET_RE` (stronger for every caller) |
+| Assistant lexicon collisions: a gist link read as *publish*; Hindi "करो" ("do") turned "compare" into *confirm* | intent tests | import checked before publish; generic words removed from confirm |
+| The assistant reply showed the text "null" | screenshot review | `replaceChildren` stringifies `null`, unlike `h()`; all calls go through a filtering `put()` |
+
+## Incident: one real request to GitHub during development
+
+- **What happened.** While smoke-testing the CLI, `exchange publish ... --yes` was run in this container.
+  The container has a `GITHUB_TOKEN` for unrelated purposes, which the provider then accepted as a
+  fallback. One POST of the public, simulated demo capsule reached `api.github.com`.
+- **Outcome.** GitHub refused it (403). **Nothing was published**, and the journal recorded
+  `capsule_publish_failed`.
+- **Fix.** The provider now reads only `TWIG_GITHUB_TOKEN`. A generic `GITHUB_TOKEN` is ignored, and a
+  test asserts this. Every test uses a mock opener.

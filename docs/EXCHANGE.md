@@ -253,6 +253,10 @@ The demo capsule for `ab-kalman` discloses 51 of 5220 ledger events (25 KB).
 `scripts/ui-exchange-check.sh` drives the console in headless Chromium. It
 also runs in CI as the `exchange-ui` job.
 
+`scripts/exchange-demo.sh` is the one-minute walkthrough from the README. Two
+installations share a capsule, and three forgeries are tried. The script fails
+if any forgery is accepted. CI runs it on every push.
+
 ## What is not done
 
 - No signatures. Authenticity rests on the transport's account attestation

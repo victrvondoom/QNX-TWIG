@@ -33,6 +33,7 @@ emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
 | TWIG Exchange: Gist transport | publish with read-back, typed failures, no token → no request, generic `GITHUB_TOKEN` ignored, 11 refused URLs, redirects, truncated raw links | Linux, **MOCK** of GitHub's API | same | pass; **never run against real GitHub** |
 | TWIG Exchange: assistant and API | 25 utterances in EN/HI/TA, confirm/cancel per language, person-bound single-use expiring actions, viewer refusals, HTTP routes and roles, CLI | Linux, simulated targets | same | pass (106 Exchange tests in total) |
 | Exchange console in a browser | dashboard, share preview → confirm (spoken Hindi "yes" through the single recogniser, scripted), denied-microphone message, download, publish disabled without a token, refused imports, compatibility → reproduce stops at approval, comparison, viewer | headless Chromium (Playwright) | `scripts/ui-exchange-check.sh` (CI job `exchange-ui`) | pass; the speech API is a scripted stand-in, not a real microphone |
+| Exchange walkthrough (two installations) | create, verify, import, explain; three forgeries refused (edited verdict, resealed verdict, simulation relabelled as QNX) | Linux, committed linux-sim evidence | `scripts/exchange-demo.sh` (CI host job) | pass; exits non-zero if any forgery is accepted |
 | Older run views in a browser | layout, EventSource reconnect with tickets | browser | manual | `node --check` only; not browser-tested |
 
 Totals: 188 pytest tests (`python3 -m pytest -q host/tests`), 2 C test

@@ -3,7 +3,9 @@
 **QNX-Twig is a runtime experimentation and safety-guardrail platform for
 QNX. It measures competing application configurations inside a live
 real-time workload and automatically rejects changes that threaten timing
-guarantees.**
+guarantees.** With **TWIG Exchange**, an engineer can send that result to a
+colleague anywhere as one file that carries its own on-target evidence. The
+colleague can check it, and reproduce it under their own guardrail.
 
 > **Evidence status, read this first.** Nothing has been compiled with `qcc`
 > or run on QNX yet, because that needs a QNX SDP 8.0 licence and a target.
@@ -24,9 +26,11 @@ guarantees.**
 | **What it is** | A supervisor (`twigd`) and a client library (`libtwig`) for QNX 8.0. They run A/B experiments *inside* a running SCHED_FIFO control loop, and roll back a variant **on the target** when it threatens the loop's deadline. A host workbench, **TwigBench**, builds, deploys, runs and judges those experiments from the hash-chained evidence ledger the target writes. |
 | **Category** | **Developer Tooling & Host Tools** (primary). Bonus target: **Best Use of QNX-Specific Technologies**. Not entered: Robotics & Medical, Low-level Software. |
 | **What is new** | Feature flags that change only at a cycle boundary. Switchback experiments driven by a QNX timer pulse. A guardrail designed to run at the real-time loop's own priority through pulse priority inheritance (to be measured on QNX). A predictive tail-risk early warning that can act before the first missed deadline. A hash-chained, host-anchored evidence ledger. |
+| **New: TWIG Exchange** | Share an experiment as an **evidence-carrying capsule**. It carries a selectively disclosed slice of the target's hash-chained ledger, so the recipient recomputes the verdict and reads where it ran (QNX or simulation) from the evidence, not from the sender's word. Edited numbers, resealed forgeries and simulations relabelled as QNX are refused. Someone else's result never becomes local evidence: reproducing it is a normal run that waits for an approver and the recipient's own guardrail. File or GitHub Gist transport; a voice or typed assistant in English, Hindi and Tamil. [Details below](#twig-exchange-share-an-experiment-with-its-evidence). |
 | **What is shown** (SIMULATION) | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 188 tests, and CI is green. |
-| **What is not shown** | Any QNX behaviour: the `qcc` build, `ClockCycles()` timing, priority inheritance, `pidin`. These are **BLOCKED** on the SDP licence. |
+| **What is not shown** | Any QNX behaviour: the `qcc` build, `ClockCycles()` timing, priority inheritance, `pidin`. These are **BLOCKED** on the SDP licence. A real GitHub Gist publish: that transport is tested against a mock only. |
 | **Check it yourself (5 min, Linux)** | `scripts/evidence.sh`, then open `results/evidence-linux-sim-*/report.html` |
+| **Check Exchange yourself (1 min, Linux)** | `scripts/exchange-demo.sh`: two people share a capsule, and three forgeries are refused |
 | **Committed rehearsal** | [`docs/evidence/sim/demo-linux-sim/`](docs/evidence/sim/demo-linux-sim/), every file of the evidence package, labelled SIMULATION |
 
 ---
@@ -207,7 +211,9 @@ This runs the full demo and evidence package, as SIMULATION. For the rest:
 - `make -C target PLATFORM=linux-sim check` runs the C unit tests;
 - `python3 -m pytest -q host/tests` runs the 188 host tests;
 - `cd host && python3 -m twig bench run all --platform linux-sim` runs
-  scenarios A–K.
+  scenarios A–K;
+- `scripts/exchange-demo.sh` runs the TWIG Exchange walkthrough (about a
+  minute).
 
 Every result says `platform: "linux-sim"`. The simulation has no priority
 inheritance, so its timings say nothing about QNX.
@@ -234,46 +240,92 @@ mid-cycle publication, app exit, unauthorised sender) are described in
 
 ## TWIG Exchange: share an experiment with its evidence
 
-An experiment can leave the machine as a **capsule**: one JSON file that
-carries a selectively disclosed slice of twigd's on-target hash chain, not
-just the result. A recipient anywhere can then:
+**The problem it solves.** Real-time results travel badly. "Kalman was 50 %
+better on my rig" arrives as a screenshot or a spreadsheet row. The recipient
+cannot tell whether the numbers were edited, whether the verdict follows from
+the data, whether it ran on QNX or in a simulation, or whether it would hold
+on their own system.
 
-- **check it** — digest, chain, and the verdict *recomputed* from the
-  disclosed ledger events. An edited number, a rewritten verdict or a
-  simulation relabelled as QNX is refused.
-- **see where it ran** — QNX, linux-sim or the test double, read from the
-  ledger, never from the publisher.
-- **compare it** with their own results. The console says when two results
-  are *not* comparable, and why.
-- **reproduce it**. This creates a normal run whose start waits for an
-  approver, under the recipient's own admission control and guardrail.
+**What Exchange does.** An experiment leaves the machine as a **capsule**:
+one JSON file that carries the evidence, not just the result. It holds a
+*selectively disclosed slice* of the hash-chained ledger that twigd wrote on
+the target: about 50 of 5,000 lines in the demo, with raw telemetry left out
+by default. The recipient's installation then:
 
-Someone else's capsule never becomes local evidence: it cannot feed a rollout
-gate, and it cannot carry trust or permissions. Trust is decided on the
-recipient's installation:
-IMPORTED → INSPECTED → COMPATIBILITY_CHECKED → REPRODUCED → LOCALLY_VALIDATED.
+| Checks | How | Refuses |
+|---|---|---|
+| the file is unchanged | SHA-256 over canonical JSON; the capsule id derives from it | any edit after sealing |
+| the evidence is consistent | recomputes the hash chain from its root to the head, with sequence numbers | an edited, dropped or reordered ledger line |
+| the verdict follows from it | re-runs the same statistics on the disclosed events | a rewritten verdict, even with the digest resealed |
+| where it ran | reads `qnx` or `linux-sim` from the ledger itself | a simulation relabelled as QNX |
+| one history per ledger | indexes disclosed lines by position | two conflicting capsules cut from one ledger |
 
-Sharing works two ways:
-- **a file**, always;
-- **a GitHub Gist link**, with `TWIG_GITHUB_TOKEN`. You must choose
-  `unlisted` (a secret gist: *not private*, anyone with the link can read it)
-  or `public` each time. The publish counts only after a read-back matches.
+**Safety authority stays local.**
+- Someone else's capsule never becomes local evidence. It cannot feed a
+  rollout gate, and it cannot carry trust or permissions.
+- Trust is decided on the recipient's installation:
+  IMPORTED → INSPECTED → COMPATIBILITY_CHECKED → REPRODUCED → LOCALLY_VALIDATED.
+- **Reproducing** a capsule creates an ordinary run. It waits for a human
+  approver, and twigd's admission control and guardrail decide on the target.
+- Nothing in a capsule is ever executed. Nothing starts, changes a flag,
+  clears a latch or deploys on its own.
 
-A voice or typed assistant (English, Hindi, Tamil) handles share, import,
-search, explain, compare and reproduce through preview → confirm → execute.
-It uses the console's single browser voice stack.
+**Honest about what is not proven.**
+- A capsule shows that its evidence is *consistent*, not who produced it.
+  There are no signatures yet.
+- The only identity signal is the transport's: GitHub reports the gist
+  owner's account.
+- Only a local reproduction shows that a result holds on your system. The
+  console answers these questions separately.
+
+### Try it (1 minute, Linux, no QNX, no network)
 
 ```bash
-cd host && python3 -m twig exchange create ../docs/evidence/sim/demo-linux-sim/events.jsonl --exp ab-kalman --publisher you
+scripts/exchange-demo.sh
 ```
 
-```bash
-cd host && python3 -m twig exchange verify tc1-*.twig-capsule.json
+Two people, each with their own installation, share the committed linux-sim
+experiment, and three forgeries are tried. Abridged real output:
+
+```
+3. anyone: verify it without importing (digest, hash chain, verdict recomputed from the evidence)
+  ok=True  integrity=ok  chain=verified  recomputed=match  ran on=linux_sim
+4. bob: import it on his own installation, then ask what it says
+  state: IMPORTED
+  ... Verdict: SHIP_TREATMENT. Platform per the ledger: SIMULATION ... not QNX.
+  This is someone else's result: it is not local evidence until you reproduce it.
+5. three forgeries, all refused
+  REFUSED (verdict edited): integrity digest does not match the content ...
+  REFUSED (verdict edited AND digest resealed): statistical_result.verdict disagrees with a
+          recomputation from the evidence (claimed KEEP_CONTROL, recomputed SHIP_TREATMENT)
+  REFUSED (simulation relabelled as QNX): capsule says source 'qnx_target' but its ledger says 'linux_sim'
 ```
 
-Design, capsule format, threat model and limits: [docs/EXCHANGE.md](docs/EXCHANGE.md).
-**Status:** tested with linux-sim evidence and simulated targets. The Gist
-transport is tested with a mock only. No capsule from QNX exists yet.
+The script ends by printing the two commands that open the recipient's
+console. There you can check compatibility and press **Reproduce**: the run
+stops at the approval card.
+
+### What else is there
+
+| | |
+|---|---|
+| **Console** (`python3 -m twig serve`, then **Exchange**) | a dashboard; share with a preview of exactly what leaves the machine; import by file, paste or gist link; a capsule page with a trust ladder and the separate questions; compatibility with a reproduction checklist; a comparison that says when two results are *not* comparable, and why |
+| **Assistant** (voice or typed; English, Hindi, Tamil) | share, publish, import, search, explain, compare, reproduce. Anything consequential is previewed and runs only after the same person says yes; the pending action is single-use and expires. Reproduction still waits for an approver. It uses the console's single browser voice stack, and listens only while the microphone button is on. |
+| **Sharing** | a file, always. A GitHub Gist link with `TWIG_GITHUB_TOKEN`: you choose `unlisted` (a secret gist, which is **not private**: anyone with the link can read it) or `public` each time, and a publish counts only after a read-back matches. Imports reach only GitHub's gist hosts over HTTPS. |
+| **Privacy** | paths, IPs, `user@host`, host and user names, and tokens are scrubbed from free text; a ledger line with sensitive content is withheld, not edited, and the chain still verifies; raw telemetry is opt-in |
+| **CLI** | `python3 -m twig exchange preview, create, verify, import, list, inspect, explain, search, compare, compat, reproduce, publish` |
+
+### Status
+
+| | |
+|---|---|
+| Capsules, import, trust lifecycle, reproduction, assistant | **verified on host**: 106 tests, using linux-sim evidence and simulated targets |
+| Console | **browser-checked** in headless Chromium (`scripts/ui-exchange-check.sh`, CI job `exchange-ui`); speech input in that check is scripted |
+| `scripts/exchange-demo.sh` | runs in CI on every push |
+| GitHub Gist transport | tested against a **mock** of GitHub's API only; nothing has been published to GitHub |
+| A capsule from a QNX target | **not yet**: it needs the SDP licence, like the rest of the QNX evidence |
+
+Capsule format, trust model, threat model and limits: [docs/EXCHANGE.md](docs/EXCHANGE.md).
 
 ## Supporting capabilities
 

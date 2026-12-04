@@ -36,6 +36,8 @@ jobs:
       # includes the C/Python EVT cross-check and TwigBench scenario A on linux-sim
       # ResourceWarning is an error: no leaked files, SQLite connections or sockets
       - run: pip install pytest && python -m pytest -q -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning host/tests
+      # the README's TWIG Exchange walkthrough, exactly as judges run it
+      - run: scripts/exchange-demo.sh
 
   twigbench-linux-sim:
     # Scenarios A-I on the simulation build. Timing on shared CI runners is

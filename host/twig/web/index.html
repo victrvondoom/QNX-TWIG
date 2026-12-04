@@ -3,25 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Twig console · QNX</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <strong>Twig</strong><span class="muted">QNX experiment &amp; operations console</span>
-  <span id="health" class="pill" role="status" aria-live="polite">connecting…</span>
-  <span id="who" class="muted"></span>
-  <button id="signout" class="ghost" hidden>Sign out</button>
+  <span class="brand"><span class="glyph" aria-hidden="true"></span><strong>TWIG</strong><span class="crumb">/ QNX experiment console</span></span>
+  <nav class="topnav" id="topnav" aria-label="Console" hidden>
+    <button id="show-home" aria-current="page">Home</button>
+    <button id="show-exchange">Exchange</button>
+    <button id="show-approvals">Approvals <span id="ap-count" class="pill">0</span></button>
+    <button id="show-graph">Knowledge graph</button>
+    <button id="show-metrics">Metrics</button>
+  </nav>
+  <span class="right">
+    <span id="health" class="pill" role="status" aria-live="polite">connecting…</span>
+    <span id="who"></span>
+    <button id="signout" class="ghost" hidden>Sign out</button>
+  </span>
 </header>
 
-<section id="login" class="card narrow" hidden aria-labelledby="login-h">
-  <h2 id="login-h">Sign in</h2>
-  <p class="muted">Paste the token printed by <code>python3 -m twig user add NAME --role approver</code>.</p>
-  <form id="login-form"><label for="token">Token</label>
-    <input id="token" type="password" autocomplete="off" required>
-    <button type="submit">Sign in</button></form>
-  <p id="login-err" class="err" role="alert"></p>
+<section id="login" class="card login" hidden aria-labelledby="login-h">
+  <div class="copy">
+    <span class="kicker">// QNX <span>·</span> Switchback experiments <span>·</span> Guardrail <span class="plus">+</span></span>
+    <h1 id="login-h" class="display">Experiment live.<br>The deadline <em>still wins.</em></h1>
+    <p class="lede">Twig measures competing configurations inside a running real-time loop on QNX, and rolls back anything that threatens its timing.</p>
+    <form id="login-form"><label for="token">Sign-in token</label>
+      <input id="token" type="password" autocomplete="off" required placeholder="from: python3 -m twig user add NAME --role approver">
+      <button type="submit">Sign in</button></form>
+    <p id="login-err" class="err" role="alert"></p>
+  </div>
+  <div class="stage" aria-hidden="true"><canvas id="field"></canvas></div>
 </section>
 
 <div id="app" class="layout" hidden>
@@ -30,28 +44,21 @@
     <ul id="runs" class="runs"><li class="muted">Loading…</li></ul>
     <h2>Online</h2>
     <ul id="presence" class="presence"></ul>
-    <h2>System</h2>
-    <ul class="links">
-      <li><button class="link" id="show-exchange">Exchange</button></li>
-      <li><button class="link" id="show-metrics">Metrics</button></li>
-      <li><button class="link" id="show-graph">Knowledge graph</button></li>
-      <li><button class="link" id="show-approvals">Approvals <span id="ap-count" class="pill">0</span></button></li>
-    </ul>
   </nav>
 
   <main id="main" tabindex="-1">
     <form id="intent" class="intent" aria-label="What do you want to do?">
+      <span class="prompt" aria-hidden="true">›</span>
       <label for="q" class="sr">What do you want to do?</label>
-      <input id="q" autocomplete="off" placeholder="e.g. is kalman better than ema?  ·  why was filter rolled back on car-17?  ·  roll out filter=kalman">
+      <input id="q" autocomplete="off" placeholder="is kalman better than ema?  ·  why was filter rolled back on car-17?  ·  roll out filter=kalman">
       <label for="lang" class="sr">Language</label>
       <select id="lang"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="ta-IN">தமிழ்</option></select>
-      <button type="button" id="mic" aria-pressed="false" title="Speak (voice)">🎤 Voice</button>
+      <button type="button" id="mic" aria-pressed="false" title="Speak (voice)">Voice</button>
       <button type="submit" id="go">Run</button>
     </form>
     <p id="voice-line" class="muted" aria-live="polite"></p>
     <p id="flash" role="alert" class="err"></p>
-    <div id="view" aria-live="polite"><div class="empty card"><h2>Start with an intent</h2>
-      <p class="muted">Type or speak. The console builds the view for what you asked: an experiment becomes a plan, an approval and a comparison; an investigation becomes incidents and a graph; a rollout becomes stages.</p></div></div>
+    <div id="view" aria-live="polite"></div>
   </main>
 
   <aside class="feed" aria-label="Live activity">
@@ -59,6 +66,11 @@
     <ol id="feed" class="feed-list"></ol>
   </aside>
 </div>
+<footer class="status" aria-label="Status">
+  <span class="led" id="foot-led">connecting</span>
+  <span class="rule">AI <b>proposes</b> · the QNX target <b>decides</b> · statistics <b>judge</b></span>
+  <span id="foot-schema"></span>
+</footer>
 <script src="app.js" type="module"></script>
 </body>
 </html>

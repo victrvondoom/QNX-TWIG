@@ -1,6 +1,7 @@
 // Twig console. Every value from the server is treated as untrusted text:
 // the DOM is built with textContent only (no innerHTML).
 import { mountExchange, exchangeUtterance, exchangeVoiceState } from './exchange.js';
+import { field, ticker } from './viz.js';
 const $ = (s) => document.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const e = tag === 'svg' || ['g', 'circle', 'line', 'text', 'title'].includes(tag)
@@ -35,21 +36,42 @@ async function api(path, opts = {}) {
 const flash = (msg) => { $('#flash').textContent = msg || ''; };
 
 // ---------------------------------------------------------------- session ---
-async function boot() {
+// Health drives the header pill and the status bar. Values only, as reported.
+async function refreshHealth() {
   const hz = await fetch('/api/health').then((r) => r.json()).catch(() => null);
-  $('#health').textContent = hz ? `${hz.devices.length} device(s) · ${hz.kill_switch ? 'KILL SWITCH ON' : 'online'}` : 'offline';
+  state.health = hz;
+  const led = $('#foot-led');
+  if (!hz) { led.className = 'led'; led.textContent = 'server unreachable'; $('#health').textContent = 'offline'; return null; }
+  const n = hz.devices.length;
+  led.className = `led ${hz.kill_switch ? '' : 'on'}`;
+  led.textContent = hz.kill_switch ? 'KILL SWITCH ON: every experiment is stopped' : `${n} target${n === 1 ? '' : 's'} attached · kill switch off`;
+  $('#foot-schema').textContent = `store schema ${hz.schema}`;
+  $('#health').classList.toggle('alarm', !!hz.kill_switch);
+  if (hz.kill_switch) $('#health').textContent = 'KILL SWITCH ON';
+  else if (!state.es || state.es.readyState !== 1) $('#health').textContent = `${n} target${n === 1 ? '' : 's'}`;
+  return hz;
+}
+// The top navigation marks the current view.
+function nav(id) { document.querySelectorAll('#topnav button').forEach((b) => b.setAttribute('aria-current', b.id === id ? 'page' : 'false')); }
+
+async function boot() {
+  await refreshHealth();
   if (!state.token) return showLogin();
   try { state.me = await api('/api/me'); } catch (e) { return showLogin(e.status === 401 ? 'That token is not valid.' : e.message); }
-  $('#login').hidden = true; $('#app').hidden = false; $('#signout').hidden = false;
+  $('#login').hidden = true; $('#app').hidden = false; $('#signout').hidden = false; $('#topnav').hidden = false;
   $('#who').textContent = `${state.me.name} · ${state.me.roles.join(', ')}`;
   $('#mic').hidden = !state.me.capabilities['ui.voice'];
   $('#show-graph').hidden = !state.me.capabilities['ui.graph'];
   if (!state.me.perms.includes('intent')) { $('#q').disabled = true; $('#go').disabled = true; $('#q').placeholder = 'Your role can view but not start work.'; }
   await Promise.all([loadRuns(), loadApprovals(), loadPresence()]);
   stream();
-  setInterval(loadPresence, 15000);
+  setInterval(() => { loadPresence(); refreshHealth(); }, 15000);
+  home();
 }
-function showLogin(msg) { $('#app').hidden = true; $('#login').hidden = false; $('#login-err').textContent = msg || ''; }
+function showLogin(msg) {
+  $('#app').hidden = true; $('#topnav').hidden = true; $('#login').hidden = false; $('#login-err').textContent = msg || '';
+  if (!state.field) state.field = field($('#field'));
+}
 $('#login-form').addEventListener('submit', (e) => { e.preventDefault(); state.token = $('#token').value.trim(); localStorage.setItem('twig.token', state.token); boot(); });
 $('#signout').addEventListener('click', () => { localStorage.removeItem('twig.token'); location.reload(); });
 
@@ -91,10 +113,10 @@ async function stream() {
     if (e.ev === 'approval_requested' && e.run === state.run) speak(t('waiting_approval'));
   };
   state.es.onerror = () => {
-    $('#health').textContent = 'reconnecting…'; state.es.close(); retry = Math.min(retry + 1, 6);
+    $('#health').textContent = 'reconnecting…'; $('#health').classList.remove('live'); state.es.close(); retry = Math.min(retry + 1, 6);
     setTimeout(stream, 500 * 2 ** retry);
   };
-  state.es.onopen = () => { retry = 0; $('#health').textContent = 'live'; };
+  state.es.onopen = () => { retry = 0; $('#health').classList.add('live'); if (!(state.health && state.health.kill_switch)) $('#health').textContent = 'live'; };
 }
 let pending = null;
 const refreshSoon = () => { clearTimeout(pending); pending = setTimeout(() => state.run && openRun(state.run, true), 250); };
@@ -111,7 +133,7 @@ async function submit(text, channel) {
   finally { $('#go').disabled = !state.me.perms.includes('intent'); }
 }
 async function openRun(id, quiet) {
-  state.run = id; state.voiceRoute = null; if (!quiet) $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Loading…'));
+  state.run = id; state.voiceRoute = null; nav(null); if (!quiet) $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Loading…'));
   try { const r = await api(`/api/runs/${id}`); render(r.view, r.run); } catch (err) { $('#view').replaceChildren(errorCard(err)); }
 }
 const errorCard = (err) => h('div', { class: 'card' }, h('h2', {}, err.status === 403 ? 'Not allowed' : 'Something went wrong'), h('p', { class: 'err' }, err.message));
@@ -204,9 +226,9 @@ function graphCard(p) {
   );
 }
 
-$('#show-graph').addEventListener('click', async () => { state.run = null; try { render({ components: [{ type: 'graph', props: { ...(await api('/api/graph')), focus: null } }] }); } catch (e) { $('#view').replaceChildren(errorCard(e)); } });
+$('#show-graph').addEventListener('click', async () => { state.run = null; state.voiceRoute = null; nav('show-graph'); try { render({ components: [{ type: 'graph', props: { ...(await api('/api/graph')), focus: null } }] }); } catch (e) { $('#view').replaceChildren(errorCard(e)); } });
 $('#show-metrics').addEventListener('click', async () => {
-  state.run = null;
+  state.run = null; state.voiceRoute = null; nav('show-metrics');
   try {
     const m = await api('/api/metrics');
     const items = [['task completion', m.task_completion_rate], ['retries', m.retries], ['dead letters', m.dead_letters], ['policy denials', m.policy_denials],
@@ -277,5 +299,45 @@ async function onUtterance(text) {
   $('#q').value = text; submit(text, 'voice');
 }
 $('#lang').addEventListener('change', () => { if (rec) { rec.stop(); } });
-mountExchange({ $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun });
+// ------------------------------------------------------------------- home ---
+// The front door: what Twig is, what you can ask, and live numbers only.
+const EXAMPLES = ['is kalman better than ema?', 'why was filter rolled back on car-17?', 'roll out filter=kalman'];
+async function home() {
+  state.run = null; state.voiceRoute = null; nav('show-home');
+  const [hz, m, xs] = await Promise.all([refreshHealth(), api('/api/metrics').catch(() => null), api('/api/exchange/summary').catch(() => null)]);
+  const n = hz ? hz.devices.length : 0, runs = m ? Object.values(m.runs).reduce((a, b) => a + b, 0) : null;
+  const waiting = m ? m.approvals_pending : null, rate = m && typeof m.task_completion_rate === 'number' ? `${Math.round(m.task_completion_rate * 100)} %` : '—';
+  const canRun = state.me.perms.includes('intent');
+  const ro = (style, k, v, alarm) => h('div', { class: `readout${alarm ? ' alarm' : ''}`, style }, k, h('b', {}, String(v)));
+  const items = [
+    { k: 'Targets attached', v: n, cls: 'good' }, { k: 'Kill switch', v: hz && hz.kill_switch ? 'ON' : 'off', cls: hz && hz.kill_switch ? 'bad' : 'good' },
+    m && { k: 'Runs', v: runs }, m && { k: 'Approvals pending', v: waiting, cls: waiting ? 'sim' : '' }, m && { k: 'Task completion', v: rate },
+    m && { k: 'Policy denials', v: m.policy_denials }, m && { k: 'Injection flags', v: m.injection_suspected, cls: m.injection_suspected ? 'bad' : '' },
+    m && { k: 'Facts (current)', v: m.kg.facts_current }, m && { k: 'Journal events', v: m.journal.n },
+    xs && { k: 'Capsules here', v: xs.counts.mine }, xs && { k: 'Capsules received', v: xs.counts.received },
+  ].filter(Boolean);
+  const stage = h('div', { class: 'stage' }, h('canvas', { 'aria-hidden': 'true' }),
+    ro('right:14px;top:16px', 'Targets attached', n),
+    ro('right:14px;top:50%', 'Kill switch', hz && hz.kill_switch ? 'ON' : 'off', hz && hz.kill_switch),
+    m ? ro('left:14px;bottom:40px', 'Approvals pending', waiting, false) : null,
+    h('p', { class: 'caption' }, 'The texture is decorative. The figures are live.'));
+  const door = (id, k, nval, d) => h('button', { class: 'door', onclick: () => $(`#${id}`).click() }, h('span', { class: 'k' }, k), h('span', { class: 'n' }, String(nval)), h('span', { class: 'd' }, d));
+  $('#view').replaceChildren(
+    h('section', { class: 'card hero frame', 'aria-label': 'Home' },
+      h('div', { class: 'copy' },
+        h('span', { class: 'kicker' }, '// ', h('b', {}, 'QNX'), ' · switchback experiments · guardrail ', h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')),
+        h('h1', { class: 'display' }, 'Ask what to try.', h('br'), 'The deadline ', h('em', {}, 'still wins.')),
+        h('p', { class: 'lede' }, 'Type or speak an intent. Twig turns it into a plan, a person approves it, the target flips the flag only at a cycle boundary, and paired statistics decide. The guardrail rolls back anything that threatens the deadline.'),
+        h('div', { class: 'chips' }, ...EXAMPLES.map((x) => h('button', { class: 'chip', disabled: !canRun, onclick: () => { $('#q').value = x; submit(x, 'text'); } }, h('span', { class: 'mono' }, '›'), x)))),
+      stage,
+      ticker(h, items, 'Live status')),
+    h('div', { class: 'doors' },
+      door('show-exchange', 'TWIG Exchange', xs ? xs.counts.mine + xs.counts.received : '—', xs ? `${xs.counts.mine} here · ${xs.counts.received} received` : 'share an experiment with its evidence'),
+      door('show-approvals', 'Approvals', waiting ?? '—', 'waiting for a person'),
+      ...(state.me.capabilities['ui.graph'] ? [door('show-graph', 'Knowledge graph', m ? m.kg.facts_current : '—', 'currently valid facts')] : []),
+      door('show-metrics', 'Metrics', m ? m.journal.n : '—', 'journal events, from the record')));
+  field(stage.querySelector('canvas'));
+}
+$('#show-home').addEventListener('click', home);
+mountExchange({ $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav });
 boot();

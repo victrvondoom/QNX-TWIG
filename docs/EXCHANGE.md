@@ -253,6 +253,25 @@ The demo capsule for `ab-kalman` discloses 51 of 5220 ledger events (25 KB).
 `scripts/ui-exchange-check.sh` drives the console in headless Chromium. It
 also runs in CI as the `exchange-ui` job.
 
+**What the console draws, and what it does not claim.** The Exchange page
+opens on a dotted globe:
+- **This installation** sits in the middle.
+- **Each arc is a stored capsule.** A received capsule arcs in from its
+  publisher; a published one arcs out to its gist link. Colour shows trust
+  here (received, validated, disagrees). A dashed line means simulation or
+  unverifiable.
+- **It is not a map.** The sphere has no continents. Each point is placed by a
+  hash of its name, never by a location, and the page says so under the globe.
+- **Live values only.** The ticker and the readouts show values from the
+  API. On the home page, the dot-matrix field behind them is decoration and is
+  labelled as such.
+
+The assistant's tactile button is the console's one microphone switch. Its
+screen shows the real state: idle, listening, thinking, waiting for your yes,
+done or refused. The stepper under it is the real safety flow: ask, preview,
+confirm (by the same person), approve (by an approver), then the target
+decides. Under `prefers-reduced-motion` nothing animates.
+
 `scripts/exchange-demo.sh` is the one-minute walkthrough from the README. Two
 installations share a capsule, and three forgeries are tried. The script fails
 if any forgery is accepted. CI runs it on every push.

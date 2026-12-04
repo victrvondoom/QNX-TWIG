@@ -5,7 +5,7 @@
 # Playwright. Screenshots land in $OUT. Needs node + playwright + chromium.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-OUT=${OUT:-$(mktemp -d)}; PORT=${PORT:-8799}
+OUT=${OUT:-$(mktemp -d)}; PORT=${PORT:-8799}; mkdir -p "$OUT"
 export TWIG_HOME="$OUT" TWIG_DB="$OUT/twig.db"; unset TWIG_GITHUB_TOKEN
 EV=docs/evidence/sim/demo-linux-sim/events.jsonl
 (cd host && python3 - "$EV" > "$OUT/tokens.txt") <<'PY'

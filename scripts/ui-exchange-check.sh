@@ -20,7 +20,9 @@ S.datasets.ingest("lab", ev, open(ev).read())
 c = C.build(ev, "guard-pf", publisher="berlin-lab", description="particle filter overran its budget")["capsule"]
 S.exchange.import_text(C.dumps_pretty(c), user=None, source={"kind": "file", "name": "from-berlin.json"})
 PY
-(cd host && python3 -m twig serve --sim 1 --port "$PORT" > "$OUT/server.log" 2>&1) & PID=$!
+if curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null; then echo "port $PORT is already serving; stop it or set PORT" >&2; exit 2; fi
+# exec: $PID is the server itself, so the trap really stops it
+(cd host && exec python3 -m twig serve --sim 1 --port "$PORT" > "$OUT/server.log" 2>&1) & PID=$!
 trap 'kill $PID 2>/dev/null || true' EXIT
 for _ in $(seq 50); do curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 0.2; done
 NODE_PATH=${NODE_PATH:-$(npm root -g)} node scripts/ui-exchange-check.js "$OUT" "http://127.0.0.1:$PORT/"

@@ -605,7 +605,7 @@ class Exchange:
     def explain(self, ref: str, user: dict | None = None) -> str:
         r = self.resolve(ref, user)
         b = r["body"]
-        ex, sr = b["experiment"], b["statistical_result"]
+        sr = b["statistical_result"]
         rb = b["measurements"].get("rollbacks") or []
         parts = [b["summary"]]
         if sr["verdict"] == "REJECT_TREATMENT_GUARDRAIL" and rb:

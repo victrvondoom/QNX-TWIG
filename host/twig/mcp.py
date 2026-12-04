@@ -36,6 +36,11 @@ STR = lambda d, optional=False: {"type": "string", "description": d, "optional":
 SPEC = {"type": "object", "description": "experiment spec: key, control, treatment, id, block_ms, blocks, washout, guard, seed"}
 
 
+
+def _verify_file(path: str) -> dict:
+    with open(path, encoding="utf-8") as f:
+        return ledger.verify(f)
+
 class Server:
     def __init__(self, target: Target | None, allow_writes: bool = False, audit: AuditLog | None = None,
                  memory: Memory | None = None, llm=None, sources: list[str] | None = None, system=None):
@@ -54,7 +59,7 @@ class Server:
         r("twig_incidents", "Diagnose incidents (rollbacks, baseline breaches, telemetry loss, restarts, tampering) "
           "in a twigd event log.", S(events=STR("path to events.jsonl")), lambda a: incident.diagnose(a["events"]))
         r("twig_verify", "Verify the SHA-256 hash chain of an event or audit log.", S(events=STR("path")),
-          lambda a: ledger.verify(open(a["events"], encoding="utf-8")))
+          lambda a: _verify_file(a["events"]))
         r("twig_memory_recall", "Prior experiment results on this fleet (optionally for one flag).",
           S(key=STR("flag key", True)), lambda a: self.memory.recall(a.get("key")))
         r("twig_decision", "Fleet-level evidence state (PROVEN/BLOCKED/CONFLICTING/UNPROVEN) for flag=value.",

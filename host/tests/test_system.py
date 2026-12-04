@@ -362,4 +362,5 @@ def test_http_api_auth_roles_conflicts_pii():
             assert b"Twig console" in x.read() and "default-src 'self'" in x.headers["Content-Security-Policy"]
     finally:
         httpd.shutdown()
+        httpd.server_close()
         S.engine.stop()

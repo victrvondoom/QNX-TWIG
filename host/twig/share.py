@@ -64,12 +64,21 @@ class FileProvider:
 
     def read(self, path: str) -> bytes:
         if not path.endswith(".json"):
-            raise ShareError("refused", "only .json capsule files are imported")
-        st = os.stat(path)
-        if st.st_size > C.MAX_BYTES:
-            raise ShareError("too_large", f"{st.st_size} bytes; the limit is {C.MAX_BYTES}")
-        with open(path, "rb") as f:
-            return f.read(C.MAX_BYTES + 1)
+            raise ShareError("refused", "only .json capsule files are accepted")
+        try:
+            st = os.stat(path)
+            if not os.path.isfile(path):
+                raise ShareError("refused", f"{os.path.basename(path)} is not a regular file")
+            if st.st_size > C.MAX_BYTES:
+                raise ShareError("too_large", f"{st.st_size} bytes; the limit is {C.MAX_BYTES}")
+            with open(path, "rb") as f:
+                return f.read(C.MAX_BYTES + 1)
+        except FileNotFoundError:
+            raise ShareError("not_found", f"no such file: {os.path.basename(path)}") from None
+        except PermissionError:
+            raise ShareError("refused", f"cannot read {os.path.basename(path)}: permission denied") from None
+        except IsADirectoryError:
+            raise ShareError("refused", f"{os.path.basename(path)} is a directory") from None
 
 
 # ------------------------------------------------------------------- gist --

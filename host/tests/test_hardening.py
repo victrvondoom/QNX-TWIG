@@ -83,6 +83,7 @@ def test_http_stream_refuses_bearer_token_in_url_and_takes_a_ticket():
         assert code(f"{base}/api/stream?ticket={ticket}")[0] == 401  # reuse refused
     finally:
         httpd.shutdown()
+        httpd.server_close()
         S.engine.stop()
 
 

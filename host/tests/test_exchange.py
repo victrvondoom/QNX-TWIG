@@ -15,7 +15,6 @@ import io
 import json
 import os
 import sys
-import tempfile
 import time
 import urllib.error
 
@@ -81,6 +80,11 @@ def finish(S, rid, u, approve=True):
         for a in pend:
             S.engine.approve(a["id"], u, approve)
     return S.engine.run(rid)
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
 
 
 def built(exp=KALMAN, path=DEMO, **kw):
@@ -400,7 +404,7 @@ def test_validated_locally_needs_a_real_target_source(tmp_path):
     ub = user(B)
     cid = B.exchange.import_text(text_of(built()), user=ub)["capsule_id"]
     # attest against the committed linux-sim evidence (as if the local run produced it)
-    ds = B.datasets.ingest("lab", DEMO, open(DEMO).read())["dataset"]
+    ds = B.datasets.ingest("lab", DEMO, read(DEMO))["dataset"]
     B.exchange.attest(cid, ds, KALMAN)
     assert B.exchange.resolve(cid)["state"] == "LOCALLY_VALIDATED"
 
@@ -413,9 +417,9 @@ def test_local_capsules_are_not_reproduced_and_imports_never_reach_memory(tmp_pa
         A.exchange.reproduce(cid, ua)
     B, _ = make(tmp_path, "b")
     ub = user(B)
-    before = open(B.memory.path).read() if os.path.exists(B.memory.path) else ""
+    before = read(B.memory.path) if os.path.exists(B.memory.path) else ""
     B.exchange.import_text(A.exchange.export(cid), user=ub)
-    after = open(B.memory.path).read() if os.path.exists(B.memory.path) else ""
+    after = read(B.memory.path) if os.path.exists(B.memory.path) else ""
     assert before == after
 
 
@@ -697,7 +701,7 @@ def test_intents_in_three_languages(text, lang, intent):
 
 def _with_dataset(S):
     """Give S a stored dataset with the demo evidence (as if it had been acquired from a target)."""
-    return S.datasets.ingest("lab", DEMO, open(DEMO).read())["dataset"]
+    return S.datasets.ingest("lab", DEMO, read(DEMO))["dataset"]
 
 
 @pytest.mark.parametrize("lang,share,yes,no", [
@@ -835,3 +839,28 @@ def test_cli_verify_and_list(tmp_path, monkeypatch, capsys):
 
 def test_lifecycle_constant_is_the_documented_order():
     assert LIFECYCLE == ["IMPORTED", "INSPECTED", "COMPATIBILITY_CHECKED", "REPRODUCED", "LOCALLY_VALIDATED"]
+
+
+def test_missing_or_unreadable_files_give_a_clear_error_not_a_traceback(tmp_path, capsys):
+    from twig.__main__ import main
+    for p in (tmp_path / "missing.json", tmp_path / "dir.json"):
+        if p.name == "dir.json":
+            p.mkdir()
+        with pytest.raises(ShareError) as e:
+            FileProvider().read(str(p))
+        assert e.value.kind in ("not_found", "refused") and str(tmp_path) not in str(e.value)
+        assert main(["exchange", "verify", str(p)]) == 1
+        out = json.loads(capsys.readouterr().out)
+        assert out["ok"] is False and out["reasons"]
+
+
+def test_not_found_messages_are_plain(tmp_path, monkeypatch, capsys):
+    from twig.__main__ import main
+    monkeypatch.setenv("TWIG_HOME", str(tmp_path))
+    monkeypatch.setenv("TWIG_DB", str(tmp_path / "t.db"))
+    assert main(["exchange", "inspect", "tc1-0000"]) == 1
+    err = json.loads(capsys.readouterr().out)["error"]
+    assert err == "not found: 'tc1-0000' matches 0 capsules"
+    S, _ = make(tmp_path, "s")
+    code, body = Api(S).handle("GET", "/api/exchange/capsules/tc1-0000", {}, {}, user(S))
+    assert code == 404 and body["error"] == "not found: 'tc1-0000' matches 0 capsules"

@@ -164,6 +164,9 @@ def _system_cmd(a, c: str, rest: list[str]) -> int:
                 time.sleep(3600)
         except KeyboardInterrupt:
             httpd.shutdown()
+            httpd.server_close()
+            S.engine.stop()
+            S.store.close()
         return 0
     if c == "user":
         if len(args) != 2 or args[0] != "add" or not o.role:
@@ -260,7 +263,7 @@ def _exchange_cmd(a, rest: list[str]) -> int:
     """twig exchange: create, share, import, compare and reproduce experiment capsules."""
     from . import capsule as C
     from .exchange import ExchangeError
-    from .share import FileProvider, GistProvider, ShareError, providers
+    from .share import FileProvider, ShareError, providers
     p = argparse.ArgumentParser(prog="twig exchange", description="TWIG Exchange: portable, evidence-carrying "
                                 "experiment capsules. Knowledge travels; safety authority stays local.")
     p.add_argument("op", nargs="?", default="list", choices=[
@@ -375,7 +378,7 @@ def _exchange_cmd(a, rest: list[str]) -> int:
         _out({"ok": False, "kind": e.kind, "error": str(e)})
         return 1
     except KeyError as e:
-        _out({"ok": False, "error": f"not found: {e}"})
+        _out({"ok": False, "error": f"not found: {e.args[0] if e.args else e}"})
         return 1
     return 0
 

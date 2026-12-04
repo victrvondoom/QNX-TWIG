@@ -263,7 +263,6 @@ class Call:
     flags: list = field(default_factory=list)
     ms: float = 0.0
     unknown: bool = False      # a write timed out: its effect may or may not have happened
-    unknown: bool = False      # a write timed out: it may or may not have happened
 
 
 class Gateway:

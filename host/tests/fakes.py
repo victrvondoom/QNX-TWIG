@@ -1,6 +1,5 @@
 """Test doubles that speak twigctl's JSON protocol. They model only what the
 host code depends on; the real rules live in target/twigd/twigd.c."""
-import json
 import random
 
 from twig.sim import CATALOG, FakeTwigctl  # noqa: F401  (moved into the package)

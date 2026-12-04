@@ -412,9 +412,10 @@ def _read_declared(evdir: str) -> tuple[dict, list[str], list[dict]]:
     p = os.path.join(evdir, "provenance.txt")
     if os.path.exists(p):
         kv = {}
-        for ln in open(p, encoding="utf-8", errors="replace"):
-            k, _, v = ln.strip().partition("=")
-            kv[k] = v
+        with open(p, encoding="utf-8", errors="replace") as f:
+            for ln in f:
+                k, _, v = ln.strip().partition("=")
+                kv[k] = v
         if kv.get("git_commit") and re.fullmatch(r"[0-9a-f]{7,40}", kv["git_commit"]):
             decl["source_commit"] = kv["git_commit"]
         if kv.get("git_dirty_files", "").isdigit():
@@ -434,7 +435,8 @@ def _read_declared(evdir: str) -> tuple[dict, list[str], list[dict]]:
             excluded.append("run id")
     u = os.path.join(evdir, "uname.txt")
     if os.path.exists(u):
-        parts = open(u, encoding="utf-8", errors="replace").read().split()
+        with open(u, encoding="utf-8", errors="replace") as f:
+            parts = f.read().split()
         if len(parts) >= 3:
             decl["os"] = f"{parts[0]} {parts[2]}"[:80]       # sysname release; nodename (parts[1]) is never taken
             if parts[0] == "QNX":
@@ -626,7 +628,7 @@ def _close(a, b, rel=1e-9) -> bool:
     if isinstance(a, dict) and isinstance(b, dict):
         return set(a) == set(b) and all(_close(a[k], b[k], rel) for k in a)
     if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(_close(x, y, rel) for x, y in zip(a, b))
+        return len(a) == len(b) and all(_close(x, y, rel) for x, y in zip(a, b, strict=True))
     return a == b
 
 

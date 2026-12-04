@@ -100,3 +100,30 @@
   `capsule_publish_failed`.
 - **Fix.** The provider now reads only `TWIG_GITHUB_TOKEN`. A generic `GITHUB_TOKEN` is ignored, and a
   test asserts this. Every test uses a mock opener.
+
+## Error sweep (after the mission)
+
+Requested: "fix all errors". CI was green, so the sweep went further: strict warnings, a linter
+(ruff: pyflakes, bugbear and pylint error rules), the C build under gcc and clang, the C tests, JS and
+shell syntax checks, the agent evals, every `twig exchange` command with good and bad input, and the
+browser check.
+
+| Error | Where | Fix |
+|---|---|---|
+| A missing or unreadable capsule file crashed `exchange verify` and `exchange import` with a traceback | `share.FileProvider.read` | typed `ShareError` (`not_found`, `refused`); the path is not echoed |
+| The MCP `twig_verify` tool opened an event log on every call and never closed it | `mcp.py` | read inside `with` |
+| Provenance, `uname.txt` and source files were opened without being closed | `capsule.py`, `debt.py` | `with` blocks |
+| SQLite connections could not be closed, and `twig serve` did not release its socket, worker or store on Ctrl-C | `store.py`, `__main__.py` | `Store.close()`; `serve` calls `server_close()`, `engine.stop()` and `store.close()` |
+| HTTP tests stopped the server loop but left the listening socket open | `test_system.py`, `test_hardening.py` | `server_close()` |
+| Tests leaked SQLite connections and files | tests | autouse fixture in `tests/conftest.py` closes every Store a test opens; `with` blocks |
+| `security.Call` declared the field `unknown` twice | `security.py` | one declaration |
+| "not found" messages showed Python's quoting (`"'tc1-…' matches 0 capsules"`) | CLI, HTTP server, assistant | use the exception's message |
+| `/api/exchange/*` relied on the outer handler for a `KeyError` | `server.py` | the route returns 404 itself |
+| `assert False` in a test (stripped by `python -O`) | `test_ops.py` | `pytest.raises` |
+| An unused variable and unused imports; a closure not bound to its loop variable (latent) | `exchange.py`, `agents.py`, `__main__.py`, `fakes.py`, `debt.py` | removed; bound by default argument |
+
+CI now runs pytest with `-W error::ResourceWarning`, so these leaks cannot come back silently.
+
+Left as they are, on purpose: 5 `zip()` calls in older modules that ruff wants marked `strict=`. Adding
+`strict=True` changes behaviour (it raises on unequal lengths) in code paths with no failing case.
+Thousands of style-only findings (magic numbers, function length) are not errors.

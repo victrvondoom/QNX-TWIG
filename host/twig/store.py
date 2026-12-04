@@ -147,6 +147,13 @@ class Store:
         r = self.one("SELECT v FROM meta WHERE k=?", (k,))
         return r["v"] if r else None
 
+    def close(self) -> None:
+        """Close the connection (idempotent). Long-lived processes keep it open."""
+        with self.lock:
+            if self.db is not None:
+                self.db.close()
+                self.db = None
+
     def backup(self, dest: str) -> str:
         with self.lock:
             out = sqlite3.connect(dest)

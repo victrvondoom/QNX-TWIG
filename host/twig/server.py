@@ -226,6 +226,8 @@ class Api:
             return 422, {"error": "; ".join(e.reasons)[:600], "reasons": e.reasons[:12]}
         except PermissionError as e:
             return 403, {"error": str(e)}
+        except KeyError as e:
+            return 404, {"error": f"not found: {e.args[0] if e.args else e}"}
 
     def _ev_visible(self, user, e) -> bool:
         if not e.get("run"):
@@ -297,7 +299,7 @@ def make_handler(api: Api):
             try:
                 code, obj = api.handle(method, u.path, query, body, self._user(query))
             except KeyError as e:
-                code, obj = 404, {"error": f"not found: {e}"}
+                code, obj = 404, {"error": f"not found: {e.args[0] if e.args else e}"}
             except Exception as e:  # noqa: BLE001 - report, never crash the server
                 api.sys.journal.append("api_error", path=u.path, error=f"{type(e).__name__}: {e}")
                 code, obj = 500, {"error": f"{type(e).__name__}: {e}"}

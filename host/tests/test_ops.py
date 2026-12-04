@@ -6,11 +6,13 @@ import random
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from fakes import FakeTwigctl  # noqa: E402
-from test_analyze import block, write  # noqa: E402
+from test_analyze import block  # noqa: E402
 from twig import debt, incident, ledger  # noqa: E402
 from twig.ledger import AuditLog  # noqa: E402
 from twig.mcp import Server  # noqa: E402
@@ -27,6 +29,16 @@ def experiment(exp="ab1", key="filter", c=0, t=1, gain=-5.0, trips=0, seed=1):
         ev += [block(exp, i, "C", 10 + rng.gauss(0, .3), 400000), block(exp, i + 1, "T", 10 + gain + rng.gauss(0, .3), 400000)]
     ev.append({"ev": "exp_end", "id": exp, "state": "aborted" if trips else "done", "reason": "", "trips": trips})
     return ev
+
+
+def read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def verify(p):
+    with open(p, encoding="utf-8") as f:
+        return ledger.verify(f)
 
 
 def chained(events):
@@ -71,13 +83,11 @@ def test_memory_improve_supersedes_and_finds_conflicts():
 
 def test_memory_refuses_tampered_evidence():
     p = chained(experiment())
-    s = open(p).read().replace('"trips":0', '"trips":9')
-    open(p, "w").write(s)
-    try:
+    s = read(p).replace('"trips":0', '"trips":9')
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(s)
+    with pytest.raises(ValueError, match="tampered"):
         mem().remember(p, "x")
-        assert False
-    except ValueError as e:
-        assert "tampered" in str(e)
 
 
 # ---------------------------------------------------------------- incident --
@@ -103,7 +113,9 @@ def test_incident_predictive_rollback_and_baseline():
 
 def test_incident_flags_tampering_and_checks_narration_citations():
     p = chained([{"t": 1, "ev": "drop", "app": "x", "lost": 1}])
-    open(p, "a").write(open(p).read().splitlines()[1] + "\n")   # replayed line
+    replay = read(p).splitlines()[1]
+    with open(p, "a", encoding="utf-8") as f:
+        f.write(replay + "\n")   # replayed line
     r = incident.diagnose(p)
     assert r["incidents"][0]["kind"] == "evidence_tampered"
 
@@ -129,7 +141,7 @@ def test_debt_worklist():
     assert ("untested_knob", "pf_particles") in kinds
     pend = next(i for i in r["items"] if i["kind"] == "rollout_pending")
     src = os.path.join(os.path.dirname(__file__), "..", "..", "target", "demo", "sensorfuse.c")
-    line = next(i for i, l in enumerate(open(src), 1) if '.key = "filter"' in l)
+    line = next(i for i, ln in enumerate(read(src).splitlines(), 1) if '.key = "filter"' in ln)
     assert pend["where"] and pend["where"][0].endswith(f"sensorfuse.c:{line}")
 
 
@@ -160,7 +172,7 @@ def test_rollout_refuses_without_evidence_and_audits():
     r = rollout(fl.devices(), "filter", "kalman", memory=mem(), audit=a, approve=lambda s: True, sleep=fl.soak)
     assert not r["ok"] and "UNPROVEN" in r["error"]
     assert all(f._flag("filter")["value"] == 0 for f in fl.fakes.values())
-    assert ledger.verify(open(a.path))["ok"]
+    assert verify(a.path)["ok"]
 
 
 def test_rollout_staged_success():
@@ -170,7 +182,7 @@ def test_rollout_staged_success():
                 approve=lambda s: seen.append(len(s["devices"])) or True, sleep=fl.soak)
     assert r["ok"] and seen == [1, 1, 6]
     assert all(f._flag("filter")["value"] == 1 for f in fl.fakes.values())
-    v = ledger.verify(open(a.path))
+    v = verify(a.path)
     assert v["ok"] and v["head"] == r["audit_head"]
 
 
@@ -217,7 +229,7 @@ def test_mcp_read_only_by_default_and_audited():
     assert r[3]["result"]["isError"] and "--allow-writes" in r[3]["result"]["content"][0]["text"]
     assert json.loads(r[4]["result"]["content"][0]["text"])["state"] == "PROVEN"
     assert r[5]["error"]["code"] == -32601
-    v = ledger.verify(open(a.path))
+    v = verify(a.path)
     assert v["ok"] and v["events"] == 4   # ledger start + 3 tool calls
 
 

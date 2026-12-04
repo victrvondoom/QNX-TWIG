@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from .kb import Index, default_index
 from .llm import LLM, LLMError, extract_json
-from .target import Spec, Target, TwigError, resolve_value
+from .target import Spec, Target, resolve_value
 
 
 @dataclass

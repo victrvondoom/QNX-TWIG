@@ -232,7 +232,7 @@ The demo capsule for `ab-kalman` discloses 51 of 5220 ledger events (25 KB).
 
 ## Tests
 
-`host/tests/test_exchange.py` has 104 tests. They cover:
+`host/tests/test_exchange.py` has 106 tests. They cover:
 - **creation:** sim and synthetic QNX-labelled ledgers, raw telemetry opt-in,
   report-only capsules;
 - **integrity:** 13 tampering cases and 8 unsafe-input cases;

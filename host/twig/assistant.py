@@ -336,7 +336,7 @@ class Assistant:
         try:
             return getattr(self, "_i_" + intent)(text, user, lang, focus)
         except KeyError as e:
-            return self._reply(intent, lang, _say("failed", lang, why=f"not found ({str(e).strip(chr(39))})"))
+            return self._reply(intent, lang, _say("failed", lang, why=f"not found ({e.args[0] if e.args else e})"))
         except (ExchangeError, C.CapsuleError) as e:
             return self._reply(intent, lang, _say("failed", lang, why="; ".join(e.reasons)[:300]))
 

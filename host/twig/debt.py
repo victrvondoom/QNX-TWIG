@@ -27,7 +27,8 @@ def scan(paths: list[str]) -> dict[str, dict]:
     texts = {}
     for f in sorted(set(files)):
         try:
-            texts[f] = open(f, encoding="utf-8", errors="replace").read().splitlines()
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                texts[f] = fh.read().splitlines()
         except OSError:
             continue
         for i, line in enumerate(texts[f]):
@@ -38,7 +39,7 @@ def scan(paths: list[str]) -> dict[str, dict]:
             vm = VARIANTS.search(window)
             variants = re.findall(r'"([^"]+)"', vm.group(1)) if vm else []
             decls[m.group(1)] = {"file": f, "line": i + 1, "variants": variants, "refs": {}}
-    for key, d in decls.items():
+    for d in decls.values():
         for v in d["variants"]:
             sym = re.compile(r"\b" + re.escape(v.upper()) + r"\b")
             d["refs"][v] = [f"{f}:{n + 1}" for f, lines in texts.items() for n, ln in enumerate(lines)
@@ -63,7 +64,7 @@ def audit(catalog: dict | None, sources: list[str], memory: Memory) -> dict:
         if f.get("owners", 1) == 0:
             add("orphan", key, "in twigd's table but no app owns it any more", "nothing reads it; drop it", loc)
         names = f.get("variants") or []
-        name = lambda v: names[v] if isinstance(v, int) and 0 <= v < len(names) else v  # noqa: E731
+        name = lambda v, names=names: names[v] if isinstance(v, int) and 0 <= v < len(names) else v  # noqa: E731
         facts = memory.recall(key)
         decided = {}
         for x in facts:

@@ -190,7 +190,7 @@ TAMPER = {
     "carries_trust": (lambda c: c.update(trust="LOCALLY_VALIDATED"), True, "cannot carry trust decisions"),
     "grants_permissions": (lambda c: c.update(permissions=["target.start"]), True, "cannot carry trust"),
     "verified_flag": (lambda c: c["execution_status"].update(verified=True), True, "cannot carry trust"),
-    "newer_format": (lambda c: c.update(schema_version=2), True, "newer than this TWIG supports"),
+    "newer_format": (lambda c: c.update(schema_version=C.VERSION + 1), True, "newer than this TWIG supports"),
     "not_a_capsule": (lambda c: c.update(schema="something-else"), True, "not a TWIG capsule"),
 }
 
@@ -864,3 +864,118 @@ def test_not_found_messages_are_plain(tmp_path, monkeypatch, capsys):
     S, _ = make(tmp_path, "s")
     code, body = Api(S).handle("GET", "/api/exchange/capsules/tc1-0000", {}, {}, user(S))
     assert code == 404 and body["error"] == "not found: 'tc1-0000' matches 0 capsules"
+
+
+# ------------------------------------------------------------------ geo -----
+def test_sourced_qnx_sites_each_carry_a_public_source():
+    from twig import geo
+    st = geo.sites()
+    assert len(st["sites"]) >= 10 and st["as_of"]
+    ids = [s["id"] for s in st["sites"]]
+    assert len(ids) == len(set(ids))
+    for s in st["sites"]:
+        assert s["source"].startswith("https://") and s["kind"] in geo.KINDS
+        assert -90 <= s["lat"] <= 90 and -180 <= s["lon"] <= 180 and geo.is_city_precision(s)
+    assert sum(s["kind"] == "headquarters" for s in st["sites"]) == 1
+
+
+def test_land_mask_puts_known_places_on_land_and_oceans_in_water():
+    import base64
+    from twig import geo
+    d = geo.land()
+    bits, w = base64.b64decode(d["bits"]), d["width"]
+
+    def on_land(lat, lon):
+        x, y = int((lon + 180) / d["resolution_deg"]), int((90 - lat) / d["resolution_deg"])
+        n = y * w + x
+        return bool((bits[n >> 3] >> (7 - (n & 7))) & 1)
+    r = d["resolution_deg"]                          # coastal cities (Shanghai) can sit in a sea cell at 0.5 deg
+    for s in geo.sites()["sites"]:                  # every QNX site is on land, or one cell from it
+        assert any(on_land(s["lat"] + dy * r, s["lon"] + dx * r) for dy in (-1, 0, 1) for dx in (-1, 0, 1)), s["id"]
+    inland = [s["id"] for s in geo.sites()["sites"] if on_land(s["lat"], s["lon"])]
+    assert len(inland) >= len(geo.sites()["sites"]) - 2
+    for lat, lon in ((0, -140), (-40, 80), (30, -40), (-60, -120)):   # Pacific, Indian, Atlantic, Southern
+        assert not on_land(lat, lon)
+    assert 0.25 < d["land_fraction"] < 0.32
+
+
+def test_place_is_validated_and_rounded_to_city_precision():
+    from twig.geo import GeoError, place
+    p = place({"label": "  Berlin   lab ", "lat": "52.5200", "lon": 13.40495})
+    assert p == {"label": "Berlin lab", "lat": 52.5, "lon": 13.4}
+    for bad in ({"label": "", "lat": 1, "lon": 1}, {"label": "x", "lat": 91, "lon": 0},
+                {"label": "x", "lat": 0, "lon": -181}, {"label": "x", "lat": "north", "lon": 0},
+                {"label": "x", "lat": float("nan"), "lon": 0}, {"label": "x", "lat": True, "lon": 0}, "Berlin"):
+        with pytest.raises(GeoError):
+            place(bad)
+
+
+def test_installation_site_needs_an_approver_and_is_journaled(tmp_path):
+    S, _ = make(tmp_path)
+    api = Api(S)
+    ana, vic = user(S), user(S, "vic", ("viewer",))
+    code, g = api.handle("GET", "/api/geo", {}, {}, vic)
+    assert code == 200 and g["here"] is None and len(g["sites"]) >= 10 and "land" not in g
+    assert "land" in api.handle("GET", "/api/geo", {"land": "1"}, {}, vic)[1]
+    assert api.handle("GET", "/api/geo", {}, {}, None)[0] == 401
+    assert api.handle("POST", "/api/geo/here", {}, {"site": "munich"}, vic)[0] == 403
+    assert api.handle("POST", "/api/geo/here", {}, {"site": "atlantis"}, ana)[0] == 422
+    assert api.handle("POST", "/api/geo/here", {}, {"label": "x", "lat": 200, "lon": 0}, ana)[0] == 422
+    code, r = api.handle("POST", "/api/geo/here", {}, {"site": "munich"}, ana)
+    assert code == 200 and r["here"]["site"] == "munich" and r["here"]["lat"] == 48.1
+    assert api.handle("GET", "/api/geo", {}, {}, vic)[1]["here"]["label"].startswith("Munich")
+    code, r = api.handle("POST", "/api/geo/here", {}, {"label": "Chennai", "lat": 13.0827, "lon": 80.2707}, ana)
+    assert r["here"] == {**r["here"], "label": "Chennai", "lat": 13.1, "lon": 80.3}
+    kinds = [e["ev"] for e in S.journal.since(0, None, 500)]
+    assert kinds.count("site_set") == 2
+    assert api.handle("POST", "/api/geo/here", {}, {"clear": True}, ana)[1] == {"here": None}
+    assert "site_cleared" in [e["ev"] for e in S.journal.since(0, None, 500)]
+    assert S.journal.verify()["ok"]
+
+
+def test_capsule_location_is_opt_in_city_precision_sealed_and_declared(tmp_path):
+    plain = built()
+    assert "location" not in plain["publisher"] and plain["schema_version"] == 1    # still readable by older TWIGs
+    c = built(location={"label": "Chennai /home/ana", "lat": 13.08271, "lon": 80.27076})
+    loc = c["publisher"]["location"]
+    assert c["schema_version"] == 2
+    v1 = copy.deepcopy(c)                            # a location under a v1 label is refused
+    v1["schema_version"] = 1
+    v1["integrity"]["digest"] = C.digest_of(v1)
+    v1["capsule_id"] = "tc1-" + v1["integrity"]["digest"][:24]
+    with pytest.raises(C.CapsuleError, match="needs capsule format v2"):
+        C.validate(v1)
+    assert (loc["lat"], loc["lon"]) == (13.1, 80.3) and "/home" not in loc["label"] and "declared" in loc["note"]
+    assert C.validate(C.parse(text_of(c)))["integrity"] == "ok"
+    assert any(r[0] == "declared location" and "Chennai" in r[1] for r in C.preview(c)["shared"])
+    moved = copy.deepcopy(c)                         # sealed: moving it breaks the digest
+    moved["publisher"]["location"]["lat"] = 52.5
+    with pytest.raises(C.CapsuleError, match="digest"):
+        C.validate(moved)
+    precise = copy.deepcopy(c)                       # a hand-made, finer location is refused even if resealed
+    precise["publisher"]["location"]["lat"] = 13.08271
+    precise["integrity"]["digest"] = C.digest_of(precise)
+    precise["capsule_id"] = "tc1-" + precise["integrity"]["digest"][:24]
+    with pytest.raises(C.CapsuleError, match="city precision"):
+        C.validate(precise)
+    with pytest.raises(C.CapsuleError, match="location"):
+        built(location={"label": "x", "lat": 95, "lon": 0})
+
+
+def test_share_here_uses_the_installation_site_and_the_map_shows_declared_origins(tmp_path):
+    A, _ = make(tmp_path, "a")
+    B, _ = make(tmp_path, "b")
+    api_a, api_b = Api(A), Api(B)
+    ana, bob = user(A), user(B, "bob")
+    code, r = api_a.handle("POST", "/api/exchange/preview", {}, {"exp": KALMAN, "location": "here"}, ana)
+    assert code == 422 and "no site" in r["error"]
+    api_a.handle("POST", "/api/geo/here", {}, {"site": "hanover"}, ana)
+    cid = A.exchange.create(user=ana, path=DEMO, exp=KALMAN, location=A.geo.here())["capsule_id"]
+    card = A.exchange.card(A.exchange._row(cid))
+    assert card["location"]["label"].startswith("Hanover") and card["location"]["lat"] == 52.4
+    imp = B.exchange.import_text(A.exchange.export(cid, ana), user=bob, source={"kind": "upload", "name": "x"})
+    g = api_b.handle("GET", "/api/geo", {}, {}, bob)[1]
+    got = {c["id"]: c for c in g["capsules"]}
+    assert got[imp["capsule_id"]]["origin"] == "imported" and got[imp["capsule_id"]]["location"]["lon"] == 9.7
+    trust = {t["q"]: t["a"] for t in B.exchange.detail(imp["capsule_id"], bob)["trust"]}
+    assert "cannot verify" in trust["Where the publisher says they are"]

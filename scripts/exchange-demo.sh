@@ -23,8 +23,9 @@ TWIG_HOME="$W/alice" python3 -m twig exchange preview "$EV" --exp ab-kalman --pu
   | j "'  ' + d['execution'] + '\n  ' + dict(d['shared'])['ledger lines disclosed'] + ' ledger lines disclosed; raw telemetry ' + dict(d['shared'])['raw per-window telemetry']"
 
 step "2. alice: create the capsule (one JSON file; nothing is sent anywhere)"
+#    --location is opt-in: a city she declares, rounded to 0.1 degree, shown to recipients as declared
 TWIG_HOME="$W/alice" python3 -m twig exchange create "$EV" --exp ab-kalman --publisher alice --out "$CAP" \
-  | j "'  ' + d['capsule_id'] + '  ->  ' + d['exported']"
+  --location "Chennai@13.08,80.27" | j "'  ' + d['capsule_id'] + '  ->  ' + d['exported']"
 
 step "3. anyone: verify it without importing (digest, hash chain, verdict recomputed from the evidence)"
 python3 -m twig exchange verify "$CAP" \

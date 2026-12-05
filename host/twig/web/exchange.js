@@ -2,7 +2,7 @@
 // builder (textContent only, never innerHTML), one API client, and the single
 // voice stack (one recogniser, one speak()). Every value from the server,
 // and above all every field of someone else's capsule, is rendered as text.
-import { globe, ticker } from './viz.js';
+import { worldMap, ticker } from './viz.js';
 
 let X; // { $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav }
 const LADDER = ['IMPORTED', 'INSPECTED', 'COMPATIBILITY_CHECKED', 'REPRODUCED', 'LOCALLY_VALIDATED'];
@@ -23,7 +23,7 @@ const UI = {
 };
 const u = (k) => (UI[X.lang()] || UI['en-IN'])[k];
 const can = (p) => X.state.me.perms.includes(p);
-const ex = { focus: null, summary: null, devices: [], pending: null, lastCapsule: null, base: 'idle', stage: 'ask', timer: 0 };
+const ex = { focus: null, summary: null, devices: [], pending: null, lastCapsule: null, base: 'idle', stage: 'ask', timer: 0, geo: null };
 
 export function mountExchange(helpers) {
   X = helpers;
@@ -54,10 +54,10 @@ function download(filename, text) {
 export async function openExchange(note) {
   view(X.h('div', { class: 'card muted' }, 'Loading Exchange…'));
   try {
-    const [s, devs] = await Promise.all([X.api('/api/exchange/summary'), X.api('/api/exchange/devices')]);
-    ex.summary = s; ex.devices = devs;
+    const [s, devs, geo] = await Promise.all([X.api('/api/exchange/summary'), X.api('/api/exchange/devices'), X.api('/api/geo?land=1')]);
+    ex.summary = s; ex.devices = devs; ex.geo = geo;
     const c = s.counts;
-    const net = network(s);
+    const net = mapPanel(geo);
     view(
       X.h('section', { class: 'card hero frame', 'aria-label': 'TWIG Exchange' },
         X.h('div', { class: 'copy' },
@@ -68,12 +68,16 @@ export async function openExchange(note) {
             X.h('button', { onclick: () => scrollTo('Share an experiment') }, 'Share an experiment'),
             X.h('button', { class: 'ghost', onclick: () => scrollTo('Import a capsule') }, 'Import a capsule'),
             X.h('button', { class: 'ghost', onclick: () => { const i = X.$('#x-say'); if (i) { i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus({ preventScroll: true }); } } }, 'Ask why')),
-          X.h('div', { class: 'legend', style: 'margin-top:18px' },
-            X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:#ff6b1f' }), 'received'),
-            X.h('span', {}, X.h('i', { class: 'line dash', style: 'border-color:#ff6b1f' }), 'simulation / unverifiable'),
-            X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:#8be3a6' }), 'validated here'),
-            X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:#ff5d5d' }), 'reproduction disagrees'),
-            X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:#b69cff' }), 'published link'))),
+          X.h('div', { class: 'legend', style: 'margin-top:18px', 'aria-label': 'Map legend' },
+            X.h('span', {}, X.h('i', { class: 'site-hq' }), 'QNX HQ'),
+            X.h('span', {}, X.h('i', { class: 'site-office' }), 'QNX office'),
+            X.h('span', {}, X.h('i', { class: 'site-lab' }), 'lab'),
+            X.h('span', {}, X.h('i', { class: 'site-eng' }), 'engineering centre'),
+            X.h('span', {}, X.h('i', { class: 'here' }), 'this installation'),
+            X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:var(--shared,#f4ebe1)' }), 'received, not yet reproduced'),
+            X.h('span', {}, X.h('i', { class: 'line dash', style: 'border-color:var(--shared,#f4ebe1)' }), 'simulation / unverifiable'),
+            X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:var(--qnx-coral,#ff443a)' }), 'validated here'),
+            X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:var(--bad,#8c62ff)' }), 'reproduction disagrees'))),
         net.stage,
         ticker(X.h, [
           { k: 'Capsules here', v: c.mine, cls: 'good' }, { k: 'Received', v: c.received }, { k: 'Need reproduction', v: c.needs_reproduction },
@@ -85,6 +89,7 @@ export async function openExchange(note) {
         ['Validated locally', c.validated_locally, 'good'], ['From QNX ledgers', c.qnx], ['Simulated / unverifiable', c.simulated, 'sim']]
         .map(([l, v, k]) => X.h('div', { class: `tile ${k || ''}` }, X.h('div', { class: 'v' }, String(v)), X.h('div', { class: 'l' }, l)))),
       note ? X.h('p', { class: 'ok', role: 'status' }, note) : null,
+      net.panel,
       assistantCard(),
       shareCard(s),
       importCard(),
@@ -95,39 +100,90 @@ export async function openExchange(note) {
   } catch (e) { view(card('TWIG Exchange', err(e))); }
 }
 
-// The network: this installation in the middle, one arc per real relation.
-// Received capsules arrive from their publisher; published capsules leave
-// towards their link. Positions come from a hash of the name: not geography.
-function network(s) {
+// The map. Real coastlines, the public QNX sites (each with its source), this
+// installation where an approver placed it, and one arc per received capsule
+// whose publisher declared a location. A capsule without a declared location
+// is listed beside the map, never drawn at an invented place. The view polls
+// /api/geo while it is on screen, so new capsules, reproductions and a moved
+// site appear without a reload.
+function mapPanel(geo) {
   const canvas = X.h('canvas', {});
   const labels = X.h('div', { class: 'globe-labels' });
-  const readout = X.h('div', { class: 'readout', style: 'left:12px;top:12px', hidden: true, 'aria-live': 'polite' });
-  const nodes = [];
-  const byPub = new Map();
-  for (const c of s.received) { if (!byPub.has(c.publisher)) byPub.set(c.publisher, []); byPub.get(c.publisher).push(c); }
-  for (const [pub, caps] of byPub) {
-    const states = caps.map((c) => c.state), sim = caps.every((c) => c.simulated);
-    const state = states.includes('REPRODUCTION_DISAGREES') ? 'disagrees' : states.includes('LOCALLY_VALIDATED') ? 'validated' : 'imported';
-    nodes.push({ kind: 'remote', label: pub, small: caps.length > 1 ? String(caps.length) : null, state, simulated: sim, dir: 'in',
-      aria: `${pub}: ${plural(caps.length, 'received capsule')}. Open`, onclick: () => openCapsule(caps[0].id),
-      sub: `${pub} → here · ${plural(caps.length, 'capsule')} · ${sim ? 'simulation / unverifiable' : 'QNX ledger'} · ${state === 'imported' ? 'not yet reproduced' : state === 'validated' ? 'validated here' : 'reproduction disagrees'}` });
-  }
-  const byVis = new Map();
-  for (const c of s.mine) for (const p of c.published || []) { const k = p.visibility || 'link'; if (!byVis.has(k)) byVis.set(k, []); byVis.get(k).push(c); }
-  for (const [vis, caps] of byVis) {
-    nodes.push({ kind: 'gist', label: `gist · ${vis}`, small: caps.length > 1 ? String(caps.length) : null, state: 'gist', simulated: caps.every((c) => c.simulated), dir: 'out',
-      aria: `${plural(caps.length, 'capsule')} published as ${vis} gist links. Open`, onclick: () => openCapsule(caps[0].id),
-      sub: `here → GitHub gist (${vis}${vis === 'unlisted' ? ': not private' : ''}) · ${plural(caps.length, 'capsule')}` });
-  }
-  const mine = s.counts.mine;
-  const stage = X.h('div', { class: 'stage' },
-    X.h('div', { role: 'img', 'aria-label': `Exchange network: this installation holds ${plural(mine, 'capsule')} of its own and has received ${plural(s.counts.received, 'capsule')} from ${plural(byPub.size, 'publisher')}.` }),
-    canvas, labels, readout,
-    nodes.length ? null : X.h('p', { class: 'net-empty' }, 'No capsule received or published yet'),
-    X.h('p', { class: 'caption' }, 'Each point is placed by a hash of its name — not a location. Every arc is a stored capsule.'));
+  const readout = X.h('div', { class: 'readout', style: 'left:12px;top:12px;white-space:pre-line;text-transform:none;line-height:1.45', hidden: true, 'aria-live': 'polite' });
+  const saved = localStorage.getItem('twig.map.mode') === 'flat' ? 'flat' : 'globe';
+  const modeBtn = (m, text) => X.h('button', { type: 'button', class: 'ghost', 'aria-pressed': String(saved === m), 'data-mode': m,
+    onclick: (e) => { localStorage.setItem('twig.map.mode', m); tools.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); map && map.setMode(m); } }, text);
+  const tools = X.h('div', { class: 'map-tools', role: 'group', 'aria-label': 'Map view', style: 'position:absolute;right:12px;top:12px;z-index:2' }, modeBtn('globe', 'Globe'), modeBtn('flat', 'Flat'));
+  const summary = X.h('div', { role: 'img' });
+  const empty = X.h('p', { class: 'net-empty' });
+  const caption = X.h('p', { class: 'caption' });
+  const stage = X.h('div', { class: 'stage map' }, summary, canvas, labels, readout, tools, empty, caption);
+  const tray = X.h('div', {}), here = X.h('div', {}), sites = X.h('div', {});
+  const panel = card('On the map', X.h('div', { class: 'map-panel' }, here, tray, sites));
+  let map = null, timer = 0, sig = '';
+
+  const fill = (g) => {
+    const recv = g.capsules.filter((c) => c.origin === 'imported'), placed = recv.filter((c) => c.location), unplaced = recv.filter((c) => !c.location);
+    const cities = new Set(g.sites.map((x) => `${x.city}|${x.country}`)).size;
+    summary.setAttribute('aria-label', `World map. ${plural(g.sites.length, 'public QNX site')} in ${plural(cities, 'city', 'cities')}. ` +
+      `This installation: ${g.here ? g.here.label : 'not set'}. ${plural(placed.length, 'received capsule')} with a declared location${g.here ? ', each drawn as an arc to here' : ''}; ${unplaced.length} without one.`);
+    empty.textContent = !recv.length ? 'No capsule received yet' : placed.length && !g.here ? 'Set where this installation is to draw arcs' : '';
+    empty.hidden = !empty.textContent;
+    caption.textContent = `Land: Natural Earth · ${g.sites.length} QNX sites from public pages, as of ${g.sites_as_of} · capsule origins are declared by publishers, never verified`;
+    // where this installation is
+    const hereText = g.here ? `${g.here.label} (${g.here.lat}, ${g.here.lon})${g.here.site_name ? ` · ${g.here.site_name}` : ''}` : 'not set';
+    if (can('approve')) {
+      const sel = X.h('select', { 'aria-label': 'Place this installation at' }, X.h('option', { value: '' }, 'a QNX site…'),
+        ...g.sites.map((x) => X.h('option', { value: x.id, selected: g.here && g.here.site === x.id ? true : null }, `${x.city}, ${x.country} — ${x.name}`)),
+        X.h('option', { value: '_custom' }, 'another city…'));
+      const lab = X.h('input', { placeholder: 'city', maxlength: 60, 'aria-label': 'City' });
+      const lat = X.h('input', { placeholder: 'lat', inputmode: 'decimal', size: 6, 'aria-label': 'Latitude' });
+      const lon = X.h('input', { placeholder: 'lon', inputmode: 'decimal', size: 6, 'aria-label': 'Longitude' });
+      const custom = X.h('span', { class: 'row', hidden: true }, lab, lat, lon);
+      sel.addEventListener('change', () => { custom.hidden = sel.value !== '_custom'; });
+      const msg = X.h('span', { class: 'muted', role: 'status' });
+      const send = (body) => X.api('/api/geo/here', { method: 'POST', body: JSON.stringify(body) })
+        .then(() => refresh(true)).catch((e) => { msg.textContent = e.message; });
+      put(here, X.h('h3', {}, 'Where is this installation?'),
+        X.h('p', { class: 'muted' }, `Now: ${hereText}. You can set this because you are an approver. It is shown to everyone signed in here and is offered (opt-in) as the location when someone shares a capsule. City precision only; recorded in the journal.`),
+        X.h('div', { class: 'row' }, sel, custom,
+          X.h('button', { type: 'button', onclick: (ev) => busy(ev.currentTarget, sel.value === '_custom' ? send({ label: lab.value, lat: lat.value, lon: lon.value }) : sel.value ? send({ site: sel.value }) : Promise.resolve(msg.textContent = 'choose a site or a city')) }, 'Set'),
+          g.here ? X.h('button', { type: 'button', class: 'ghost', onclick: (ev) => busy(ev.currentTarget, send({ clear: true })) }, 'Clear') : null, msg));
+    } else {
+      put(here, X.h('h3', {}, 'Where is this installation?'), X.h('p', { class: 'muted' }, `${hereText}. An approver sets this.`));
+    }
+    // capsules that cannot be placed
+    put(tray, X.h('h3', {}, 'Received without a location'),
+      unplaced.length ? X.h('div', { class: 'tray' }, ...unplaced.map((c) => X.h('button', { type: 'button', class: 'chip', onclick: () => openCapsule(c.id) },
+        `${c.publisher} · ${c.app || c.title}`, X.h('span', { class: 'mono' }, ` ${c.id.slice(0, 12)}`))))
+        : X.h('p', { class: 'muted' }, recv.length ? 'Every received capsule declares a location.' : 'Nothing received yet.'),
+      X.h('p', { class: 'notice' }, 'A publisher may leave the location out. Such capsules are not drawn on the map: TWIG never guesses a place.'));
+    // the sourced sites
+    put(sites, X.h('details', {}, X.h('summary', {}, `Public QNX sites (${g.sites.length}) — sources`),
+      X.h('ul', { class: 'site-list' }, ...g.sites.map((x) => X.h('li', {},
+        X.h('button', { type: 'button', class: 'linkish', onclick: () => { map && map.focus(x.lat, x.lon); stage.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, `${x.name}`),
+        X.h('span', { class: 'muted' }, ` ${x.city}, ${x.country} · ${x.kind}${x.note ? ` · ${x.note}` : ''} · `),
+        X.h('a', { href: x.source, target: '_blank', rel: 'noopener noreferrer' }, new URL(x.source).host)))),
+      X.h('p', { class: 'notice' }, g.sites_about)));
+  };
+  const key = (g) => JSON.stringify([g.here, g.capsules.map((c) => [c.id, c.state, c.location, (c.published || []).length])]);
+  const refresh = async (force) => {
+    try {
+      const g = await X.api('/api/geo');
+      const k = key(g);
+      if (!force && k === sig) return;
+      sig = k; ex.geo = { ...g, land: geo.land };
+      fill(g); if (map) map.update(g);
+    } catch { /* the next poll retries; the map keeps its last good data */ }
+  };
+  fill(geo); sig = key(geo);
   return {
-    stage,
-    start: () => globe(canvas, labels, { home: { label: 'This installation', small: mine ? String(mine) : null, aria: `This installation: ${plural(mine, 'capsule')} of its own` }, nodes }, { h: X.h, readout }),
+    stage, panel,
+    start: () => {
+      map = worldMap(canvas, labels, geo, { h: X.h, readout, mode: saved, onOpen: (id) => openCapsule(id) });
+      clearInterval(ex.mapTimer);
+      ex.mapTimer = timer = setInterval(() => { if (!canvas.isConnected) { clearInterval(timer); return; } if (!document.hidden) refresh(false); }, 15000);
+    },
   };
 }
 
@@ -178,8 +234,20 @@ async function sharePreview(e) {
   const desc = X.h('input', { placeholder: 'what were you testing? (optional; paths, hosts, IPs and secrets are removed)', maxlength: 300, 'aria-label': 'Description' });
   const env = X.h('select', { 'aria-label': 'Where you ran it' }, ...[['', 'environment: from the ledger'], ['qemu', 'QEMU'], ['board', 'board'], ['vm', 'VM'], ['linux-sim', 'linux-sim']].map(([v, l]) => X.h('option', { value: v }, l)));
   const raw = X.h('input', { type: 'checkbox', id: 'x-raw' });
+  // Location is opt-in and off by default. "here" is the site an approver set;
+  // a typed city is the publisher's own statement. Both are rounded to 0.1
+  // degree by the server and shown to recipients as declared, never verified.
+  const g = ex.geo || await X.api('/api/geo').catch(() => ({ here: null }));
+  const where = X.h('select', { 'aria-label': 'Location to share' }, X.h('option', { value: '' }, 'location: not shared'),
+    g.here ? X.h('option', { value: 'here' }, `this installation: ${g.here.label}`) : null, X.h('option', { value: '_custom' }, 'a city I type…'));
+  const wl = X.h('input', { placeholder: 'city', maxlength: 60, 'aria-label': 'City to declare' });
+  const wa = X.h('input', { placeholder: 'lat', inputmode: 'decimal', size: 6, 'aria-label': 'Latitude to declare' });
+  const wo = X.h('input', { placeholder: 'lon', inputmode: 'decimal', size: 6, 'aria-label': 'Longitude to declare' });
+  const wcustom = X.h('span', { class: 'row', hidden: true }, wl, wa, wo);
+  where.addEventListener('change', () => { wcustom.hidden = where.value !== '_custom'; });
+  const loc = () => (where.value === 'here' ? 'here' : where.value === '_custom' ? { label: wl.value, lat: wa.value, lon: wo.value } : undefined);
   const out = X.h('div', {});
-  const opts = () => ({ dataset: e.dataset, exp: e.exp, publisher: pub.value, title: title.value || undefined, description: desc.value, environment: env.value || undefined, include_raw: raw.checked });
+  const opts = () => ({ dataset: e.dataset, exp: e.exp, publisher: pub.value, title: title.value || undefined, description: desc.value, environment: env.value || undefined, include_raw: raw.checked, location: loc() });
   const show = async () => {
     try {
       const p = await X.api('/api/exchange/preview', { method: 'POST', body: JSON.stringify(opts()) });
@@ -201,6 +269,8 @@ async function sharePreview(e) {
     X.h('h1', { class: 'xh' }, 'Preview exactly what leaves this machine.'),
     X.h('p', { class: 'muted' }, 'Raw per-window telemetry is off by default. Nothing is stored or sent until you create the capsule, and creating it sends nothing either.'),
     X.h('div', { class: 'form' }, X.h('label', {}, 'Pseudonym ', pub), X.h('label', {}, 'Title ', title), X.h('label', {}, 'Description ', desc), X.h('label', {}, 'Environment ', env),
+      X.h('label', {}, 'Location ', where), wcustom,
+      X.h('p', { class: 'notice' }, g.here ? 'Optional. Shared at city precision and labelled “declared, not verified” for recipients; it lets their map draw an arc from you.' : 'Optional. An approver can set where this installation is on the Exchange map; until then you can type a city. Shared at city precision, labelled “declared, not verified”.'),
       X.h('label', { for: 'x-raw', class: 'opt' }, raw, ' include raw per-window telemetry (larger, more revealing)')),
     X.h('div', { class: 'row' }, X.h('button', { class: 'ghost', onclick: show }, 'Preview again'), X.h('button', { class: 'ghost', onclick: () => openExchange() }, 'Back')), out));
   show();

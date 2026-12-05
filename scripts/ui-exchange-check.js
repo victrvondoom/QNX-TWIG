@@ -28,13 +28,30 @@ const B = process.argv[3] || 'http://127.0.0.1:8799/';
   console.log('home doors:', (await page.$$eval('.door', (d) => d.map((x) => x.innerText.replace(/\n/g, ' ')))).join(' | '));
   await shot('0-home');
   await page.click('#show-exchange');
-  await page.waitForSelector('text=TWIG Exchange'); await page.waitForSelector('.gl:not(.home)'); await page.waitForTimeout(400);
+  await page.waitForSelector('text=TWIG Exchange'); await page.waitForSelector('button.gl'); await page.waitForTimeout(600);
   assert((await page.getAttribute('#show-exchange', 'aria-current')) === 'page', 'exchange marked current');
-  // the network globe draws, and shows exactly one label per real publisher
+  // the map: real land, the sourced QNX sites, one origin per DECLARED location, none invented
   const lit = await page.$eval('.hero .stage canvas', (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
-  assert(lit > 10000, 'globe canvas has drawn pixels: ' + lit);
-  const pubs = await page.$$eval('button.gl', (b) => b.map((x) => x.textContent));
-  assert(pubs.length === 1 && pubs[0] === 'berlin-lab', 'one publisher label: ' + pubs.join(','));
+  assert(lit > 10000, 'map canvas has drawn pixels: ' + lit);
+  const geo = await page.evaluate(() => fetch('/api/geo', { headers: { Authorization: 'Bearer ' + localStorage.getItem('twig.token') } }).then((r) => r.json()));
+  assert(geo.sites.length >= 10 && geo.sites.every((x) => x.source.startsWith('https://')), 'sourced QNX sites: ' + geo.sites.length);
+  const origins = (await page.$$eval('button.gl', (b) => b.map((x) => x.textContent))).sort();
+  assert(origins.join() === 'Berlin,Chennai', 'one origin label per declared location: ' + origins.join(','));
+  assert((await page.$$eval('.tray button', (b) => b.map((x) => x.textContent))).some((t) => t.startsWith('anon-bench')), 'capsule without a location is listed, not placed');
+  assert((await page.textContent('.net-empty')).includes('Set where this installation is'), 'no arcs until this installation is placed');
+  assert((await page.$$('.here-label')).length === 0, 'no here marker before an approver sets it');
+  assert((await page.$$eval('.site-list li', (l) => l.length)) === geo.sites.length, 'every site listed with its source');
+  // an approver places this installation at a QNX site; the map updates in place
+  await page.selectOption('select[aria-label="Place this installation at"]', 'ottawa-hq');
+  await page.click('section[aria-label="On the map"] button:text-is("Set")');
+  await page.waitForSelector('.here-label'); await page.waitForTimeout(500);
+  assert((await page.textContent('.here-label')).includes('Ottawa'), 'here marker at the chosen site');
+  assert(await page.isHidden('.net-empty'), 'arcs drawn once here is set');
+  const lit2 = await page.$eval('.hero .stage canvas', (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 200 && d[i + 1] < 140) n++; return n; });
+  console.log('coral-ish pixels after placing here:', lit2);
+  await page.click('.map-tools button:text-is("Flat")'); await page.waitForTimeout(900); await shot('1b-map-flat');
+  assert((await page.getAttribute('.map-tools button:text-is("Flat")', 'aria-pressed')) === 'true', 'flat view pressed');
+  await page.click('.map-tools button:text-is("Globe")'); await page.waitForTimeout(700);
   assert((await page.getAttribute('#x-mic', 'data-state')) === 'idle', 'device idle at start');
   await shot('1-dashboard');
   const tiles = await page.$$eval('.tile', (t) => t.map((x) => x.innerText.replace('\n', ' ')));
@@ -87,10 +104,12 @@ const B = process.argv[3] || 'http://127.0.0.1:8799/';
   // viewer: read-only
   await page.evaluate((t) => localStorage.setItem('twig.token', t), vic); await page.goto(B);
   await page.click('#show-exchange'); await page.waitForSelector('text=Your role can read capsules but not import them');
+  assert(!(await page.$('select[aria-label="Place this installation at"]')), 'viewer cannot place the installation');
+  assert((await page.textContent('section[aria-label="On the map"]')).includes('An approver sets this'), 'viewer sees who sets the site');
   console.log('viewer read-only ok');
   // reduced motion: no animation anywhere, the page still works
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.evaluate((t) => localStorage.setItem('twig.token', t), ana); await page.goto(B);
-  await page.click('#show-exchange'); await page.waitForSelector('.gl:not(.home)');
+  await page.click('#show-exchange'); await page.waitForSelector('button.gl');
   const anim = await page.$eval('.ticker .track', (e) => getComputedStyle(e).animationName);
   assert(anim === 'none', 'ticker still while reduced motion: ' + anim); console.log('reduced motion: ticker animation', anim);
   const unexpected = errors.filter((e) => !/status of (400|422)/.test(e)); assert(!unexpected.length, 'console errors: ' + unexpected.join(' | '));

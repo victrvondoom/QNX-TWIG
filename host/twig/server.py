@@ -47,6 +47,8 @@ class Api:
             return 401, {"error": "sign in with a token from `twig user add`"}
         self.presence[user["name"]] = time.time()
         can = lambda p: S.identity.can(user, p)  # noqa: E731
+        if path in ("/api/geo", "/api/geo/here"):
+            return self._geo(method, path, query, body, user, can)
         if path.startswith("/api/exchange/"):
             return self._exchange(method, path[len("/api/exchange/"):], query, body, user, can)
         m = re.fullmatch(r"/api/runs/([\w-]+)(/\w+)?", path)
@@ -146,6 +148,27 @@ class Api:
                 return 200, {"kill_switch": bool(body.get("on"))}
         return 404, {"error": "no such endpoint"}
 
+    def _geo(self, method, path, query, body, user, can):
+        """The Exchange map. Reading it needs only a signed-in user. Saying
+        where this installation is needs 'approve': it is shown to everyone
+        and offered as the location of capsules shared from here."""
+        from .geo import GeoError
+        G = self.sys.geo
+        if method == "GET" and path == "/api/geo":
+            return 200, G.view(self.sys.exchange.search(user), with_land=query.get("land") == "1")
+        if method == "POST" and path == "/api/geo/here":
+            if not can("approve"):
+                return 403, {"error": "only an approver can say where this installation is"}
+            try:
+                if body.get("clear") is True:
+                    G.clear_here(user["id"])
+                    return 200, {"here": None}
+                return 200, {"here": G.set_here({k: body.get(k) for k in ("site", "label", "lat", "lon")},
+                                                user["id"])}
+            except GeoError as e:
+                return 422, {"error": str(e)}
+        return 405 if path == "/api/geo" else 404, {"error": "no such endpoint"}
+
     def _exchange(self, method, sub, query, body, user, can):
         """TWIG Exchange. Reads need 'read'; creating, importing, publishing and
         reproducing need 'intent' (the same permission that starts any work).
@@ -198,10 +221,10 @@ class Api:
                 return 403, {"error": "your role cannot create, import, publish or reproduce capsules"}
             if sub == "preview":
                 return 200, X.preview(dataset=body.get("dataset"), exp=str(body.get("exp", "")),
-                                      **_share_opts(body))["preview"]
+                                      **_share_opts(body, S.geo))["preview"]
             if sub == "capsules":
                 return 201, X.create(user=user, dataset=body.get("dataset"), exp=str(body.get("exp", "")),
-                                     **_share_opts(body))
+                                     **_share_opts(body, S.geo))
             if sub == "import":
                 if body.get("url"):
                     return 201, X.import_url(str(body["url"])[:500], user=user)
@@ -236,14 +259,26 @@ class Api:
         return not r or r["scope"] in user["scopes"]
 
 
-def _share_opts(body: dict) -> dict:
+def _share_opts(body: dict, geo=None) -> dict:
+    """Share options from a request. `location` is opt-in: "here" means this
+    installation's site (an approver set it), or the publisher gives
+    {label, lat, lon}. Anything else, or nothing, shares no location."""
     env = body.get("environment")
+    loc = body.get("location")
+    if loc == "here":
+        here = geo.here() if geo else None
+        if not here:
+            from .exchange import ExchangeError
+            raise ExchangeError("this installation has no site yet: an approver sets it on the Exchange map")
+        loc = here
+    loc = {k: loc.get(k) for k in ("label", "lat", "lon")} if isinstance(loc, dict) else None
     return {"title": (str(body["title"])[:120] if body.get("title") else None),
             "publisher": str(body.get("publisher") or "anonymous")[:40],
             "description": str(body.get("description") or "")[:300],
             "environment": env if env in ("qemu", "board", "vm", "linux-sim") else None,
             "include_raw": body.get("include_raw") is True,
-            "include_evidence": body.get("include_evidence") is not False}
+            "include_evidence": body.get("include_evidence") is not False,
+            "location": loc}
 
 
 def make_handler(api: Api):

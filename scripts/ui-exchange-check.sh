@@ -17,8 +17,14 @@ S = System()
 print(S.identity.add_user("ana", ["approver"]))
 print(S.identity.add_user("vic", ["viewer"]))
 S.datasets.ingest("lab", ev, open(ev).read())
-c = C.build(ev, "guard-pf", publisher="berlin-lab", description="particle filter overran its budget")["capsule"]
-S.exchange.import_text(C.dumps_pretty(c), user=None, source={"kind": "file", "name": "from-berlin.json"})
+# SYNTHETIC test data: three received capsules built from the same linux-sim
+# evidence. Two publishers declare a city (opt-in, shown as declared); one
+# declares none, so the map must list it and not place it anywhere.
+for exp, pub, loc in (("ab-kalman", "chennai-dev", {"label": "Chennai", "lat": 13.08, "lon": 80.27}),
+                      ("ab-kalman", "anon-bench", None),
+                      ("guard-pf", "berlin-lab", {"label": "Berlin", "lat": 52.52, "lon": 13.40})):
+    c = C.build(ev, exp, publisher=pub, description="particle filter overran its budget", location=loc)["capsule"]
+    S.exchange.import_text(C.dumps_pretty(c), user=None, source={"kind": "file", "name": f"from-{pub}.json"})
 PY
 if curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null; then echo "port $PORT is already serving; stop it or set PORT" >&2; exit 2; fi
 # exec: $PID is the server itself, so the trap really stops it

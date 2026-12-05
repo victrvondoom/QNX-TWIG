@@ -88,7 +88,7 @@ async function loadApprovals() {
   try { const a = await api('/api/approvals'); $('#ap-count').textContent = a.length; return a; } catch { return []; }
 }
 async function loadPresence() {
-  try { const p = await api('/api/presence'); $('#presence').replaceChildren(...p.map((n) => h('li', {}, '● ', n))); } catch { /* shown via health */ }
+  try { const p = await api('/api/presence'); $('#presence').replaceChildren(...p.map((n) => h('li', {}, n))); } catch { /* shown via health */ }
 }
 
 // ------------------------------------------------------------------ stream ---

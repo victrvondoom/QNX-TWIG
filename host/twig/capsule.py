@@ -58,7 +58,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import twig_analyze as ta  # noqa: E402
 
 SCHEMA = "twig-experiment-capsule"
-VERSION = 1
+VERSION = 2          # v2 adds the optional publisher.location; a capsule without one is still written as v1
 MAX_BYTES = 2 * 1024 * 1024          # a capsule is a document, not a telemetry dump
 MAX_DEPTH = 24
 ANALYSER = "twig_analyze/1"
@@ -447,9 +447,15 @@ def _read_declared(evdir: str) -> tuple[dict, list[str], list[dict]]:
 
 def build(events_path: str, exp_id: str, *, title: str | None = None, publisher: str = "anonymous",
           description: str = "", environment: str | None = None, include_raw: bool = False,
-          include_evidence: bool = True, now: float | None = None, declared: dict | None = None) -> dict:
+          include_evidence: bool = True, now: float | None = None, declared: dict | None = None,
+          location: dict | None = None) -> dict:
     """Build (and seal) a capsule from a twigd events.jsonl. Returns
-    {"capsule": ..., "preview": ...}; nothing is stored or sent."""
+    {"capsule": ..., "preview": ...}; nothing is stored or sent.
+
+    `location` ({label, lat, lon}) is opt-in: the publisher's own statement of
+    where they are, rounded to city precision (0.1 degree) and scrubbed. It is
+    sealed with the rest, so it cannot change in transit, but it is never
+    verified: recipients see it as declared."""
     st = os.stat(events_path)
     if st.st_size > 512 * 1024 * 1024:
         raise CapsuleError("events file larger than 512 MiB")
@@ -468,6 +474,12 @@ def build(events_path: str, exp_id: str, *, title: str | None = None, publisher:
     a, b = span
     keep, e = _disclose(lines, a, b, exp_id, include_raw)
     removed: list[dict] = []
+    if location:
+        from .geo import GeoError, place
+        try:
+            location = place(location, lambda t: scrub(t, "publisher.location", removed))
+        except GeoError as e:
+            raise CapsuleError(f"location: {e}") from None
     withheld = []
     for i in sorted(keep):
         if i != a and sensitive(lines[i]):
@@ -487,12 +499,14 @@ def build(events_path: str, exp_id: str, *, title: str | None = None, publisher:
     title = scrub(title or f"{ex['control']} versus {ex['treatment']} ({ex['flag']}) on {d['workload']['application']}",
                   "title", removed)
     c = {
-        "schema": SCHEMA, "schema_version": VERSION,
+        "schema": SCHEMA, "schema_version": 2 if location else 1,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now or time.time())),
         "title": title[:120],
         "summary": summary_text(d, decl),
         "publisher": {"pseudonym": scrub(publisher or "anonymous", "publisher", removed)[:40] or "anonymous",
-                      "note": "a self-chosen name; not verified by TWIG"},
+                      "note": "a self-chosen name; not verified by TWIG",
+                      **({"location": {**location, "note": "declared by the publisher, city precision; not verified"}}
+                         if location else {})},
         "source": {**d["source"], "provenance": "ledger",
                    "declared": {k: (scrub(v, f"declared.{k}", removed) if isinstance(v, str) else v)
                                 for k, v in decl.items()}},
@@ -558,6 +572,8 @@ def preview(c: dict) -> dict:
             ["platform, twigd version, guardrail settings", "from the ledger"],
             ["workload: app, priority, period, budget", "from the ledger"],
             ["experiment spec and statistics", "from the ledger, recomputable by the recipient"],
+            ["declared location", (lambda L: f"{L['label']} ({L['lat']}, {L['lon']}), city precision"
+                                   if L else "not shared")(c["publisher"].get("location"))],
             ["declared environment", ", ".join(sorted((c["source"].get("declared") or {}).keys())) or "none"],
             ["binary SHA-256", str(len(c["evidence"].get("binary_hashes") or []))],
             ["ledger lines disclosed", f"{sum(1 for e in ent if 'line' in e)} of {ch.get('length', 0)}"
@@ -585,7 +601,10 @@ CAPSULE_SCHEMA = schema.obj(
     capsule_id={"type": "string", "pattern": ID_RE.pattern},
     created_at={"type": "string", "pattern": r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"},
     title={"type": "string", "minLength": 1, "maxLength": 120}, summary={"type": "string", "maxLength": 600},
-    publisher=schema.obj(["pseudonym"], pseudonym={"type": "string", "minLength": 1, "maxLength": 40}, note=_S),
+    publisher=schema.obj(["pseudonym"], pseudonym={"type": "string", "minLength": 1, "maxLength": 40}, note=_S,
+                         location=schema.obj(["label", "lat", "lon"], label={"type": "string", "minLength": 1,
+                                             "maxLength": 60}, lat={"type": "number", "minimum": -90, "maximum": 90},
+                                             lon={"type": "number", "minimum": -180, "maximum": 180}, note=_S)),
     source=schema.obj(["classification", "provenance"], platform=_SN, classification={"type": "string",
                       "enum": list(SOURCE_TEXT)}, twigd_version=_SN, proto=_I, cycles_per_sec=_N,
                       provenance={"type": "string", "enum": ["ledger", "declared"]},
@@ -676,6 +695,12 @@ def validate(c: dict) -> dict:
     errs = schema.errors(c, CAPSULE_SCHEMA)
     if errs:
         raise CapsuleError(errs[:12])
+    loc = c["publisher"].get("location")
+    if loc and v < 2:
+        raise CapsuleError("publisher.location needs capsule format v2")
+    if loc and any(round(loc[k], 1) != loc[k] for k in ("lat", "lon")):
+        raise CapsuleError("publisher.location is finer than city precision (0.1 degree): refused to protect the "
+                           "publisher; TWIG never shares a location more precise than a city")
     d = digest_of(c)
     if c["integrity"]["digest"] != d:
         raise CapsuleError("integrity digest does not match the content: the capsule was modified after it was sealed")

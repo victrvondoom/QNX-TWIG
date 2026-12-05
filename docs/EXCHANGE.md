@@ -200,6 +200,7 @@ refused with "capsule format vN is newer than this TWIG supports".
 | Section | Content | Provenance |
 |---|---|---|
 | `title`, `summary`, `publisher.pseudonym` | scrubbed free text | publisher |
+| `publisher.location` (optional, v2) | `{label, lat, lon}`: a city the publisher chose to declare, rounded to 0.1° (about 11 km) | publisher, **declared, never verified** |
 | `source` | platform, classification, twigd version, proto, clock rate | **ledger**; `declared` holds allowlisted publisher declarations (commit, architecture, compiler, OS release, QNX version, environment) |
 | `workload` | application, priority, period, budget, window size | ledger |
 | `guardrail` | the guard and tail-risk settings twigd ran with | ledger |
@@ -212,6 +213,12 @@ refused with "capsule format vN is newer than this TWIG supports".
 | `capsule_id`, `integrity` | digest over everything else | builder |
 
 The demo capsule for `ab-kalman` discloses 51 of 5220 ledger events (25 KB).
+
+**Format versions.** A capsule without a location is written as v1, exactly
+as before, so older TWIG installations still read it. A capsule that declares
+a location is written as v2. An older installation refuses it with "capsule
+format v2 is newer than this TWIG supports: upgrade TWIG to read it". A v1
+capsule that carries a location, or a location finer than 0.1°, is refused.
 
 ## Threat model
 
@@ -253,15 +260,34 @@ The demo capsule for `ab-kalman` discloses 51 of 5220 ledger events (25 KB).
 `scripts/ui-exchange-check.sh` drives the console in headless Chromium. It
 also runs in CI as the `exchange-ui` job.
 
-**What the console draws, and what it does not claim.** The Exchange page
-opens on a dotted globe:
-- **This installation** sits in the middle.
-- **Each arc is a stored capsule.** A received capsule arcs in from its
-  publisher; a published one arcs out to its gist link. Colour shows trust
-  here (received, validated, disagrees). A dashed line means simulation or
-  unverifiable.
-- **It is not a map.** The sphere has no continents. Each point is placed by a
-  hash of its name, never by a location, and the page says so under the globe.
+**What the map draws, and what it does not claim.** The Exchange page opens
+on a world map. It can be shown as a globe or flat; the two views morph.
+Every point on it comes from stored data, and there are only three kinds:
+
+| Point | Where it comes from | What it means |
+|---|---|---|
+| **QNX sites** | `host/twig/geo/qnx_sites.json`: 13 QNX / BlackBerry QNX offices, labs and engineering centres in 11 cities, each with the public page that states it (mostly qnx.software/en/contact), checked 2026-12-04 | Reference only. TWIG has no connection to these sites. Two entries come from press material and are marked as possibly outdated. |
+| **This installation** | Set by an approver in the console (`POST /api/geo/here`) or with `twig geo set SITE_ID\|"CITY@LAT,LON" --as NAME`; stored in the store and journaled | Where the people running this installation say it is. Nothing is drawn until someone sets it; it is never guessed. |
+| **Capsule origins** | `publisher.location` inside a received capsule | Where the publisher *declared* they were, at city precision. It is sealed, so it cannot change in transit, but TWIG cannot verify it. The capsule's trust panel says so. |
+
+- **Arcs.** An arc runs only from a declared origin to this installation.
+  Colour shows trust here: sand for received, coral for validated here, purple
+  for "reproduction disagrees". A dashed arc means simulation or unverifiable.
+- **No invented positions.** A received capsule without a declared location
+  is listed beside the map, under "Received without a location". It is not
+  drawn. Before an approver places this installation, no arcs are drawn and
+  the map says so.
+- **Land.** The coastlines are Natural Earth 1:50m land (public domain),
+  rasterised once by `scripts/gen-land-mask.js` into a 0.5° bitmask
+  (`host/twig/geo/land.json`, 43 KB). At that resolution a coastal city can
+  fall in a sea cell (Shanghai does); its pin is still drawn at its real
+  coordinates.
+- **Live.** While the map is on screen it re-reads `/api/geo` every 15 s. A new
+  capsule, a reproduction result or a moved installation appears without a
+  reload. Hovering a point shows its details; the site list gives each source.
+- **Sharing a location is opt-in.** The share form and `twig exchange create
+  --location` offer "not shared" (the default), "this installation", or a
+  typed city. The preview shows the location before anything is created.
 - **Live values only.** The ticker and the readouts show values from the
   API. On the home page, the dot-matrix field behind them is decoration and is
   labelled as such.
@@ -284,4 +310,6 @@ if any forgery is accepted. CI runs it on every push.
 - No capsule from a QNX target exists yet: that needs the SDP licence
   (QNX_TARGET_VERIFICATION.md).
 - The `explain` text is English-only.
+- The QNX site list is a snapshot of public pages, refreshed by hand. TWIG
+  does not fetch it at run time.
 - Equivocation detection only sees capsules this installation has imported.

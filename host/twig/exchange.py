@@ -293,7 +293,9 @@ class Exchange:
                 "chain": a.get("chain"), "rederived": a.get("rederived"), "created": r["created"],
                 "updated": r["updated"], "attested_owner": next((s.get("owner") for s in r["sources"] or [] if s.get("owner")), None),
                 "reproduction": r["reproduction"], "published": r["published"],
-                "budget_us": b["workload"].get("budget_us"), "period_us": b["workload"].get("period_us")}
+                "budget_us": b["workload"].get("budget_us"), "period_us": b["workload"].get("period_us"),
+                "location": (lambda L: {k: L[k] for k in ("label", "lat", "lon")} if L else None)(
+                    b["publisher"].get("location"))}
 
     def detail(self, cid: str, user: dict | None = None) -> dict:
         r = self._row(cid)
@@ -326,6 +328,9 @@ class Exchange:
                                              "guarantee the measurement is honest)" if att else
                                              "unknown: no transport attested an identity; the pseudonym is self-chosen"),
              "level": "info"},
+            {"q": "Where the publisher says they are", "a": (
+                f"{b['publisher']['location']['label']}: declared by the publisher at city precision; TWIG cannot "
+                "verify it" if b["publisher"].get("location") else "not shared"), "level": "info"},
             {"q": "Authenticity of the measurement", "a": "not provable from a capsule: only a local reproduction "
                                                         "can show it holds on your system", "level": "warn"},
             {"q": "Reproduced on this installation", "a": "this is local evidence" if local else (

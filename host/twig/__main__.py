@@ -30,6 +30,8 @@ TWIG Exchange (portable, evidence-carrying experiment capsules):
   exchange list | inspect ID | explain ID | search WORDS | compare A B | compat ID --device D
   exchange reproduce ID --as NAME [--device D]     a guarded local run (approval + twigd admission)
   exchange publish ID --visibility unlisted|public --yes   (needs TWIG_GITHUB_TOKEN; unlisted is not private)
+  exchange create ... --location here|"CITY@LAT,LON"   opt-in, city precision, shown as declared
+  geo sites | geo here | geo set SITE_ID|"CITY@LAT,LON" --as APPROVER | geo clear --as APPROVER
 Unified system (one store: $TWIG_HOME/twig.db; fleet: $TWIG_FLEET or --target):
   serve [--port 8765] [--sim N]                web console + API + worker (--sim: N simulated targets)
   user add NAME --role viewer|operator|approver|admin
@@ -259,6 +261,53 @@ def _system_cmd(a, c: str, rest: list[str]) -> int:
     return 2
 
 
+def _parse_place(text: str) -> dict:
+    """ "CITY@LAT,LON" -> {label, lat, lon} (validated by geo.place)."""
+    from .geo import GeoError, place
+    label, at, coords = text.rpartition("@")
+    lat, comma, lon = coords.partition(",")
+    if not at or not comma:
+        raise GeoError('write a place as "CITY@LAT,LON", e.g. "Berlin@52.5,13.4"')
+    return place({"label": label, "lat": lat, "lon": lon})
+
+
+def _geo_cmd(a, rest: list[str]) -> int:
+    """twig geo: the sourced QNX sites and where this installation is."""
+    from . import geo
+    p = argparse.ArgumentParser(prog="twig geo")
+    p.add_argument("op", nargs="?", default="here", choices=["sites", "here", "set", "clear"])
+    p.add_argument("args", nargs="*")
+    p.add_argument("--as", dest="who")
+    o = p.parse_args(rest)
+    if o.op == "sites":
+        st = geo.sites()
+        _out({"as_of": st["as_of"], "about": st["about"],
+              "sites": [{k: s[k] for k in ("id", "name", "city", "country", "kind", "source")} for s in st["sites"]]})
+        return 0
+    S = _system(a)
+    if o.op == "here":
+        _out({"here": S.geo.here()})
+        return 0
+    if not o.who:
+        sys.exit(f"twig geo {o.op} needs --as NAME (an approver)")
+    user = _who(S, o.who)
+    if not S.identity.can(user, "approve"):
+        sys.exit("only an approver can say where this installation is")
+    try:
+        if o.op == "clear":
+            S.geo.clear_here(user["id"])
+            _out({"here": None})
+        else:
+            if not o.args:
+                sys.exit('twig geo set SITE_ID | "CITY@LAT,LON" --as NAME   (site ids: twig geo sites)')
+            arg = o.args[0]
+            _out({"here": S.geo.set_here({"site": arg} if "@" not in arg else _parse_place(arg), user["id"])})
+    except geo.GeoError as e:
+        _out({"ok": False, "error": str(e)})
+        return 1
+    return 0
+
+
 def _exchange_cmd(a, rest: list[str]) -> int:
     """twig exchange: create, share, import, compare and reproduce experiment capsules."""
     from . import capsule as C
@@ -276,6 +325,8 @@ def _exchange_cmd(a, rest: list[str]) -> int:
     p.add_argument("--publisher", default="anonymous", help="the pseudonym recipients will see")
     p.add_argument("--description", default="")
     p.add_argument("--environment", help="declared: qemu | board | vm | linux-sim (where you ran it)")
+    p.add_argument("--location", help='opt-in: "here" (this installation\'s site) or "CITY@LAT,LON"; '
+                   "rounded to 0.1 degree and shown to recipients as declared, never verified")
     p.add_argument("--qnx-version")
     p.add_argument("--arch")
     p.add_argument("--include-raw", action="store_true", help="also disclose per-window telemetry (off by default)")
@@ -311,6 +362,14 @@ def _exchange_cmd(a, rest: list[str]) -> int:
     opts = dict(title=o.title, publisher=o.publisher, description=o.description, environment=o.environment,
                 include_raw=o.include_raw, include_evidence=not o.no_evidence, declared=decl)
     try:
+        if o.location:
+            from .geo import GeoError
+            try:
+                opts["location"] = S.geo.here() if o.location == "here" else _parse_place(o.location)
+            except GeoError as e:
+                raise ExchangeError(f"--location: {e}") from None
+            if not opts["location"]:
+                raise ExchangeError("--location here: this installation has no site yet (twig geo set ...)")
         if o.op == "list":
             s = X.sections(user)
             _out({"counts": s["counts"], "mine": s["mine"], "received": s["received"]})
@@ -397,6 +456,8 @@ def main(argv=None) -> int:
     try:
         if c == "exchange":
             return _exchange_cmd(a, rest)
+        if c == "geo":
+            return _geo_cmd(a, rest)
         if c == "bench":
             from . import bench
             return bench.main(rest)

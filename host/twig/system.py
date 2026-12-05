@@ -97,6 +97,8 @@ class System:
         self.ui = Composer(self)
         from .exchange import Exchange
         self.exchange = Exchange(self)
+        from .geo import Geo
+        self.geo = Geo(self.store, self.journal)
         from .assistant import Assistant
         self.assistant = Assistant(self)
         self._llm = llm

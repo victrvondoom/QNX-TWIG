@@ -136,3 +136,43 @@ def run_story(events: list[dict]) -> list[dict]:
                         "from": actor, "to": TARGET})
             prev = TARGET
     return out
+
+
+# ------------------------------------------------------------- procedures ---
+# The landing page's "walk the loop" reads the real procedures, so it cannot
+# drift from what the engine runs. Only the shape is public: step ids, agents,
+# skills, dependencies and the gates. Arguments (device names, request text,
+# capsule ids) never leave the server; placeholders are used to build the
+# lists and then dropped.
+PROCEDURE_KINDS = {
+    "experiment": ("Ask a question", "is kalman better than ema?", {}),
+    "rollout": ("Roll out a proven change", "roll out filter=kalman", {"key": "filter", "value": "kalman"}),
+    "investigate": ("Investigate an incident", "why was filter rolled back?", {}),
+    "reproduce": ("Reproduce someone else's result", "reproduce a capsule", {"capsule": "capsule"}),
+}
+
+
+# Skills that change what a target runs, and skills that only read from one.
+TARGET_WRITES = {"target.start", "rollout.stage", "rollout.revert"}
+TARGET_READS = {"target.flags", "target.flag", "exp.wait", "data.acquire", "rollout.check"}
+FLEET = [f"d{i}" for i in range(8)]     # a placeholder fleet, so a rollout stages 1 %, 25 %, 100 % as it would
+
+
+def touches_target(skill: str) -> bool:
+    """A step whose skill acts on, or reads from, a target device."""
+    return skill.startswith("target.") or skill in TARGET_WRITES or skill in TARGET_READS
+
+
+def procedures() -> list[dict]:
+    from .workflow import procedure      # imported here: workflow pulls in the engine's dependencies
+    out = []
+    for kind, (title, example, slots) in PROCEDURE_KINDS.items():
+        steps = procedure(kind, example, dict(slots), list(FLEET), None)
+        out.append({"kind": kind, "title": title, "example": example, "steps": [
+            {"id": s["id"], "agent": s["agent"], "role": ROLES.get(s["agent"], ""), "skill": s["skill"],
+             "deps": list(s["deps"]), "approval": bool(s["args"].get("_approval")),
+             "target": touches_target(s["skill"]), "changes_target": s["skill"] in TARGET_WRITES,
+             "standby": bool(s["args"].get("_standby")), "judge": s["skill"] in JUDGE_SKILLS,
+             "gate": s["args"].get("_require", "") if isinstance(s["args"].get("_require"), str) else ""}
+            for s in steps]})
+    return out

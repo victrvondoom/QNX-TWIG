@@ -6,6 +6,7 @@ const assert = (c, m) => { if (!c) { console.error('ASSERT FAILED:', m); process
 const fs = require('fs');
 const SP = process.argv[2]; const [ana, vic] = fs.readFileSync(SP + '/tokens.txt', 'utf8').trim().split('\n');
 const B = process.argv[3] || 'http://127.0.0.1:8799/';
+const U = (p) => new URL(p, B).href;
 (async () => {
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true });
@@ -20,10 +21,39 @@ const B = process.argv[3] || 'http://127.0.0.1:8799/';
   const page = await ctx.newPage();
   const errors = []; page.on('console', (m) => m.type() === 'error' && errors.push(m.text())); page.on('pageerror', (e) => errors.push(String(e)));
   const shot = async (n) => { const t = await page.innerText('main'); for (const w of ['null', 'undefined', 'NaN', '[object']) if (t.includes(w)) assert(false, `stray '${w}' on ${n}: ` + t.slice(t.indexOf(w) - 60, t.indexOf(w) + 20)); await page.screenshot({ path: `${SP}/${n}.png`, fullPage: true }); };
-  await page.goto(B); await page.fill('#token', ana); await page.click('#login-form button');
-  await page.waitForSelector('.doors .door');
-  // signed in: the sign-in panel must really be gone (a CSS display rule once overrode [hidden])
-  assert(!(await page.isVisible('#login')), 'sign-in panel hidden after sign-in');
+  // the landing page: public, no console on it, and the loop is the engine's real procedure
+  await page.goto(U('/')); await page.waitForSelector('.lanes .cell');
+  assert(!(await page.$('#topnav')) && !(await page.$('#login-form')), 'landing carries neither the console nor the sign-in form');
+  assert((await page.getAttribute('#cta-main', 'href')) === '/login', 'landing sends a visitor to sign in');
+  const procs = await page.evaluate(() => fetch('/api/procedures').then((r) => r.json()));
+  const exp = procs.find((x) => x.kind === 'experiment');
+  const cols = exp.steps.length + exp.steps.filter((x) => x.approval).length;
+  assert((await page.$$('.lanes .cell')).length === cols, `one cell per step plus one per approval (${cols})`);
+  assert((await page.$$('.lanes .cell.person')).length === 1 && (await page.textContent('.lanes .cell.person')).includes('start'), 'the only person gate in an experiment is before start');
+  await page.click('.loop-tabs button:has-text("Roll out")'); await page.waitForTimeout(200);
+  assert((await page.textContent('.lanes')).includes('gate'), 'rollout shows the evidence gate');
+  console.log('landing ok:', procs.map((x) => `${x.kind} ${x.steps.length}`).join(', '));
+  // the console is gated: no token sends the visitor to sign in, and back to the same view after
+  await page.goto(U('/console#/cast')); await page.waitForURL(/\/login\?next=/);
+  assert(new URL(page.url()).searchParams.get('next') === '/console#/cast', 'sign-in remembers the view: ' + page.url());
+  await page.fill('#token', 'not-a-token'); await page.click('#login-go'); await page.waitForSelector('#login-err:has-text("not valid")');
+  assert((await page.evaluate(() => localStorage.getItem('twig.token'))) === null, 'a refused token is not stored');
+  await page.fill('#token', ana); await page.click('#login-go'); await page.waitForURL(/\/console#\/cast$/); await page.waitForSelector('.cn');
+  assert((await page.getAttribute('#show-cast', 'aria-current')) === 'page', 'came back to the cast');
+  // "next" can only ever be the console: another site falls back to it
+  await page.goto(U('/login?next=https://evil.example/x')); await page.waitForSelector('#signed-in:not([hidden])');
+  assert((await page.getAttribute('#continue', 'href')) === '/console', 'no open redirect');
+  console.log('gate ok');
+  await page.goto(U('/console')); await page.waitForSelector('.doors .door');
+  assert(new URL(page.url()).hash === '#/home', 'home has its own address');
+  // an unknown view falls back to home without trapping Back; views add history entries
+  await page.goto(U('/console#/no-such-view')); await page.waitForSelector('.doors .door');
+  assert(new URL(page.url()).hash === '#/home', 'unknown view replaced by home: ' + page.url());
+  await page.click('#show-cast'); await page.waitForSelector('.cn'); assert(new URL(page.url()).hash === '#/cast', 'cast address');
+  await page.goBack(); await page.waitForSelector('.doors .door'); assert(new URL(page.url()).hash === '#/home', 'Back returns to home');
+  await page.goBack(); await page.waitForTimeout(400);
+  assert(!/no-such-view/.test(page.url()), 'Back leaves instead of returning to the bad address: ' + page.url());
+  await page.goto(U('/console')); await page.waitForSelector('.doors .door');
   assert((await page.getAttribute('#show-home', 'aria-current')) === 'page', 'home marked current');
   console.log('home doors:', (await page.$$eval('.door', (d) => d.map((x) => x.innerText.replace(/\n/g, ' ')))).join(' | '));
   await shot('0-home');
@@ -134,18 +164,18 @@ const B = process.argv[3] || 'http://127.0.0.1:8799/';
   assert((await page.getAttribute('html', 'data-contrast')) === 'more', 'contrast remembered');
   await page.click('#contrast'); assert((await page.getAttribute('html', 'data-contrast')) === null, 'contrast back to standard'); console.log('contrast ok');
   // viewer: read-only
-  await page.evaluate((t) => localStorage.setItem('twig.token', t), vic); await page.goto(B);
+  await page.evaluate((t) => localStorage.setItem('twig.token', t), vic); await page.goto(U('/console'));
   await page.click('#show-exchange'); await page.waitForSelector('text=Your role can read capsules but not import them');
   assert(!(await page.$('select[aria-label="Place this installation at"]')), 'viewer cannot place the installation');
   assert((await page.textContent('section[aria-label="On the map"]')).includes('An approver sets this'), 'viewer sees who sets the site');
   console.log('viewer read-only ok');
   // reduced motion: no animation anywhere, the page still works
-  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.evaluate((t) => localStorage.setItem('twig.token', t), ana); await page.goto(B);
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.evaluate((t) => localStorage.setItem('twig.token', t), ana); await page.goto(U('/console'));
   await page.click('#show-exchange'); await page.waitForSelector('button.gl');
   const anim = await page.$eval('.ticker .track', (e) => getComputedStyle(e).animationName);
   assert(anim === 'none', 'ticker still while reduced motion: ' + anim); console.log('reduced motion: ticker animation', anim);
   assert((await page.$$('.w')).length === 0, 'no word motion under reduced motion');
-  const unexpected = errors.filter((e) => !/status of (400|422)/.test(e)); assert(!unexpected.length, 'console errors: ' + unexpected.join(' | '));
+  const unexpected = errors.filter((e) => !/status of (400|401|422)/.test(e)); assert(!unexpected.length, 'console errors: ' + unexpected.join(' | '));
   console.log(process.exitCode ? 'UI CHECK FAILED' : 'UI CHECK PASSED');
   await br.close();
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

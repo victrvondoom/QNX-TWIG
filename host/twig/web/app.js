@@ -5,18 +5,9 @@ import { mountPalette } from './palette.js';
 import { mountCast, openCast } from './cast.js';
 import { field, ticker, tickerSet } from './viz.js';
 import { startMotion, calm, live, valueOf } from './motion.js';
-const $ = (s) => document.querySelector(s);
-const h = (tag, attrs = {}, ...kids) => {
-  const e = tag === 'svg' || ['g', 'circle', 'line', 'text', 'title'].includes(tag)
-    ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k));
-  return e;
-};
-const state = { token: localStorage.getItem('twig.token'), me: null, run: null, es: null, pendingConfirm: null };
+import { $, h } from './dom.js';
+import { token, forget, whoIs, toLogin, contrast, setContrast, initContrast } from './session.js';
+const state = { token: token(), me: null, run: null, es: null, pendingConfirm: null };
 const L = { // spoken / shown phrases, per language
   'en-IN': { succeeded: 'Done.', failed: 'It failed.', waiting_approval: 'Waiting for your approval.', running: 'Working on it.',
     confirm: (s) => `Say confirm to approve ${s}.`, approved: 'Approved.', heard: 'Heard', none: 'Nothing to approve.' },
@@ -33,6 +24,7 @@ const t = (k, ...a) => { const v = (L[lang()] || L['en-IN'])[k]; return typeof v
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}`, ...(opts.headers || {}) } });
   const body = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (r.status === 401) { forget(); toLogin(here(), 'expired'); }
   if (!r.ok) { const e = new Error(body.error || `HTTP ${r.status}`); e.status = r.status; throw e; }
   return body;
 }
@@ -45,7 +37,7 @@ async function refreshHealth() {
   state.health = hz;
   const led = $('#foot-led');
   if (!hz) { led.className = 'led'; led.textContent = 'server unreachable'; $('#health').textContent = 'offline'; return null; }
-  const n = hz.devices.length;
+  const n = hz.targets;
   led.className = `led ${hz.kill_switch ? '' : 'on'}`;
   led.textContent = hz.kill_switch ? 'KILL SWITCH ON: every experiment is stopped' : `${n} target${n === 1 ? '' : 's'} attached · kill switch off`;
   $('#foot-schema').textContent = `store schema ${hz.schema}`;
@@ -54,14 +46,47 @@ async function refreshHealth() {
   else if (!state.es || state.es.readyState !== 1) $('#health').textContent = `${n} target${n === 1 ? '' : 's'}`;
   return hz;
 }
-// The top navigation marks the current view.
-function nav(id) { document.querySelectorAll('#topnav button').forEach((b) => b.setAttribute('aria-current', b.id === id ? 'page' : 'false')); }
+// ----------------------------------------------------------------- routes ---
+// Each view has an address (#/cast, #/run/ID), so a refresh, a bookmark or the
+// sign-in page's "next" brings a person back to the same place. Moving between
+// views adds a history entry; the first address on arrival replaces the bare one.
+const ROUTES = { home: 'show-home', exchange: 'show-exchange', cast: 'show-cast', graph: 'show-graph', metrics: 'show-metrics' };
+const here = () => `/console${location.hash}`;
+function address(hash) {
+  if (location.hash === hash) return;
+  if (location.hash && location.hash !== '#') history.pushState(null, '', hash); else history.replaceState(null, '', hash);
+}
+function route() {
+  const m = /^#\/(?:run\/([\w-]{1,64})|(\w+))$/.exec(location.hash);
+  if (m && m[1]) return openRun(m[1]);
+  const b = m && ROUTES[m[2]] && $(`#${ROUTES[m[2]]}`);
+  if (b && !b.hidden) return b.click();
+  history.replaceState(null, '', '#/home');      // an unknown or hidden view: replace it, so Back never returns to it
+  return home();
+}
+addEventListener('popstate', () => { if (state.me) route(); });
+// The top navigation marks the current view, and the address follows it.
+function nav(id) {
+  document.querySelectorAll('#topnav button').forEach((b) => b.setAttribute('aria-current', b.id === id ? 'page' : 'false'));
+  const r = Object.keys(ROUTES).find((k) => ROUTES[k] === id);
+  if (r) address(`#/${r}`);
+}
 
+// The console renders only for a token the server accepts; anyone else goes
+// to the sign-in page, which brings them back to this address afterwards.
 async function boot() {
-  await refreshHealth();
-  if (!state.token) return showLogin();
-  try { state.me = await api('/api/me'); } catch (e) { return showLogin(e.status === 401 ? 'That token is not valid.' : e.message); }
-  $('#login').hidden = true; $('#app').hidden = false; $('#signout').hidden = false; $('#topnav').hidden = false; $('#palette-btn').hidden = false;
+  if (!state.token) return toLogin(here());
+  const [res] = await Promise.all([whoIs(state.token), refreshHealth()]);
+  if (res.status === 401) { forget(); return toLogin(here(), 'expired'); }
+  if (!res.me) {
+    $('#app').hidden = false;
+    $('#view').replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'The server could not be reached'),
+      h('p', { class: 'err' }, res.offline ? 'Check that the console is running, then reload.' : `It answered ${res.status}${res.error ? `: ${res.error}` : ''}.`),
+      h('button', { type: 'button', onclick: () => location.reload() }, 'Reload')));
+    return;
+  }
+  state.me = res.me;
+  $('#app').hidden = false; $('#signout').hidden = false; $('#topnav').hidden = false; $('#palette-btn').hidden = false;
   $('#who').textContent = `${state.me.name} · ${state.me.roles.join(', ')}`;
   $('#mic').hidden = !state.me.capabilities['ui.voice'];
   $('#show-graph').hidden = !state.me.capabilities['ui.graph'];
@@ -69,14 +94,9 @@ async function boot() {
   await Promise.all([loadRuns(), loadApprovals(), loadPresence()]);
   stream();
   setInterval(() => { loadPresence(); refreshHealth(); }, 15000);
-  home();
+  route();
 }
-function showLogin(msg) {
-  $('#app').hidden = true; $('#topnav').hidden = true; $('#login').hidden = false; $('#login-err').textContent = msg || '';
-  if (!state.field) state.field = field($('#field'));
-}
-$('#login-form').addEventListener('submit', (e) => { e.preventDefault(); state.token = $('#token').value.trim(); localStorage.setItem('twig.token', state.token); boot(); });
-$('#signout').addEventListener('click', () => { localStorage.removeItem('twig.token'); location.reload(); });
+$('#signout').addEventListener('click', () => { forget(); location.replace('/login?why=signed_out'); });
 
 async function loadRuns() {
   const ul = $('#runs');
@@ -137,7 +157,7 @@ async function submit(text, channel) {
   finally { $('#go').disabled = !state.me.perms.includes('intent'); }
 }
 async function openRun(id, quiet) {
-  state.run = id; state.voiceRoute = null; nav(null); if (!quiet) $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Loading…'));
+  state.run = id; state.voiceRoute = null; nav(null); address(`#/run/${id}`); if (!quiet) $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Loading…'));
   try { const r = await api(`/api/runs/${id}`); if (quiet) calm(() => render(r.view, r.run)); else render(r.view, r.run); } catch (err) { $('#view').replaceChildren(errorCard(err)); }
 }
 const errorCard = (err) => h('div', { class: 'card' }, h('h2', {}, err.status === 403 ? 'Not allowed' : 'Something went wrong'), h('p', { class: 'err' }, err.message));
@@ -195,7 +215,8 @@ function render(view, run) {
   $('#view').replaceChildren(...out);
 }
 async function act(path, body) {
-  try { await api(path, { method: 'POST', body: JSON.stringify(body) }); flash(''); openRun(state.run, true); loadApprovals(); }
+  const rid = state.run;      // the run this decision was made on; the person may have moved on by the time it returns
+  try { await api(path, { method: 'POST', body: JSON.stringify(body) }); flash(''); if (rid && state.run === rid) openRun(rid, true); loadApprovals(); }
   catch (e) { flash(e.status === 409 ? `Someone else decided first: ${e.message}` : e.message); }
 }
 function commentsCard(run) {
@@ -331,7 +352,7 @@ const EXAMPLES = ['is kalman better than ema?', 'why was filter rolled back on c
 // while it is on screen; a value that changed counts to its new figure.
 async function homeData() {
   const [hz, m, xs, cast] = await Promise.all([refreshHealth(), api('/api/metrics').catch(() => null), api('/api/exchange/summary').catch(() => null), api('/api/cast?n=1500').catch(() => null)]);
-  const n = hz ? hz.devices.length : 0, runs = m ? Object.values(m.runs).reduce((a, b) => a + b, 0) : null, kill = !!(hz && hz.kill_switch);
+  const n = hz ? hz.targets : 0, runs = m ? Object.values(m.runs).reduce((a, b) => a + b, 0) : null, kill = !!(hz && hz.kill_switch);
   const waiting = m ? m.approvals_pending : null, rate = m && typeof m.task_completion_rate === 'number' ? `${Math.round(m.task_completion_rate * 100)} %` : '—';
   const items = [
     { k: 'Targets attached', v: n, cls: 'good' }, { k: 'Kill switch', v: kill ? 'ON' : 'off', cls: kill ? 'bad' : 'good' },
@@ -361,11 +382,16 @@ async function home() {
     h('p', { class: 'caption' }, 'The texture is decorative. The figures are live.'));
   const door = (id, k) => h('button', { class: 'door', 'data-door': id, onclick: () => $(`#${id}`).click() }, h('span', { class: 'k' }, k), h('span', { class: 'n' }, String(d.doors[id][0])), h('span', { class: 'd' }, d.doors[id][1]));
   let tk = ticker(h, d.items, 'Live status');
+  // approvals come first: a person deciding is what lets anything reach a target
+  const waitText = (n) => `${n} waiting for a person · review ${n === 1 ? 'it' : 'them'}`;
+  const wait = h('button', { type: 'button', class: 'waiting', hidden: !d.waiting, onclick: () => $('#show-approvals').click() }, waitText(d.waiting || 0));
   const hero = h('section', { class: 'card hero frame', 'aria-label': 'Home' },
     h('div', { class: 'copy' },
-      h('span', { class: 'kicker' }, '// ', h('b', {}, 'QNX'), ' · switchback experiments · guardrail ', h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')),
-      h('h1', { class: 'display' }, 'Ask what to try.', h('br'), 'The deadline ', h('em', {}, 'still wins.')),
-      h('p', { class: 'lede' }, 'Type or speak an intent. Twig turns it into a plan, a person approves it, the target flips the flag only at a cycle boundary, and paired statistics decide. The guardrail rolls back anything that threatens the deadline.'),
+      h('span', { class: 'kicker' }, '// ', h('b', {}, 'Console'), ` · ${state.me.name} · ${state.me.roles.join(', ')} `, h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')),
+      h('h1', { class: 'display' }, 'Ask the loop.', h('br'), h('em', {}, 'It answers with evidence.')),
+      h('p', { class: 'lede' }, canRun ? 'Type or speak an intent above, or start from an example. Anything that touches a target waits for an approver.'
+        : 'Your role can follow every run and read the evidence and the cast, but not start work.'),
+      wait,
       h('div', { class: 'chips' }, ...EXAMPLES.map((x) => h('button', { class: 'chip', disabled: !canRun, onclick: () => { $('#q').value = x; submit(x, 'text'); } }, h('span', { class: 'mono' }, '›'), x)))),
     stage, tk);
   const doors = h('div', { class: 'doors' },
@@ -385,6 +411,7 @@ async function home() {
         if (k === 'Kill switch') r.classList.toggle('alarm', f.kill);
       }
       if (!tickerSet(tk, f.items)) { const nt = ticker(h, f.items, 'Live status'); tk.replaceWith(nt); tk = nt; }
+      wait.hidden = !f.waiting; if (f.waiting && wait.textContent !== waitText(f.waiting)) wait.textContent = waitText(f.waiting);
       for (const b of doors.querySelectorAll('[data-door]')) { const [n, txt] = f.doors[b.dataset.door]; set(b.querySelector('.n'), n); set(b.querySelector('.d'), txt); }
     });
   });
@@ -392,16 +419,7 @@ async function home() {
 $('#show-home').addEventListener('click', home);
 mountExchange({ $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav, calm, live });
 mountCast({ $, h, api, state, nav, openRun, calm, live });
-// High contrast: follows the system's "more contrast" setting until the person chooses, then remembers the choice.
-const contrast = () => (document.documentElement.dataset.contrast === 'more' ? 'more' : 'standard');
-function applyContrast(v) {
-  if (v === 'more') document.documentElement.dataset.contrast = 'more'; else delete document.documentElement.dataset.contrast;
-  $('#contrast').setAttribute('aria-pressed', String(v === 'more'));
-  dispatchEvent(new CustomEvent('twig:contrast', { detail: v }));      // canvases re-read their colours
-}
-function setContrast(v) { localStorage.setItem('twig.contrast', v); applyContrast(v); }
-applyContrast(localStorage.getItem('twig.contrast') || (matchMedia('(prefers-contrast: more)').matches ? 'more' : 'standard'));
-$('#contrast').addEventListener('click', () => setContrast(contrast() === 'more' ? 'standard' : 'more'));
-mountPalette({ $, h, api, state, openRun, openCast, openCapsule, submit, setContrast, contrast });
+initContrast($('#contrast'));
+mountPalette({ $, h, api, state, openRun, openCast, openCapsule, submit, setContrast: (v) => setContrast(v, $('#contrast')), contrast });
 startMotion();
 boot();

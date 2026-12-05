@@ -358,7 +358,7 @@ def test_http_api_auth_roles_conflicts_pii():
         assert call("GET", f"/api/runs/{rid}")[1]["run"]["comments"][0]["text"] == "call [phone] or [email]"
         assert call("POST", "/api/kill", {"on": True})[0] == 403
         assert call("GET", "/../../etc/passwd")[0] == 404
-        with urllib.request.urlopen(base + "/") as x:
+        with urllib.request.urlopen(base + "/console") as x:
             assert b"Twig console" in x.read() and "default-src 'self'" in x.headers["Content-Security-Policy"]
     finally:
         httpd.shutdown()

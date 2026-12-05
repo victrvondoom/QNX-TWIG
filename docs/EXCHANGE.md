@@ -185,7 +185,7 @@ TWIG_GITHUB_TOKEN=... python3 -m twig exchange publish tc1-XXXX --visibility unl
 Without `--yes`, `publish` shows what would be published and exits 1.
 `verify` checks a file without importing it.
 
-Web console: `python3 -m twig serve --sim 1`, sign in, then choose
+Web console: `python3 -m twig serve --sim 1`, open `/login`, sign in, then choose
 **Exchange**. HTTP API: `/api/exchange/*`, covering summary, experiments,
 preview, capsules, the capsule actions (inspect, export, compat, publish,
 reproduce), import, compare, providers, and the assistant with its confirm

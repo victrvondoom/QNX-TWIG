@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="TWIG runs live experiments inside a QNX real-time loop. AI proposes, a person approves, the target decides, statistics judge.">
+<title>TWIG · live experiments on QNX</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="page-landing">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/" aria-label="TWIG for QNX, home"><svg class="mark" viewBox="0 0 64 40" aria-hidden="true"><defs><linearGradient id="qnx-grad-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a3d"/><stop offset=".45" stop-color="#ff443a"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient></defs><rect x="1" y="1" width="62" height="38" rx="9" fill="url(#qnx-grad-top)"/><text x="32" y="27.2" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="20" letter-spacing="-0.8" fill="#fff">QNX</text></svg><strong>TWIG</strong></a>
+  <nav class="sitenav" aria-label="Page">
+    <a href="#loop">The loop</a>
+    <a href="#hands">Who decides</a>
+    <a href="#inside">Inside</a>
+    <a href="#plainly">Status</a>
+  </nav>
+  <span class="right">
+    <button id="contrast" class="ghost kbd-btn" type="button" aria-pressed="false" title="High contrast">Contrast</button>
+    <a id="cta-top" class="btn" href="/login">Sign in</a>
+  </span>
+</header>
+
+<main id="main" tabindex="-1">
+  <section class="land-hero" aria-labelledby="hero-h">
+    <div class="copy">
+      <span class="kicker">// QNX <span>·</span> switchback experiments <span>·</span> guardrail <span class="plus" aria-hidden="true">+</span></span>
+      <h1 id="hero-h" class="display">Experiment live.<br>The deadline <em>still wins.</em></h1>
+      <p class="lede">TWIG measures competing configurations inside a running real-time loop on QNX, flips them only at a cycle boundary, and rolls back anything that threatens the deadline. AI agents do the legwork. A person approves. The target decides. Statistics judge.</p>
+      <div class="row cta-row">
+        <a id="cta-main" class="btn" href="/login">Sign in to the console</a>
+        <a class="btn ghost" href="#loop">Walk the loop</a>
+      </div>
+      <p id="pulse" class="pulse" role="status" aria-live="polite"><span class="led"></span><span id="pulse-text">Asking this server how it is…</span></p>
+    </div>
+    <div class="stage" aria-hidden="true"><canvas id="field"></canvas></div>
+  </section>
+
+  <section id="loop" class="land-sec" aria-labelledby="loop-h">
+    <span class="kicker">// The loop, read from this server</span>
+    <h2 id="loop-h" class="display sm">Walk the loop.</h2>
+    <p class="lede">These are the procedures the console's engine runs, step by step, fetched from this server just now. Pick one and step through it: every step says which agent does it, and where a person, the target or the statistics take over. Nothing here runs anything.</p>
+    <div id="loop-app" class="loop"><p class="muted" role="status">Loading the procedures…</p></div>
+  </section>
+
+  <section id="hands" class="land-sec" aria-labelledby="hands-h">
+    <span class="kicker">// Four hands on every change</span>
+    <h2 id="hands-h" class="display sm">Nobody gets the last word alone.</h2>
+    <ol class="hands">
+      <li class="hand ai"><b>AI proposes</b><span>Nine agents gather context, plan the experiment, watch it, acquire the ledger and compose the result. None of them can start anything on a target by itself.</span></li>
+      <li class="hand person"><b>A person approves</b><span>Every step that changes what a target runs waits for an approver. A rollout also needs evidence already proven, and an approver at each stage. The one exception is the automatic revert, held in reserve to undo a failed stage.</span></li>
+      <li class="hand target"><b>The target decides</b><span>The QNX daemon admits or refuses the plan, flips the flag only at a cycle boundary, and its guardrail rolls back anything that threatens the deadline.</span></li>
+      <li class="hand judge"><b>Statistics judge</b><span>Paired switchback blocks, read from the target's hash-chained ledger, give the verdict. Not the agents, and not the person who asked.</span></li>
+    </ol>
+  </section>
+
+  <section id="inside" class="land-sec" aria-labelledby="inside-h">
+    <span class="kicker">// Inside the console, after you sign in</span>
+    <h2 id="inside-h" class="display sm">One place to ask, approve and see.</h2>
+    <ul class="inside">
+      <li><b>Ask</b><span>Type or speak an intent in English, Hindi or Tamil. It becomes a run you can follow step by step.</span></li>
+      <li><b>Approvals</b><span>The plan, the target and the evidence on one card. Approve or reject with a reason.</span></li>
+      <li><b>Cast</b><span>Every person, agent and target the journal recorded, the handoffs between them, and a replay of any run.</span></li>
+      <li><b>Exchange</b><span>Share an experiment as a capsule that carries its own evidence. Edited or relabelled results are refused.</span></li>
+      <li><b>Knowledge graph</b><span>The facts that are currently valid, filed from the ledgers the target signed.</span></li>
+      <li><b>Metrics</b><span>Task completion, policy denials and tool use, counted from the journal.</span></li>
+    </ul>
+    <p><a class="btn" href="/login" data-cta>Sign in to the console</a></p>
+  </section>
+
+  <section id="plainly" class="land-sec" aria-labelledby="plainly-h">
+    <span class="kicker">// Stated plainly</span>
+    <h2 id="plainly-h" class="display sm">What is proven, and what is not.</h2>
+    <ul class="plain">
+      <li>The host software and its tests run on Linux, against the target code built for Linux and against simulated targets. A console started with <code>--sim</code> says so wherever its target appears.</li>
+      <li>The first run on real QNX hardware has not happened yet. Until it does, nothing here is QNX evidence.</li>
+      <li>Every figure inside the console is read from the server's journal, store or the target's ledger. None is estimated.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="status land-foot" aria-label="About">
+  <span class="rule">AI <b>proposes</b> · a person <b>approves</b> · the QNX target <b>decides</b> · statistics <b>judge</b></span>
+  <span id="tm-note">QNX is a trademark of BlackBerry Limited. TWIG is an independent project, not affiliated with or endorsed by BlackBerry QNX.</span>
+</footer>
+<script src="landing.js" type="module"></script>
+</body>
+</html>

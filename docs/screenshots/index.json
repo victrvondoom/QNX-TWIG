@@ -3,79 +3,91 @@
   "target": "simulated (twig serve --sim 1): a SIMULATION, not QNX",
   "shots": [
     {
-      "file": "01-sign-in.jpg",
-      "caption": "Sign-in. The headline rises word by word; the dot field behind it is decoration."
+      "file": "01-landing.jpg",
+      "caption": "The landing page, public. The status line is this server's own /api/health, read now."
     },
     {
-      "file": "02-home.jpg",
+      "file": "02-landing-loop.jpg",
+      "caption": "Walk the loop: the experiment procedure read from /api/procedures, in swimlanes by who holds control. The approver's gate sits before the only step that starts anything on the target."
+    },
+    {
+      "file": "03-landing-full.jpg",
+      "caption": "The whole landing page: the loop, who decides, what is inside the console, and what is proven and what is not."
+    },
+    {
+      "file": "04-sign-in.jpg",
+      "caption": "Sign-in, its own page. The token is checked by the server before it is stored; afterwards the visitor returns to the view they asked for."
+    },
+    {
+      "file": "05-home.jpg",
       "caption": "Home: live figures from the API (targets, kill switch, approvals, runs, journal), refreshed every 10 s; doors into every dashboard."
     },
     {
-      "file": "03-experiment-awaits-approval.jpg",
+      "file": "06-experiment-awaits-approval.jpg",
       "caption": "An experiment the planner proposed (kalman vs ema). Nothing touches the target until a person approves."
     },
     {
-      "file": "04-experiment-verdict.jpg",
+      "file": "07-experiment-verdict.jpg",
       "caption": "The same run carried to its end (state: succeeded): the target ran the switchback, the verifier's paired statistics give the verdict."
     },
     {
-      "file": "05-investigate.jpg",
+      "file": "08-investigate.jpg",
       "caption": "Investigate: \"why was filter rolled back on car-17?\" (state: succeeded). Incidents and context come from the acquired ledger and the knowledge graph."
     },
     {
-      "file": "06-rollout.jpg",
+      "file": "09-rollout.jpg",
       "caption": "Roll out filter=kalman (state: succeeded): the security agent's gate needs proven evidence, and every stage needs an approver."
     },
     {
-      "file": "07-knowledge-graph.jpg",
+      "file": "10-knowledge-graph.jpg",
       "caption": "Knowledge graph: currently valid facts filed from the acquired ledgers."
     },
     {
-      "file": "08-metrics.jpg",
+      "file": "11-metrics.jpg",
       "caption": "Metrics from the journal: task completion, policy denials, tools, runs by state, datasets. Re-read every 15 s."
     },
     {
-      "file": "09-cast.jpg",
+      "file": "12-cast.jpg",
       "caption": "Cast: every character the journal recorded (people, AI agents, engine, target) and the handoffs between them. The balance contrasts AI work with human decisions."
     },
     {
-      "file": "10-cast-replay.jpg",
+      "file": "13-cast-replay.jpg",
       "caption": "Replay: the experiment run's recorded handoffs played back in journal order. Sparks travel from character to character."
     },
     {
-      "file": "11-exchange.jpg",
+      "file": "14-exchange.jpg",
       "caption": "TWIG Exchange: capsules shared with their evidence, the real-coastline map with the sourced QNX sites and declared origins."
     },
     {
-      "file": "12-exchange-full.jpg",
+      "file": "15-exchange-full.jpg",
       "caption": "The whole Exchange dashboard: counts, map, assistant, share, import and the capsule lists."
     },
     {
-      "file": "13-exchange-assistant.jpg",
+      "file": "16-exchange-assistant.jpg",
       "caption": "The Exchange assistant previews a share and waits for a yes; the stepper shows where the safety flow is."
     },
     {
-      "file": "14-capsule.jpg",
+      "file": "17-capsule.jpg",
       "caption": "A received capsule: the trust ladder, the recomputed verdict, where it ran (from the ledger), compatibility and the reproduction checklist."
     },
     {
-      "file": "15-compare.jpg",
+      "file": "18-compare.jpg",
       "caption": "Compare two capsules: kalman vs particle filter are NOT COMPARABLE, and the page says why."
     },
     {
-      "file": "16-command-palette.jpg",
+      "file": "19-command-palette.jpg",
       "caption": "Ctrl+K: jump to any view, run, capsule or replay; type to filter."
     },
     {
-      "file": "17-high-contrast.jpg",
+      "file": "20-high-contrast.jpg",
       "caption": "High contrast: black surfaces, white text, bright rules, no decorative glow. Follows the system setting until you choose."
     },
     {
-      "file": "18-phone-home.jpg",
+      "file": "21-phone-home.jpg",
       "caption": "Phone: one column, the nav scrolls sideways."
     },
     {
-      "file": "19-phone-cast.jpg",
+      "file": "22-phone-cast.jpg",
       "caption": "Phone: the Cast stage. People and tooling along the top, the agents around the engine, the target at the bottom."
     }
   ]

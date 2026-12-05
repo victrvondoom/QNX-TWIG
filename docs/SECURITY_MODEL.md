@@ -24,6 +24,15 @@ verified only in the Linux simulation build unless stated otherwise.
                      other local processes ──(QNX message passing)──► twigd ◄── registered RT apps
 ```
 
+**Before sign-in** a browser can reach only the landing and sign-in pages,
+their assets, `/api/health` (whether the server is up, the kill switch, a
+count of targets; device names need a token) and `/api/procedures` (step
+ids, agents, skills and gates of each procedure; never arguments, device
+names or request text). Pages carry `frame-ancestors 'none'`, `base-uri
+'none'`, `form-action 'self'` and `Referrer-Policy: no-referrer`. The
+console page itself is static: hiding it from someone without a token is a
+convenience, the API's token check is the boundary.
+
 **The target is the final authority.** Every request, whoever sends it
 (a person, a script or an AI planner), passes twigd's admission control:
 - declared schema;

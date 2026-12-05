@@ -18,9 +18,16 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import cast
 from .store import dumps
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
+# Pages are served only from this table; everything else under web/ is an asset
+# (.js, .css). The console page is static and holds no data: the API is the
+# gate (every /api/ route but health and procedures needs a valid token), and
+# the page sends a visitor without one to /login.
+PAGES = {"/": "landing.html", "/login": "login.html", "/console": "console.html"}
+MOVED = {"/index.html": "/console"}     # the console used to live at / and /index.html
 PII = [(re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "[email]"), (re.compile(r"(?<!\d)(?:\+?\d[\d\s-]{8,}\d)(?!\d)"), "[phone]")]
 
 
@@ -41,8 +48,14 @@ class Api:
     def handle(self, method: str, path: str, query: dict, body: dict, user: dict | None):
         S, E = self.sys, self.sys.engine
         if path == "/api/health":
-            return 200, {"ok": True, "schema": S.store.meta("schema_version"), "worker": bool(E._worker),
-                         "kill_switch": S.gateway.killed(), "devices": list(S.devices)}
+            # public: a count, never the devices' names (those need a token)
+            hz = {"ok": True, "schema": S.store.meta("schema_version"), "worker": bool(E._worker),
+                  "kill_switch": S.gateway.killed(), "targets": len(S.devices)}
+            if user:
+                hz["devices"] = list(S.devices)
+            return 200, hz
+        if path == "/api/procedures" and method == "GET":
+            return 200, cast.procedures()      # public: the shape of each procedure, no arguments
         if not user:
             return 401, {"error": "sign in with a token from `twig user add`"}
         self.presence[user["name"]] = time.time()
@@ -78,7 +91,6 @@ class Api:
                 return 200, [e for e in ev if self._ev_visible(user, e)]
             if path == "/api/cast":
                 # who did what, from the journal; ?run=ID gives that run's handoffs in order (a replay)
-                from . import cast
                 rid = query.get("run")
                 if rid:
                     if not re.fullmatch(r"[\w-]{1,64}", rid):
@@ -340,7 +352,9 @@ def make_handler(api: Api):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                             "script-src 'self'; connect-src 'self'; img-src 'self' data:")
+                             "script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "
+                             "base-uri 'none'; form-action 'self'")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
             self.wfile.write(data)
 
@@ -348,8 +362,14 @@ def make_handler(api: Api):
             u = urllib.parse.urlparse(self.path)
             query = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
             if method == "GET" and not u.path.startswith("/api/"):
-                name = "index.html" if u.path in ("/", "/index.html") else u.path.lstrip("/")
-                if not re.fullmatch(r"[a-z0-9_.-]+\.(html|js|css)", name):
+                if u.path in MOVED:
+                    self.send_response(301)
+                    self.send_header("Location", MOVED[u.path])
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return None
+                name = PAGES.get(u.path) or u.path.lstrip("/")
+                if u.path not in PAGES and not re.fullmatch(r"[a-z0-9_.-]+\.(js|css)", name):
                     return self._send(404, {"error": "not found"})
                 p = os.path.join(WEB, name)
                 if not os.path.exists(p):

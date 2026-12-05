@@ -137,6 +137,20 @@ Deliberately not built: web scraping, Kubernetes, server-side audio
 streaming, email/calendar connectors, A2A. None of them serves a real-time
 control product.
 
+### Pages: landing, sign-in, console
+
+`server.py` serves pages only from its `PAGES` table: `/` (`landing.html`),
+`/login` (`login.html`) and `/console` (`console.html`); everything else
+under `web/` is a `.js` or `.css` asset by exact name, and `/index.html`
+redirects to `/console`. The console page is static and holds no data. The
+gate is the API: every `/api/` route except `/api/health` (a count of
+targets, no names) and `/api/procedures` (the shape of each procedure, no
+arguments) needs a token. `web/session.js` decides only where a browser
+goes: the console sends a visitor without an accepted token to `/login`,
+which stores a token only after `/api/me` accepted it, and returns to a
+`next` address that can only be a console view. `web/dom.js` is the one DOM
+builder (text only, no `innerHTML`) all three pages share.
+
 ### Cast, command palette, contrast
 
 `cast.py` reads the most recent journal events the user may see (the same

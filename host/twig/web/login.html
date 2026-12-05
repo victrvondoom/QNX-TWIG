@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>Sign in · TWIG</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="page-login">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/" aria-label="TWIG for QNX, home"><svg class="mark" viewBox="0 0 64 40" aria-hidden="true"><defs><linearGradient id="qnx-grad-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a3d"/><stop offset=".45" stop-color="#ff443a"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient></defs><rect x="1" y="1" width="62" height="38" rx="9" fill="url(#qnx-grad-top)"/><text x="32" y="27.2" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="20" letter-spacing="-0.8" fill="#fff">QNX</text></svg><strong>TWIG</strong><span class="crumb">/ sign in</span></a>
+  <span class="right">
+    <button id="contrast" class="ghost kbd-btn" type="button" aria-pressed="false" title="High contrast">Contrast</button>
+    <a class="btn ghost" href="/">← About TWIG</a>
+  </span>
+</header>
+
+<main id="main" tabindex="-1" class="card login" aria-labelledby="login-h">
+  <div class="copy">
+    <span class="kicker">// Console <span>·</span> sign in <span class="plus" aria-hidden="true">+</span></span>
+    <h1 id="login-h" class="display">Sign in to <em>the console.</em></h1>
+    <p class="lede">Your token decides what you can see and do: a viewer reads, an operator asks, an approver lets things reach a target. The server checks it before anything is stored in this browser.</p>
+    <p id="login-note" class="notice" role="status"></p>
+    <div id="signed-in" class="signed-in" hidden>
+      <p id="signed-as"></p>
+      <div class="row"><a id="continue" class="btn" href="/console">Continue to the console</a><button id="switch" type="button" class="ghost">Use another token</button></div>
+    </div>
+    <form id="login-form" novalidate>
+      <label for="token">Sign-in token</label>
+      <input id="token" type="password" autocomplete="current-password" required spellcheck="false" aria-describedby="token-hint login-err">
+      <small id="token-hint" class="muted">An administrator creates one with <code>python3 -m twig user add NAME --role approver</code>.</small>
+      <button id="login-go" type="submit">Sign in</button>
+    </form>
+    <p id="login-err" class="err" role="alert"></p>
+  </div>
+  <div class="stage" aria-hidden="true"><canvas id="field"></canvas></div>
+</main>
+<footer class="status land-foot" aria-label="About">
+  <span class="rule">AI <b>proposes</b> · a person <b>approves</b> · the QNX target <b>decides</b> · statistics <b>judge</b></span>
+  <span id="tm-note">QNX is a trademark of BlackBerry Limited. TWIG is an independent project, not affiliated with or endorsed by BlackBerry QNX.</span>
+</footer>
+<script src="login.js" type="module"></script>
+</body>
+</html>

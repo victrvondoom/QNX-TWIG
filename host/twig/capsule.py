@@ -44,6 +44,7 @@ from __future__ import annotations
 import getpass
 import hashlib
 import json
+import math
 import os
 import re
 import socket
@@ -698,6 +699,12 @@ def validate(c: dict) -> dict:
     loc = c["publisher"].get("location")
     if loc and v < 2:
         raise CapsuleError("publisher.location needs capsule format v2")
+    if loc and not all(math.isfinite(loc[k]) for k in ("lat", "lon")):
+        raise CapsuleError("publisher.location coordinates must be finite numbers")
+    if loc:
+        from .geo import _clean
+        if _clean(loc["label"]) != loc["label"] or not loc["label"]:
+            raise CapsuleError("publisher.location label contains control or invisible characters")
     if loc and any(round(loc[k], 1) != loc[k] for k in ("lat", "lon")):
         raise CapsuleError("publisher.location is finer than city precision (0.1 degree): refused to protect the "
                            "publisher; TWIG never shares a location more precise than a city")

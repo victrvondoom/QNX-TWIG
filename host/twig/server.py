@@ -155,10 +155,14 @@ class Api:
         from .geo import GeoError
         G = self.sys.geo
         if method == "GET" and path == "/api/geo":
+            if not can("read"):
+                return 403, {"error": "your role cannot read"}
             return 200, G.view(self.sys.exchange.search(user), with_land=query.get("land") == "1")
         if method == "POST" and path == "/api/geo/here":
             if not can("approve"):
                 return 403, {"error": "only an approver can say where this installation is"}
+            if not isinstance(body, dict):
+                return 400, {"error": "send a JSON object"}
             try:
                 if body.get("clear") is True:
                     G.clear_here(user["id"])
@@ -263,6 +267,9 @@ def _share_opts(body: dict, geo=None) -> dict:
     """Share options from a request. `location` is opt-in: "here" means this
     installation's site (an approver set it), or the publisher gives
     {label, lat, lon}. Anything else, or nothing, shares no location."""
+    if not isinstance(body, dict):
+        from .exchange import ExchangeError
+        raise ExchangeError("send a JSON object")
     env = body.get("environment")
     loc = body.get("location")
     if loc == "here":
@@ -331,6 +338,8 @@ def make_handler(api: Api):
                     body = json.loads(self.rfile.read(n) or b"{}")
                 except ValueError:
                     return self._send(400, {"error": "invalid JSON"})
+                if not isinstance(body, dict):
+                    return self._send(400, {"error": "the request body must be a JSON object"})
             try:
                 code, obj = api.handle(method, u.path, query, body, self._user(query))
             except KeyError as e:

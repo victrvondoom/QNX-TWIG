@@ -27,7 +27,7 @@ colleague can check it, and reproduce it under their own guardrail.
 | **Category** | **Developer Tooling & Host Tools** (primary). Bonus target: **Best Use of QNX-Specific Technologies**. Not entered: Robotics & Medical, Low-level Software. |
 | **What is new** | Feature flags that change only at a cycle boundary. Switchback experiments driven by a QNX timer pulse. A guardrail designed to run at the real-time loop's own priority through pulse priority inheritance (to be measured on QNX). A predictive tail-risk early warning that can act before the first missed deadline. A hash-chained, host-anchored evidence ledger. |
 | **New: TWIG Exchange** | Share an experiment as an **evidence-carrying capsule**. It carries a selectively disclosed slice of the target's hash-chained ledger, so the recipient recomputes the verdict and reads where it ran (QNX or simulation) from the evidence, not from the sender's word. Edited numbers, resealed forgeries and simulations relabelled as QNX are refused. Someone else's result never becomes local evidence: reproducing it is a normal run that waits for an approver and the recipient's own guardrail. File or GitHub Gist transport; a voice or typed assistant in English, Hindi and Tamil. [Details below](#twig-exchange-share-an-experiment-with-its-evidence). |
-| **What is shown** (SIMULATION) | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 188 tests, and CI is green. |
+| **What is shown** (SIMULATION) | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 197 tests, and CI is green. |
 | **What is not shown** | Any QNX behaviour: the `qcc` build, `ClockCycles()` timing, priority inheritance, `pidin`. These are **BLOCKED** on the SDP licence. A real GitHub Gist publish: that transport is tested against a mock only. |
 | **Check it yourself (5 min, Linux)** | `scripts/evidence.sh`, then open `results/evidence-linux-sim-*/report.html` |
 | **Check Exchange yourself (1 min, Linux)** | `scripts/exchange-demo.sh`: two people share a capsule, and three forgeries are refused |
@@ -209,7 +209,7 @@ scripts/evidence.sh
 
 This runs the full demo and evidence package, as SIMULATION. For the rest:
 - `make -C target PLATFORM=linux-sim check` runs the C unit tests;
-- `python3 -m pytest -q host/tests` runs the 188 host tests;
+- `python3 -m pytest -q host/tests` runs the 197 host tests;
 - `cd host && python3 -m twig bench run all --platform linux-sim` runs
   scenarios A–K;
 - `scripts/exchange-demo.sh` runs the TWIG Exchange walkthrough (about a
@@ -319,7 +319,7 @@ stops at the approval card.
 
 | | |
 |---|---|
-| Capsules, import, trust lifecycle, reproduction, assistant | **verified on host**: 106 tests, using linux-sim evidence and simulated targets |
+| Capsules, import, trust lifecycle, reproduction, assistant | **verified on host**: 115 tests, using linux-sim evidence and simulated targets |
 | Console | **browser-checked** in headless Chromium (`scripts/ui-exchange-check.sh`, CI job `exchange-ui`); speech input in that check is scripted |
 | `scripts/exchange-demo.sh` | runs in CI on every push |
 | GitHub Gist transport | tested against a **mock** of GitHub's API only; nothing has been published to GitHub |
@@ -358,7 +358,7 @@ and details: [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md). Design:
 | Demo and evidence package | **verified on linux-sim**; not run on QNX |
 | Scenarios A–K | **12/12 PASS on linux-sim**; not run on QNX |
 | Guardrail and analyser statistics | validated by Monte-Carlo against ground truth (SIMULATION) |
-| Host tests | 188/188 pass (82 before TWIG Exchange, plus 106 Exchange tests), with resource warnings as errors |
+| Host tests | 197/197 pass (82 before TWIG Exchange, plus 115 Exchange tests), with resource warnings as errors |
 | TWIG Exchange: capsules, import, trust lifecycle, reproduction, assistant, console | **verified on host** with linux-sim evidence and simulated targets; browser-checked in Chromium |
 | TWIG Exchange: GitHub Gist publish/import | tested against a **mock** of GitHub's API only; never published to GitHub |
 | Live Sarvam and Flagsmith | not re-checked in the latest pass |

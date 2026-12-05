@@ -87,6 +87,10 @@ export function worldMap(canvas, labels, data, { h, readout, onOpen, mode = 'glo
 
   // ---- the model: rebuilt whenever the data changes (update()), never invented
   function build(d) {
+    // the old nodes go away: forget them, but keep keyboard focus on the same origin
+    const had = document.activeElement && labels.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    hover = pinned = null;
+    if (readout) readout.setAttribute('hidden', '');
     labels.replaceChildren();
     const here = d.here ? { kind: 'here', lat: d.here.lat, lon: d.here.lon, label: d.here.label, v: vec(d.here.lat, d.here.lon) } : null;
     const sg = new Map();
@@ -107,12 +111,14 @@ export function worldMap(canvas, labels, data, { h, readout, onOpen, mode = 'glo
       const L = caps[0].location, st = caps.map((c) => c.state), sim = caps.every((c) => c.simulated);
       const tone = st.includes('REPRODUCTION_DISAGREES') ? 'disagrees' : st.includes('LOCALLY_VALIDATED') ? 'validated' : 'imported';
       const pubs = [...new Set(caps.map((c) => c.publisher))];
-      const o = { kind: 'origin', caps, lat: L.lat, lon: L.lon, v: vec(L.lat, L.lon), tone, simulated: sim, phase: i * 0.29, prio: 4,
+      const o = { kind: 'origin', key: groupKey(L.lat, L.lon), caps, lat: L.lat, lon: L.lon, v: vec(L.lat, L.lon), tone, simulated: sim, phase: i * 0.29, prio: 4,
         label: L.label, small: caps.length > 1 ? String(caps.length) : null,
         sub: `${pubs.join(', ')} · declared ${L.label} (${L.lat}, ${L.lon}), not verified · ${caps.length} capsule${caps.length > 1 ? 's' : ''} · ${sim ? 'simulation / unverifiable' : 'QNX ledger'} · ${tone === 'imported' ? 'not yet reproduced' : tone === 'validated' ? 'validated here' : 'reproduction disagrees'}` };
       if (here) {
         const dot = Math.max(-1, Math.min(1, o.v[0] * here.v[0] + o.v[1] * here.v[1] + o.v[2] * here.v[2]));
         o.omega = Math.acos(dot);
+        // same place as here: nothing to draw between them; antipodal: no unique great circle
+        o.arc = o.omega > 1e-3 && o.omega < Math.PI - 1e-3;
       }
       return o;
     });
@@ -123,21 +129,23 @@ export function worldMap(canvas, labels, data, { h, readout, onOpen, mode = 'glo
     const mk = (n) => {
       const isBtn = n.kind === 'origin';
       const el = h(isBtn ? 'button' : 'span', { class: isBtn ? `gl ${n.tone}` : n.kind === 'here' ? 'here-label' : 'pin-label', type: isBtn ? 'button' : null,
-        style: 'position:absolute;left:0;top:0;white-space:nowrap',
+        style: 'position:absolute;left:0;top:0;white-space:nowrap', 'data-key': n.key || null,
         'aria-label': isBtn ? `${n.label}: ${n.sub}. Open` : null, 'aria-hidden': isBtn ? null : 'true',
         onclick: isBtn ? () => onOpen && onOpen(n.caps[0].id) : null },
       n.kind === 'here' ? `Here · ${n.label}` : n.label, n.small ? h('small', {}, n.small) : null);
       if (isBtn) {
-        el.addEventListener('mouseenter', () => setHover(n)); el.addEventListener('focus', () => { pinned = n; setHover(n); });
+        el.addEventListener('mouseenter', () => setHover(n)); el.addEventListener('focus', () => { pinned = n; turnTo(n.lat, n.lon); setHover(n); });
         el.addEventListener('mouseleave', () => setHover(null)); el.addEventListener('blur', () => { pinned = null; setHover(null); });
       }
       labels.append(el); n.el = el; n.w = 0;
     };
     [...sites, ...origins, ...(here ? [here] : [])].forEach(mk);
+    if (had) { const el = labels.querySelector(`[data-key="${had}"]`); if (el) el.focus({ preventScroll: true }); }
     if (here) lon0 = here.lon; else if (origins.length) lon0 = origins[0].lon; else lon0 = 10;
     model = { here, sites, origins, all: [...(here ? [here] : []), ...origins, ...sites] };
   }
 
+  function turnTo(lat, lon) { dragLon = lon - lon0; auto = 0; lat0 = Math.max(-40, Math.min(50, lat)); }
   function describe(n) {
     if (n.kind === 'site') return n.sites.map((s) => `${s.name} — ${s.kind}, ${s.city}, ${s.country} · source ${new URL(s.source).host}${s.note ? ` · ${s.note}` : ''}`).join('\n');
     if (n.kind === 'here') return `This installation: ${n.label} (${n.lat}, ${n.lon}) · set by an approver · ${n.small || 0} capsule(s) of its own${n.published ? ` · ${n.published} published as a link` : ''}`;
@@ -235,7 +243,7 @@ export function worldMap(canvas, labels, data, { h, readout, onOpen, mode = 'glo
       const op = P(o.lat, o.lon, o.v);
       proj.push({ n: o, x: op.x, y: op.y, vis: op.vis });
       o.p = op;
-      if (!hp) continue;
+      if (!hp || !o.arc) continue;
       const col = toneCol(o.tone), dim = hover && hover !== o, so = Math.sin(o.omega) || 1e-6, lift = 0.05 + 0.3 * (o.omega / Math.PI);
       const pts = [];
       for (let i = 0; i <= S; i++) {
@@ -309,7 +317,8 @@ export function worldMap(canvas, labels, data, { h, readout, onOpen, mode = 'glo
       const free = (r) => !placed.some((q) => r[0] < q[2] + 4 && r[2] + 4 > q[0] && r[1] < q[3] + 2 && r[3] + 2 > q[1]);
       const rects = cands.map(([cx0, cy0]) => [cx0, cy0, cx0 + L.w, cy0 + L.h]);
       const suppressed = L.kind === 'site' && model.here && groupKey(L.lat, L.lon) === groupKey(model.here.lat, model.here.lon);
-      let r = p.vis > 0.5 && !suppressed ? rects.find((q) => inside(q) && free(q)) || (L === hover ? rects.find(inside) : null) : null;
+      let r = L === hover ? rects.find((q) => inside(q) && free(q)) || rects.find(inside) || null
+        : p.vis > 0.5 && !suppressed ? rects.find((q) => inside(q) && free(q)) || null : null;
       const show = !!r;
       if (!r) r = rects[0];
       const x = r[0], y = r[1];
@@ -333,7 +342,7 @@ export function worldMap(canvas, labels, data, { h, readout, onOpen, mode = 'glo
       if (moved) { auto = 0; lat0 = Math.max(-40, Math.min(50, next.here.lat)); }
       C = palette(); view.redraw();
     },
-    focus(lat, lon) { dragLon = lon - lon0; auto = 0; lat0 = Math.max(-40, Math.min(50, lat)); view.redraw(); },
+    focus(lat, lon) { turnTo(lat, lon); view.redraw(); },
   };
 }
 

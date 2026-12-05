@@ -239,7 +239,7 @@ capsule that carries a location, or a location finer than 0.1°, is refused.
 
 ## Tests
 
-`host/tests/test_exchange.py` has 106 tests. They cover:
+`host/tests/test_exchange.py` has 115 tests. They cover:
 - **creation:** sim and synthetic QNX-labelled ledgers, raw telemetry opt-in,
   report-only capsules;
 - **integrity:** 13 tampering cases and 8 unsafe-input cases;
@@ -250,6 +250,11 @@ capsule that carries a location, or a location finer than 0.1°, is refused.
 - **lifecycle and reproduction:** approval gating, rejection, validation
   requires a real target source, imports never reach memory;
 - **search and comparison;**
+- **geography:** every QNX site sourced and on land (coastal cities within one
+  0.5° cell), coordinates rounded to city precision, the installation site
+  approver-only and journaled, opt-in capsule locations sealed and declared,
+  finer, NaN or invisible-character locations refused, v1 compatibility,
+  malformed site files and wrong-shaped request bodies refused;
 - **the Gist transport, MOCK PROVIDER:** read-back, typed failures, no request
   without a token, the generic token ignored, 11 refused URLs, redirects,
   truncated raw links;

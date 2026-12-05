@@ -4,18 +4,148 @@
   "as_of": "2026-12-04",
   "about": "Public QNX / BlackBerry QNX office and lab locations, each with the public page that states it, checked on the as_of date. Coordinates are city centres rounded to 0.1 degree. Reference only: TWIG has no connection to these sites, and listing them does not imply affiliation or endorsement.",
   "sites": [
-    {"id": "ottawa-hq", "name": "QNX Headquarters", "city": "Ottawa (Kanata)", "country": "Canada", "kind": "headquarters", "lat": 45.31, "lon": -75.91, "source": "https://qnx.software/en/contact", "note": "Listed as 'OTTAWA (HQ)'."},
-    {"id": "ottawa-av-centre", "name": "BlackBerry QNX Autonomous Vehicle Innovation Centre", "city": "Ottawa (Kanata)", "country": "Canada", "kind": "lab", "lat": 45.31, "lon": -75.91, "source": "https://www.pm.gc.ca/en/node/337", "note": "Opened December 2016 inside the QNX Ottawa facility. The source is from 2016 and may be outdated."},
-    {"id": "waterloo", "name": "QNX / BlackBerry Waterloo", "city": "Waterloo", "country": "Canada", "kind": "office", "lat": 43.46, "lon": -80.52, "source": "https://qnx.software/en/contact", "note": "Also BlackBerry's corporate headquarters."},
-    {"id": "vancouver", "name": "QNX Vancouver", "city": "Vancouver (Burnaby)", "country": "Canada", "kind": "office", "lat": 49.25, "lon": -122.98, "source": "https://qnx.software/en/contact", "note": ""},
-    {"id": "novi", "name": "QNX Novi", "city": "Novi, Michigan", "country": "United States", "kind": "office", "lat": 42.48, "lon": -83.48, "source": "https://qnx.software/en/contact", "note": ""},
-    {"id": "hyderabad", "name": "QNX Hyderabad", "city": "Hyderabad", "country": "India", "kind": "office", "lat": 17.39, "lon": 78.49, "source": "https://qnx.software/en/contact", "note": ""},
-    {"id": "hyderabad-coe", "name": "BlackBerry IoT Center of Excellence", "city": "Hyderabad", "country": "India", "kind": "engineering", "lat": 17.39, "lon": 78.49, "source": "https://theprint.in/ani-press-releases/blackberry-inaugurates-iot-center-of-excellence-in-hyderabad/1973636", "note": "Inaugurated February 2024; works on QNX. Known from reprinted press releases only; may share the Hyderabad office."},
-    {"id": "tokyo", "name": "QNX Tokyo", "city": "Tokyo", "country": "Japan", "kind": "office", "lat": 35.68, "lon": 139.69, "source": "https://qnx.software/en/contact", "note": ""},
-    {"id": "seoul", "name": "QNX Seoul", "city": "Seoul", "country": "South Korea", "kind": "office", "lat": 37.57, "lon": 126.98, "source": "https://qnx.software/en/contact", "note": ""},
-    {"id": "beijing", "name": "QNX Beijing", "city": "Beijing", "country": "China", "kind": "office", "lat": 39.90, "lon": 116.41, "source": "https://qnx.software/en/contact", "note": ""},
-    {"id": "shanghai", "name": "QNX Shanghai", "city": "Shanghai", "country": "China", "kind": "office", "lat": 31.23, "lon": 121.47, "source": "https://qnx.software/en/contact", "note": ""},
-    {"id": "hanover", "name": "QNX Hanover", "city": "Hanover", "country": "Germany", "kind": "office", "lat": 52.37, "lon": 9.73, "source": "https://qnx.software/en/contact", "note": ""},
-    {"id": "munich", "name": "QNX Munich", "city": "Munich", "country": "Germany", "kind": "office", "lat": 48.14, "lon": 11.58, "source": "https://qnx.software/en/contact", "note": ""}
+    {
+      "id": "ottawa-hq",
+      "name": "QNX Headquarters",
+      "city": "Ottawa (Kanata)",
+      "country": "Canada",
+      "kind": "headquarters",
+      "lat": 45.3,
+      "lon": -75.9,
+      "source": "https://qnx.software/en/contact",
+      "note": "Listed as 'OTTAWA (HQ)'."
+    },
+    {
+      "id": "ottawa-av-centre",
+      "name": "BlackBerry QNX Autonomous Vehicle Innovation Centre",
+      "city": "Ottawa (Kanata)",
+      "country": "Canada",
+      "kind": "lab",
+      "lat": 45.3,
+      "lon": -75.9,
+      "source": "https://www.pm.gc.ca/en/node/337",
+      "note": "Opened December 2016 inside the QNX Ottawa facility. The source is from 2016 and may be outdated."
+    },
+    {
+      "id": "waterloo",
+      "name": "QNX / BlackBerry Waterloo",
+      "city": "Waterloo",
+      "country": "Canada",
+      "kind": "office",
+      "lat": 43.5,
+      "lon": -80.5,
+      "source": "https://qnx.software/en/contact",
+      "note": "Also BlackBerry's corporate headquarters."
+    },
+    {
+      "id": "vancouver",
+      "name": "QNX Vancouver",
+      "city": "Vancouver (Burnaby)",
+      "country": "Canada",
+      "kind": "office",
+      "lat": 49.2,
+      "lon": -123.0,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    },
+    {
+      "id": "novi",
+      "name": "QNX Novi",
+      "city": "Novi, Michigan",
+      "country": "United States",
+      "kind": "office",
+      "lat": 42.5,
+      "lon": -83.5,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    },
+    {
+      "id": "hyderabad",
+      "name": "QNX Hyderabad",
+      "city": "Hyderabad",
+      "country": "India",
+      "kind": "office",
+      "lat": 17.4,
+      "lon": 78.5,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    },
+    {
+      "id": "hyderabad-coe",
+      "name": "BlackBerry IoT Center of Excellence",
+      "city": "Hyderabad",
+      "country": "India",
+      "kind": "engineering",
+      "lat": 17.4,
+      "lon": 78.5,
+      "source": "https://theprint.in/ani-press-releases/blackberry-inaugurates-iot-center-of-excellence-in-hyderabad/1973636",
+      "note": "Inaugurated February 2024; works on QNX. Known from reprinted press releases only; may share the Hyderabad office."
+    },
+    {
+      "id": "tokyo",
+      "name": "QNX Tokyo",
+      "city": "Tokyo",
+      "country": "Japan",
+      "kind": "office",
+      "lat": 35.7,
+      "lon": 139.7,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    },
+    {
+      "id": "seoul",
+      "name": "QNX Seoul",
+      "city": "Seoul",
+      "country": "South Korea",
+      "kind": "office",
+      "lat": 37.6,
+      "lon": 127.0,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    },
+    {
+      "id": "beijing",
+      "name": "QNX Beijing",
+      "city": "Beijing",
+      "country": "China",
+      "kind": "office",
+      "lat": 39.9,
+      "lon": 116.4,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    },
+    {
+      "id": "shanghai",
+      "name": "QNX Shanghai",
+      "city": "Shanghai",
+      "country": "China",
+      "kind": "office",
+      "lat": 31.2,
+      "lon": 121.5,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    },
+    {
+      "id": "hanover",
+      "name": "QNX Hanover",
+      "city": "Hanover",
+      "country": "Germany",
+      "kind": "office",
+      "lat": 52.4,
+      "lon": 9.7,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    },
+    {
+      "id": "munich",
+      "name": "QNX Munich",
+      "city": "Munich",
+      "country": "Germany",
+      "kind": "office",
+      "lat": 48.1,
+      "lon": 11.6,
+      "source": "https://qnx.software/en/contact",
+      "note": ""
+    }
   ]
 }

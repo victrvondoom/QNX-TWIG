@@ -20,8 +20,11 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import time
+import unicodedata
 from functools import lru_cache
+from urllib.parse import urlparse
 
 GEO_DIR = os.path.join(os.path.dirname(__file__), "geo")
 KINDS = ("headquarters", "engineering", "lab", "sales", "support", "office")
@@ -44,15 +47,25 @@ def _num(v, lo: float, hi: float, name: str) -> float:
     return round(float(v), PRECISION)
 
 
+def _clean(text: str) -> str:
+    """Drop control, format (bidi, zero-width) and other invisible characters,
+    and fold all whitespace to single spaces."""
+    text = re.sub(r"\s+", " ", text)
+    return "".join(c for c in text if unicodedata.category(c)[0] != "C").strip()
+
+
 def place(raw: dict, scrub=None) -> dict:
     """Validate and normalise {label, lat, lon} to city precision. `scrub`
-    cleans the free-text label (the capsule scrubber, when sharing)."""
+    cleans the free-text label of paths, hosts, IPs and secrets."""
     if not isinstance(raw, dict):
         raise GeoError("a place is {label, lat, lon}")
-    label = str(raw.get("label") or "").strip()
+    label = raw.get("label")
+    if label is not None and not isinstance(label, str):
+        raise GeoError("the place name must be text")
+    label = _clean(label or "")
     if scrub:
-        label = scrub(label)
-    label = " ".join(label.split())[:60]
+        label = _clean(scrub(label))
+    label = label[:60]
     if not label:
         raise GeoError("give the place a name, e.g. a city")
     return {"label": label, "lat": _num(raw.get("lat"), -90, 90, "latitude"),
@@ -81,11 +94,15 @@ def sites() -> dict:
     if d.get("format") != "twig-qnx-sites":
         raise GeoError("geo/qnx_sites.json is not a twig site list")
     out, seen = [], set()
-    for s in d["sites"]:
+    for s in d.get("sites") or []:
+        missing = [k for k in ("name", "city", "country", "kind", "lat", "lon", "source") if not s.get(k) and s.get(k) != 0]
+        if missing:
+            raise GeoError(f"geo/qnx_sites.json: an entry lacks {', '.join(missing)}")
         p = place({"label": s["name"], "lat": s["lat"], "lon": s["lon"]})
-        if s.get("kind") not in KINDS:
+        if s["kind"] not in KINDS:
             raise GeoError(f"site {s['name']!r}: kind must be one of {', '.join(KINDS)}")
-        if not str(s.get("source", "")).startswith("https://"):
+        u = urlparse(str(s["source"]))
+        if u.scheme != "https" or not u.netloc:
             raise GeoError(f"site {s['name']!r} has no https source")
         sid = s.get("id") or "-".join(f"{s['city']} {s['kind']}".lower().split())
         if sid in seen:
@@ -112,21 +129,22 @@ class Geo:
                 raise GeoError(f"no QNX site {raw['site']!r}")
             p = {"label": s["city"][:60], "lat": s["lat"], "lon": s["lon"], "site": s["id"], "site_name": s["name"]}
         else:
-            p = place(raw)
+            from .capsule import scrub
+            p = place(raw, lambda t: scrub(t, "site", []))
         p.update(set_by=actor, t=time.time())
         self.s.meta(META_KEY, json.dumps(p))
         self.j.append("site_set", actor=actor, subject=p["label"], lat=p["lat"], lon=p["lon"])
         return p
 
     def clear_here(self, actor: str) -> None:
-        self.s.x("DELETE FROM meta WHERE k=?", (META_KEY,))
-        self.j.append("site_cleared", actor=actor)
+        if self.s.x("DELETE FROM meta WHERE k=?", (META_KEY,)):
+            self.j.append("site_cleared", actor=actor)
 
     def view(self, cards: list[dict], with_land: bool = False) -> dict:
         """Everything the map draws, from stored data only."""
         st = sites()
         out = {"here": self.here(), "sites": st["sites"], "sites_as_of": st["as_of"], "sites_about": st["about"],
-               "capsules": [{k: c.get(k) for k in ("id", "title", "origin", "state", "simulated", "source", "publisher",
+               "capsules": [{k: c.get(k) for k in ("id", "title", "app", "origin", "state", "simulated", "source", "publisher",
                                                     "verdict", "location", "published")} for c in cards]}
         if with_land:
             out["land"] = land()

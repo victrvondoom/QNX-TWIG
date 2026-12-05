@@ -362,7 +362,7 @@ def _exchange_cmd(a, rest: list[str]) -> int:
     opts = dict(title=o.title, publisher=o.publisher, description=o.description, environment=o.environment,
                 include_raw=o.include_raw, include_evidence=not o.no_evidence, declared=decl)
     try:
-        if o.location:
+        if o.location and o.op in ("preview", "create"):
             from .geo import GeoError
             try:
                 opts["location"] = S.geo.here() if o.location == "here" else _parse_place(o.location)

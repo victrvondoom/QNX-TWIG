@@ -120,16 +120,9 @@ function mapPanel(geo) {
   const stage = X.h('div', { class: 'stage map' }, summary, canvas, labels, readout, tools, empty, caption);
   const tray = X.h('div', {}), here = X.h('div', {}), sites = X.h('div', {});
   const panel = card('On the map', X.h('div', { class: 'map-panel' }, here, tray, sites));
-  let map = null, timer = 0, sig = '';
+  let map = null, timer = 0, sig = '', hereSig = null, asked = 0, applied = 0;
 
-  const fill = (g) => {
-    const recv = g.capsules.filter((c) => c.origin === 'imported'), placed = recv.filter((c) => c.location), unplaced = recv.filter((c) => !c.location);
-    const cities = new Set(g.sites.map((x) => `${x.city}|${x.country}`)).size;
-    summary.setAttribute('aria-label', `World map. ${plural(g.sites.length, 'public QNX site')} in ${plural(cities, 'city', 'cities')}. ` +
-      `This installation: ${g.here ? g.here.label : 'not set'}. ${plural(placed.length, 'received capsule')} with a declared location${g.here ? ', each drawn as an arc to here' : ''}; ${unplaced.length} without one.`);
-    empty.textContent = !recv.length ? 'No capsule received yet' : placed.length && !g.here ? 'Set where this installation is to draw arcs' : '';
-    empty.hidden = !empty.textContent;
-    caption.textContent = `Land: Natural Earth · ${g.sites.length} QNX sites from public pages, as of ${g.sites_as_of} · capsule origins are declared by publishers, never verified`;
+  const fillHere = (g) => {
     // where this installation is
     const hereText = g.here ? `${g.here.label} (${g.here.lat}, ${g.here.lon})${g.here.site_name ? ` · ${g.here.site_name}` : ''}` : 'not set';
     if (can('approve')) {
@@ -152,6 +145,19 @@ function mapPanel(geo) {
     } else {
       put(here, X.h('h3', {}, 'Where is this installation?'), X.h('p', { class: 'muted' }, `${hereText}. An approver sets this.`));
     }
+  };
+  const fill = (g) => {
+    const recv = g.capsules.filter((c) => c.origin === 'imported'), placed = recv.filter((c) => c.location), unplaced = recv.filter((c) => !c.location);
+    const cities = new Set(g.sites.map((x) => `${x.city}|${x.country}`)).size;
+    summary.setAttribute('aria-label', `World map. ${plural(g.sites.length, 'public QNX site')} in ${plural(cities, 'city', 'cities')}. ` +
+      `This installation: ${g.here ? g.here.label : 'not set'}. ${plural(placed.length, 'received capsule')} with a declared location${g.here ? ', each drawn as an arc to here' : ''}; ${unplaced.length} without one.`);
+    empty.textContent = !recv.length ? 'No capsule received yet' : placed.length && !g.here ? 'Set where this installation is to draw arcs' : '';
+    empty.hidden = !empty.textContent;
+    caption.textContent = `Land: Natural Earth · ${g.sites.length} QNX sites from public pages, as of ${g.sites_as_of} · capsule origins are declared by publishers, never verified`;
+    // where this installation is: rebuilt only when it changed, so a poll
+    // never clears what an approver is typing
+    const hs = JSON.stringify(g.here);
+    if (hs !== hereSig) { hereSig = hs; fillHere(g); }
     // capsules that cannot be placed
     put(tray, X.h('h3', {}, 'Received without a location'),
       unplaced.length ? X.h('div', { class: 'tray' }, ...unplaced.map((c) => X.h('button', { type: 'button', class: 'chip', onclick: () => openCapsule(c.id) },
@@ -168,8 +174,11 @@ function mapPanel(geo) {
   };
   const key = (g) => JSON.stringify([g.here, g.capsules.map((c) => [c.id, c.state, c.location, (c.published || []).length])]);
   const refresh = async (force) => {
+    const mine = ++asked;
     try {
       const g = await X.api('/api/geo');
+      if (mine < applied) return;                 // a newer response was already applied
+      applied = mine;
       const k = key(g);
       if (!force && k === sig) return;
       sig = k; ex.geo = { ...g, land: geo.land };

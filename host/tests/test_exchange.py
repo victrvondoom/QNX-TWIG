@@ -979,3 +979,46 @@ def test_share_here_uses_the_installation_site_and_the_map_shows_declared_origin
     assert got[imp["capsule_id"]]["origin"] == "imported" and got[imp["capsule_id"]]["location"]["lon"] == 9.7
     trust = {t["q"]: t["a"] for t in B.exchange.detail(imp["capsule_id"], bob)["trust"]}
     assert "cannot verify" in trust["Where the publisher says they are"]
+
+
+def test_geo_inputs_of_the_wrong_shape_are_refused_not_crashed(tmp_path):
+    S, _ = make(tmp_path)
+    api = Api(S)
+    ana = user(S)
+    assert api.handle("POST", "/api/geo/here", {}, [], ana)[0] == 400
+    assert api.handle("POST", "/api/exchange/preview", {}, {"exp": KALMAN, "location": ["x"]}, ana)[0] == 422
+    assert api.handle("POST", "/api/geo/here", {}, {"label": ["x"], "lat": 1, "lon": 1}, ana)[0] == 422
+    n = len(S.journal.since(0, None, 500))
+    api.handle("POST", "/api/geo/here", {}, {"clear": True}, ana)          # nothing set: nothing to journal
+    assert len(S.journal.since(0, None, 500)) == n
+    code, r = api.handle("POST", "/api/geo/here", {}, {"label": "Bob's ‮House /home/bob 192.168.1.4\n", "lat": 1,
+                                                        "lon": 2}, ana)
+    assert code == 200 and "/home/bob" not in r["here"]["label"] and "192.168" not in r["here"]["label"]
+    assert "‮" not in r["here"]["label"] and "\n" not in r["here"]["label"]
+
+
+def test_a_hand_made_location_with_invisible_text_or_nan_is_refused():
+    c = built(location={"label": "Chennai", "lat": 13.1, "lon": 80.3})
+    for field, value, msg in (("label", "Chen‮nai", "invisible"), ("label", "Chen\nnai", "invisible"),
+                              ("lat", float("nan"), "finite")):
+        bad = copy.deepcopy(c)
+        bad["publisher"]["location"][field] = value
+        bad["integrity"]["digest"] = C.digest_of(bad)
+        bad["capsule_id"] = "tc1-" + bad["integrity"]["digest"][:24]
+        with pytest.raises(C.CapsuleError, match=msg):
+            C.validate(bad)
+
+
+def test_site_file_entries_must_be_complete_and_sourced(tmp_path, monkeypatch):
+    from twig import geo
+    good = json.loads(read(os.path.join(geo.GEO_DIR, "qnx_sites.json")))
+    assert all(geo.is_city_precision(s) for s in good["sites"])          # the file matches its own description
+    for broken in ({"source": "https://"}, {"source": "http://qnx.software/x"}, {"city": ""}, {"kind": "castle"}):
+        d = copy.deepcopy(good)
+        d["sites"][0].update(broken)
+        (tmp_path / "qnx_sites.json").write_text(json.dumps(d))
+        monkeypatch.setattr(geo, "GEO_DIR", str(tmp_path))
+        geo.sites.cache_clear()
+        with pytest.raises(geo.GeoError):
+            geo.sites()
+    geo.sites.cache_clear()

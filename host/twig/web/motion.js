@@ -118,7 +118,10 @@ function busy(on) {
 }
 function countTo(el, from) {
   const text = el.textContent, p = parse(text);
-  cancelAnimationFrame(running.get(el) || 0);
+  if (running.has(el)) {                   // a newer value interrupts a count: close the old one first
+    cancelAnimationFrame(running.get(el));
+    running.delete(el); el.removeAttribute('data-counting'); busy(false);
+  }
   shown.set(el, text);
   if (!p || from === null || from === undefined || from === p.v || still() || document.hidden) return;
   const t0 = performance.now(), dur = 900, d = p.v - from;

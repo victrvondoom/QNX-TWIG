@@ -28,7 +28,7 @@ ROLES = {
 }
 AGENT_ORDER = list(ROLES)
 TARGET = "target"
-HUMAN_DECISIONS = {"intent", "approval_decided", "comment", "site_set", "site_cleared", "kill", "capsule_created",
+HUMAN_DECISIONS = {"intent", "approval_decided", "comment", "site_set", "site_cleared", "kill_switch", "capsule_created",
                    "capsule_published", "capsule_imported"}
 JUDGE_SKILLS = {"exp.analyze", "data.verify", "exchange.attest"}
 
@@ -101,7 +101,8 @@ def build(events: list[dict], recent: int = 60) -> dict:
         if e.get("ev") == "tool_call" and subj.startswith("target."):
             touch(TARGET, e)
             link(actor, TARGET, e.get("t"))
-            bal["target"] += 1
+            if e.get("ok") is not False:      # a refused or failed call did not reach the target's decision
+                bal["target"] += 1
             if run:
                 last_by_run[run] = TARGET
 

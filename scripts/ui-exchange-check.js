@@ -123,7 +123,9 @@ const B = process.argv[3] || 'http://127.0.0.1:8799/';
   await page.keyboard.type('metrics'); await page.waitForTimeout(150); await page.keyboard.press('Enter');
   await page.waitForTimeout(500); assert(!(await page.$('.palette')), 'palette closed after choosing');
   assert((await page.getAttribute('#show-metrics', 'aria-current')) === 'page' || (await page.textContent('#view')).includes('Metrics'), 'palette navigated to metrics');
-  await page.keyboard.press('Control+k'); await page.waitForSelector('.palette'); await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k'); await page.waitForSelector('.palette'); await page.click('.pal-status');
+  assert((await page.evaluate(() => document.activeElement.getAttribute('role'))) === 'combobox', 'a click inside the palette keeps focus in its search');
+  assert(await page.evaluate(() => document.querySelector('.top').inert), 'the page behind the palette is inert'); await page.keyboard.press('Escape');
   assert(!(await page.$('.palette')), 'Escape closes the palette'); console.log('palette ok');
   // contrast: the toggle sets the attribute and is remembered
   await page.click('#contrast');

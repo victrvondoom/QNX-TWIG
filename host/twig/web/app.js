@@ -397,6 +397,7 @@ const contrast = () => (document.documentElement.dataset.contrast === 'more' ? '
 function applyContrast(v) {
   if (v === 'more') document.documentElement.dataset.contrast = 'more'; else delete document.documentElement.dataset.contrast;
   $('#contrast').setAttribute('aria-pressed', String(v === 'more'));
+  dispatchEvent(new CustomEvent('twig:contrast', { detail: v }));      // canvases re-read their colours
 }
 function setContrast(v) { localStorage.setItem('twig.contrast', v); applyContrast(v); }
 applyContrast(localStorage.getItem('twig.contrast') || (matchMedia('(prefers-contrast: more)').matches ? 'more' : 'standard'));

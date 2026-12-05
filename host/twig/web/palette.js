@@ -15,12 +15,13 @@ export function mountPalette(helpers) {
   if (btn) btn.addEventListener('click', () => toggle());
 }
 
-let el = null, back = null;
+let el = null, back = null, benched = [];
 const toggle = () => (el ? close() : open());
 
 function close() {
   if (!el) return;
   el.remove(); el = null;
+  benched.forEach((n) => { n.inert = false; }); benched = [];
   if (back && back.isConnected) back.focus({ preventScroll: true });
   back = null;
 }
@@ -61,16 +62,20 @@ async function open() {
   el = h('div', { class: 'palette', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Command palette', onclick: (e) => { if (e.target === el) close(); } },
     h('div', { class: 'pal-box' }, h('div', { class: 'pal-in' }, h('span', { class: 'mono', 'aria-hidden': 'true' }, '›'), input, h('kbd', {}, 'esc')), list, status));
   document.body.append(el);
+  benched = [...document.body.children].filter((n) => n !== el && !n.inert);
+  benched.forEach((n) => { n.inert = true; });
+  el.addEventListener('mousedown', (e) => { if (e.target !== input) { e.preventDefault(); input.focus(); } });
   input.focus();
 
   let shown = [], active = 0;
   const choose = (it) => { close(); it.run(); };
   const paint = () => {
+    const keep = shown[active];
     const q = input.value.trim().toLowerCase();
     shown = items.map((it) => ({ it, s: score(q, `${it.group} ${it.label}`) })).filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s).slice(0, 40).map((x) => x.it);
     if (!q) shown = items.slice(0, 40);
-    active = Math.min(active, Math.max(0, shown.length - 1));
+    active = keep && shown.includes(keep) ? shown.indexOf(keep) : Math.min(active, Math.max(0, shown.length - 1));
     let g = '';
     list.replaceChildren(...shown.flatMap((it, i) => {
       const head = it.group !== g ? [h('li', { class: 'pal-group', role: 'presentation' }, (g = it.group))] : [];
@@ -86,7 +91,7 @@ async function open() {
     const cur = list.querySelector(`#pal-${active}`);
     if (cur) { input.setAttribute('aria-activedescendant', cur.id); cur.scrollIntoView({ block: 'nearest' }); } else input.removeAttribute('aria-activedescendant');
   };
-  input.addEventListener('input', () => { active = 0; paint(); });
+  input.addEventListener('input', () => { active = 0; shown = []; paint(); });
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); close(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(shown.length - 1, active + 1); mark(); }

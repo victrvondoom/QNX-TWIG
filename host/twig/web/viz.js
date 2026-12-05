@@ -25,8 +25,12 @@ export function animate(canvas, draw, fps = 60) {
     if (now - last >= 1000 / fps - 2) { last = now; render(now); }
     if (should()) raf = requestAnimationFrame(tick);
   };
-  const kick = () => { if (!raf && should()) raf = requestAnimationFrame(tick); };
+  // left the page (after having been on it): stop, even when no frame is running (reduced motion, offscreen)
+  let was = false;
+  const left = () => { if (canvas.isConnected) { was = true; return false; } return was; };
+  const kick = () => { if (left()) { if (!dead) stop(); return; } if (!raf && should()) raf = requestAnimationFrame(tick); };
   const size = () => {
+    if (left()) return stop();
     const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
     w = r.width; h = r.height;
     canvas.width = Math.max(1, Math.round(w * dpr)); canvas.height = Math.max(1, Math.round(h * dpr));
@@ -35,7 +39,9 @@ export function animate(canvas, draw, fps = 60) {
   const ro = new ResizeObserver(size); ro.observe(canvas);
   const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; kick(); }); io.observe(canvas);
   const vis = () => kick(); document.addEventListener('visibilitychange', vis);
-  function stop() { dead = true; if (raf) cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', vis); }
+  const gone = new MutationObserver(() => { if (left()) stop(); });
+  gone.observe(document.body, { childList: true, subtree: true });
+  function stop() { dead = true; if (raf) cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); gone.disconnect(); document.removeEventListener('visibilitychange', vis); }
   size(); kick();
   return { redraw: () => render(performance.now()), kick, stop };
 }

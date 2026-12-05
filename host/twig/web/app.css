@@ -547,7 +547,7 @@ kbd{font:500 10px var(--mono);border:1px solid var(--line-2);border-bottom-width
 /* Set by the Contrast button, or by the system's "more contrast" preference. Pure black surfaces, white text,
    bright rules, no decorative glow; status colours lightened so each clears 7:1 on black. */
 html[data-contrast=more]{--bg:#000;--panel:#000;--panel-2:#0b0b0b;--line:#8a8f92;--line-2:#c4c8ca;--text:#fff;--muted:#e8e4df;--faint:#cfcac4;
-  --ok:#ffab94;--warn:#ffd166;--bad:#b9a2ff;--shared:#fff6ec;--qnx-coral:#ff7a70;--s1:#9cc9ff;background:#000}
+  --ok:#ffab94;--warn:#ffd166;--bad:#b9a2ff;--shared:#fff6ec;--qnx-coral:#ff7a70;--qnx-rose:#ff8fb4;--s1:#9cc9ff;background:#000}
 html[data-contrast=more] body::before,html[data-contrast=more] body::after{display:none}
 html[data-contrast=more] .card,html[data-contrast=more] .frame,html[data-contrast=more] .door,html[data-contrast=more] .tile,html[data-contrast=more] .readouts div,
 html[data-contrast=more] .side,html[data-contrast=more] .feed,html[data-contrast=more] .top,html[data-contrast=more] .status,html[data-contrast=more] .pal-box{background:#000!important;border-color:var(--line-2)}
@@ -562,3 +562,5 @@ html[data-contrast=more] .ticker{background:#000;color:#fff}
 html[data-contrast=more] .readout{background:#000;color:#fff;border-color:var(--line-2)}
 html[data-contrast=more] .cn{background:#000;border-color:#fff}
 #contrast[aria-pressed=true]{background:var(--text);color:#000;border-color:var(--text)}
+.cn small.sim{color:var(--warn);font-weight:700;letter-spacing:.06em}
+.warn-note{color:var(--warn)}

@@ -89,12 +89,18 @@ class Api:
                         return 404, {"error": "no such run"}
                     if not self.visible(user, run):
                         return 403, {"error": "not in your scopes"}
-                    return 200, {"run": rid, "story": cast.run_story(S.journal.since(0, rid, 2000))}
+                    evs = S.journal.since(0, rid, 2001)
+                    return 200, {"run": rid, "story": cast.run_story(evs[:2000]), "truncated": len(evs) > 2000}
                 try:
                     n = int(query.get("n", 1500))
                 except ValueError:
                     return 400, {"error": "n must be a number"}
-                return 200, cast.build([e for e in S.journal.recent(n) if self._ev_visible(user, e)])
+                seen: dict = {}
+                out = cast.build([e for e in S.journal.recent(n) if self._ev_visible(user, e, seen)])
+                # say plainly when the target is a simulation or a test double, never QNX
+                from .sim import FakeTwigctl
+                out["simulated"] = any(isinstance(getattr(d, "run", None), FakeTwigctl) for d in S.devices.values())
+                return 200, out
             if path == "/api/skills":
                 return 200, S.registry.cards()
             if path == "/api/presence":
@@ -275,11 +281,18 @@ class Api:
         except KeyError as e:
             return 404, {"error": f"not found: {e.args[0] if e.args else e}"}
 
-    def _ev_visible(self, user, e) -> bool:
+    def _ev_visible(self, user, e, cache: dict | None = None) -> bool:
         if not e.get("run"):
             return True
-        r = self.sys.store.one("SELECT scope FROM runs WHERE id=?", (e["run"],))
-        return not r or r["scope"] in user["scopes"]
+        rid = e["run"]
+        if cache is not None and rid in cache:
+            scope = cache[rid]
+        else:
+            r = self.sys.store.one("SELECT scope FROM runs WHERE id=?", (rid,))
+            scope = r["scope"] if r else None
+            if cache is not None:
+                cache[rid] = scope
+        return scope is None or scope in user["scopes"]
 
 
 def _share_opts(body: dict, geo=None) -> dict:

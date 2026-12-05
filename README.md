@@ -359,7 +359,7 @@ and details: [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md). Design:
 | Demo and evidence package | **verified on linux-sim**; not run on QNX |
 | Scenarios A–K | **12/12 PASS on linux-sim** in the committed run (`docs/evidence/sim/twigbench-linux-sim/`); not run on QNX. On shared CI runners K is INCONCLUSIVE (switching uid needs root) and D can be (no real-time preemption, so the interference may cause no misses); that job reports but does not gate |
 | Guardrail and analyser statistics | validated by Monte-Carlo against ground truth (SIMULATION) |
-| Host tests | 202/202 pass (87 core tests, including 4 for the Cast, plus 115 Exchange tests), with resource warnings as errors |
+| Host tests | 203/203 pass (88 core tests, including 5 for the Cast, plus 115 Exchange tests), with resource warnings as errors |
 | TWIG Exchange: capsules, import, trust lifecycle, reproduction, assistant, console | **verified on host** with linux-sim evidence and simulated targets; browser-checked in Chromium |
 | TWIG Exchange: GitHub Gist publish/import | tested against a **mock** of GitHub's API only; never published to GitHub |
 | Live Sarvam and Flagsmith | not re-checked in the latest pass |

@@ -72,6 +72,7 @@ export async function openCast(opts = {}) {
   let data;
   try { data = await X.api('/api/cast'); } catch (e) { X.$('#view').replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Cast'), h('p', { class: 'err' }, e.message))); return; }
   const runs = await X.api('/api/runs').catch(() => []);
+  if (X.$('#show-cast').getAttribute('aria-current') !== 'page') return;      // the user moved on while this loaded
 
   // ------------------------------------------------------------ DOM ----
   const canvas = h('canvas', { 'aria-hidden': 'true' });
@@ -79,6 +80,7 @@ export async function openCast(opts = {}) {
   const summary = h('div', { role: 'img' });
   const caption = h('p', { class: 'notice' }, 'Lines: handoffs recorded in the journal, thicker for more. A bright spark is a real event arriving now (or, in a replay, a recorded one). The faint drifting dots are decoration.');
   const empty = h('p', { class: 'net-empty' });
+  const simNote = h('p', { class: 'notice warn-note' }, 'The target on this console is a SIMULATION (twig serve --sim): its decisions come from host/twig/sim.py, not from QNX, and are not evidence.');
   const stage = h('div', { class: 'stage cast' }, summary, canvas, labels, empty);
   const tiles = h('div', { class: 'tiles bal-tiles' }, ...BAL.map(([k, l, d]) => h('div', { class: `tile bal-${k}`, 'data-k': l, title: d }, h('div', { class: 'v' }, '0'), h('div', { class: 'l' }, l))));
   const bar = h('div', { class: 'balance-bar', role: 'img' }, ...BAL.map(([k]) => h('span', { class: `bal-${k}` })));
@@ -86,7 +88,8 @@ export async function openCast(opts = {}) {
   const feed = h('ol', { class: 'cast-feed' });
   const line = h('p', { class: 'replay-line', 'aria-live': 'polite' });
   const pick = h('select', { 'aria-label': 'Run to replay' }, h('option', { value: '' }, 'a run…'),
-    ...runs.slice(0, 40).map((r) => h('option', { value: r.id, selected: opts.replay === r.id ? true : null }, `${r.intent.slice(0, 60)} · ${r.state}`)));
+    ...[...runs.slice(0, 40), ...runs.slice(40).filter((r) => r.id === opts.replay)]
+      .map((r) => h('option', { value: r.id, selected: opts.replay === r.id ? true : null }, `${r.intent.slice(0, 60)} · ${r.state}`)));
   const play = h('button', { type: 'button', onclick: () => (replaying ? stopReplay('stopped') : startReplay()) }, 'Replay');
 
   X.$('#view').replaceChildren(
@@ -98,7 +101,7 @@ export async function openCast(opts = {}) {
         h('h2', { style: 'margin-top:18px' }, 'The balance'), tiles, bar,
         h('p', { class: 'notice' }, 'Counts of journal events in the window shown. AI acting more often than people is expected: agents do the legwork, people make the decisions that matter.'))),
     h('section', { class: 'card', 'aria-label': 'The cast' }, h('h2', {}, 'The cast'),
-      h('div', { class: 'row cast-tools' }, pick, play, line), stage, caption),
+      h('div', { class: 'row cast-tools' }, pick, play, line), stage, caption, simNote),
     h('div', { class: 'cast-grid' },
       h('section', { class: 'card', 'aria-label': 'Character' }, h('h2', {}, 'Character'), detail),
       h('section', { class: 'card', 'aria-label': 'Live handoffs' }, h('h2', {}, 'Live handoffs'), feed)));
@@ -107,6 +110,10 @@ export async function openCast(opts = {}) {
   let C = colors(), pos = new Map(), W = 0, H = 0, sel = null, replaying = null;
   const sparks = [], pulses = new Map(), lastByRun = new Map();
   const char = (id) => data.characters.find((c) => c.id === id);
+  const simTarget = (c) => c.kind === 'target' && data.simulated;
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // a ring on a character; with no frames running (reduced motion) draw it, then draw it away
+  const pulse = (id) => { pulses.set(id, performance.now()); view.kick(); if (still()) { view.redraw(); setTimeout(() => view.redraw(), 1500); } };
   const seedRuns = () => { lastByRun.clear(); for (const e of data.recent) { if (!e.run) continue; lastByRun.set(e.run, e.actor || 'system'); if (isTargetCall(e)) lastByRun.set(e.run, 'target'); } };
 
   const placeLabels = () => {
@@ -114,8 +121,8 @@ export async function openCast(opts = {}) {
     labels.replaceChildren(...data.characters.map((c) => {
       const p = pos.get(c.id); if (!p) return null;
       const b = h('button', { type: 'button', class: `cn ${c.kind}`, 'data-id': c.id, 'aria-pressed': String(sel === c.id),
-        'aria-label': `${c.name}, ${KIND[c.kind]}: ${c.role}. ${c.events} journal events.`, style: `left:${p[0]}px;top:${p[1] + radius(c) + 6}px`,
-        onclick: () => select(c.id) }, c.name, h('small', {}, String(c.events)));
+        'aria-label': `${c.name}${simTarget(c) ? ' (a simulation, not QNX)' : ''}, ${KIND[c.kind]}: ${c.role}. ${c.events} journal events.`, style: `left:${p[0]}px;top:${p[1] + radius(c) + 6}px`,
+        onclick: () => select(c.id) }, c.name, simTarget(c) ? h('small', { class: 'sim' }, 'SIM') : null, h('small', {}, String(c.events)));
       return b;
     }).filter(Boolean));
     if (focus) { const f = labels.querySelector(`[data-id="${CSS.escape(focus)}"]`); if (f) f.focus({ preventScroll: true }); }
@@ -132,6 +139,7 @@ export async function openCast(opts = {}) {
     summary.setAttribute('aria-label', `Cast diagram: ${data.characters.length} characters and ${data.links.length} kinds of handoff in the last ${data.window.events} journal events. Use the character buttons to read each one.`);
     empty.textContent = data.characters.length ? '' : 'Nothing in the journal yet. Ask something to see the cast at work.';
     empty.hidden = !empty.textContent;
+    simNote.hidden = !data.simulated;
   };
   const feedItem = (e) => h('li', {},
     h('time', {}, new Date((e.t || 0) / 1e6).toLocaleTimeString()), ' ',
@@ -146,7 +154,7 @@ export async function openCast(opts = {}) {
     const out = data.links.filter((l) => l.from === id).slice(0, 6), inn = data.links.filter((l) => l.to === id).slice(0, 6);
     const li = (l, other) => h('li', {}, h('button', { type: 'button', class: 'linkish', onclick: () => select(other) }, other.replace(/^\w+:/, '')), h('span', { class: 'muted' }, ` × ${l.n}`));
     detail.replaceChildren(
-      h('h3', { class: 'xh' }, c.name), h('p', {}, h('span', { class: `src cast-${c.kind}` }, KIND[c.kind]), ' ', c.role),
+      h('h3', { class: 'xh' }, c.name), h('p', {}, h('span', { class: `src cast-${c.kind}` }, KIND[c.kind]), ' ', c.role, simTarget(c) ? h('b', {}, ' This target is a simulation, not QNX.') : null),
       h('div', { class: 'readouts' }, h('div', {}, h('span', {}, 'journal events'), h('b', {}, String(c.events))),
         h('div', {}, h('span', {}, 'hands work to'), h('b', {}, String(out.length))), h('div', {}, h('span', {}, 'receives from'), h('b', {}, String(inn.length)))),
       c.last ? h('p', { class: 'muted' }, `Last: ${c.last.ev}${c.last.subject ? ` · ${c.last.subject}` : ''} · ${ago(c.last.t)}`) : null,
@@ -158,18 +166,19 @@ export async function openCast(opts = {}) {
 
   // ------------------------------------------------------- drawing ----
   const spark = (from, to, label) => {
-    if (!pos.get(from) || !pos.get(to)) { if (pos.get(to)) pulses.set(to, performance.now()); return; }
+    if (!pos.get(from) || !pos.get(to)) { if (pos.get(to)) pulse(to); return; }
     sparks.push({ from, to, t0: performance.now(), label });
     if (sparks.length > 60) sparks.shift();
     view.kick();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { pulses.set(to, performance.now()); view.redraw(); setTimeout(() => view.redraw(), 1700); }
+    if (still()) pulse(to);
   };
   const view = animate(canvas, (ctx, w, hh, t) => {
     if (w !== W || hh !== H) { W = w; H = hh; relayout(); }
     const now = performance.now(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     ctx.clearRect(0, 0, W, H);
     const g = ctx.createRadialGradient(W * 0.52, H * 0.5, 10, W * 0.52, H * 0.5, Math.max(W, H) * 0.6);
-    g.addColorStop(0, '#1a1210'); g.addColorStop(1, '#08090a'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const hc = document.documentElement.dataset.contrast === 'more';
+    g.addColorStop(0, hc ? '#000' : '#1a1210'); g.addColorStop(1, hc ? '#000' : '#08090a'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     // the agents' orbit, faint
     if (pos.orbit) { const [ox, oy, orx, ory] = pos.orbit; ctx.strokeStyle = '#ffffff0d'; ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.ellipse(ox, oy, orx, ory, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
     const near = sel ? new Set([sel, ...data.links.filter((l) => l.from === sel || l.to === sel).flatMap((l) => [l.from, l.to])]) : null;
@@ -234,17 +243,19 @@ export async function openCast(opts = {}) {
     if (!stage.isConnected) { cs.onEvent = null; return; }
     if (!e || e.ev === 'ledger') return;
     const actor = e.actor || 'system';
+    const show = !replaying;
     if (e.run) {
       const from = lastByRun.get(e.run);
-      if (from && from !== actor) spark(from, actor, e.subject); else pulses.set(actor, performance.now());
+      if (show) { if (from && from !== actor) spark(from, actor, e.subject); else pulse(actor); }
       lastByRun.set(e.run, actor);
-      if (isTargetCall(e)) { setTimeout(() => spark(actor, 'target', e.subject), 450); lastByRun.set(e.run, 'target'); }
-    } else pulses.set(actor, performance.now());
-    view.kick();
+      if (isTargetCall(e)) { if (show) setTimeout(() => spark(actor, 'target', e.subject), 450); lastByRun.set(e.run, 'target'); }
+    } else if (show) pulse(actor);
     if (!replaying) { X.calm(() => feed.prepend(feedItem(e))); while (feed.children.length > 30) feed.lastElementChild.remove(); }
     clearTimeout(refetchT); refetchT = setTimeout(() => refetch().catch(() => {}), 1200);
   };
   X.live(stage, 20000, refetch);
+  const recolor = () => { if (!stage.isConnected) return removeEventListener('twig:contrast', recolor); C = colors(); view.redraw(); };
+  addEventListener('twig:contrast', recolor);
 
   // --------------------------------------------------------- replay ----
   let replayT = 0;
@@ -258,16 +269,15 @@ export async function openCast(opts = {}) {
     let st;
     try { st = await X.api(`/api/cast?run=${encodeURIComponent(rid)}`); } catch (e) { line.textContent = e.message; return; }
     if (!stage.isConnected) return;
-    const story = st.story, token = {};
+    const story = st.story, token = {}, more = st.truncated ? ' (the first 2000 events)' : '';
     replaying = token; play.textContent = 'Stop'; play.setAttribute('aria-pressed', 'true');
     feed.replaceChildren();
     let i = 0;
     const step = () => {
       if (replaying !== token || !stage.isConnected) return;
-      if (i >= story.length) { stopReplay(`Replay finished: ${story.length} recorded handoffs of this run, in journal order.`); paintFeed(); return; }
+      if (i >= story.length) { stopReplay(`Replay finished: ${story.length} recorded handoffs of this run${more}, in journal order.`); paintFeed(); return; }
       const s = story[i++];
-      if (s.from) spark(s.from, s.to, s.subject); else pulses.set(s.to, performance.now());
-      view.kick();
+      if (s.from) spark(s.from, s.to, s.subject); else pulse(s.to);
       line.textContent = `${i}/${story.length} · #${s.seq} ${s.ev}${s.subject ? ` · ${s.subject}` : ''} → ${String(s.to).replace(/^\w+:/, '')}`;
       X.calm(() => feed.prepend(feedItem({ t: s.t, actor: s.to, ev: s.ev, subject: s.subject })));
       replayT = setTimeout(step, s.to === 'target' ? 700 : 480);

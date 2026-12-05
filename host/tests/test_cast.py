@@ -44,6 +44,13 @@ def test_build_counts_characters_handoffs_and_the_target_from_events_only():
     assert c["window"]["events"] == 7 and [e["seq"] for e in c["recent"]] == [2, 3, 4, 5, 6, 7, 8]
 
 
+def test_kill_switch_is_a_people_decision_and_a_failed_target_call_does_not_count():
+    c = cast.build([ev(1, "user:ana", "kill_switch", on=True),
+                    ev(2, "agent:executor", "tool_call", "r", "target.start", ok=False)])
+    assert c["balance"]["people"] == 1 and c["balance"]["target"] == 0
+    assert any(lk["to"] == "target" for lk in c["links"])      # the attempt is still a recorded handoff
+
+
 def test_empty_journal_gives_an_empty_cast():
     c = cast.build([])
     assert c["characters"] == [] and c["links"] == [] and c["balance"] == {"ai": 0, "people": 0, "target": 0, "judged": 0}
@@ -84,12 +91,14 @@ def test_cast_api_is_real_journal_data_and_respects_scopes(tmp_path):
     assert next(x for x in c["characters"] if x["id"] == "user:ana")["events"] == n_ana
     assert c["balance"]["people"] >= 2 and c["balance"]["target"] >= 1 and c["balance"]["ai"] > 0
     assert any(lk["to"] == "target" and lk["from"] == "agent:executor" for lk in c["links"])
+    assert c["simulated"] is True                                # the console says the target is a simulation
     # a principal outside the run's scope sees none of its characters' run events
     code, ct = api.handle("GET", "/api/cast", {}, {}, team)
     assert code == 200 and "agent:planner" not in {x["id"] for x in ct["characters"]}
     # replay: the run's story, scoped
     code, st = api.handle("GET", "/api/cast", {"run": rid}, {}, ana)
     assert code == 200 and st["story"][0]["to"] == "user:ana" and any(x["to"] == "target" for x in st["story"])
+    assert st["truncated"] is False
     assert api.handle("GET", "/api/cast", {"run": rid}, {}, team)[0] == 403
     assert api.handle("GET", "/api/cast", {"run": "../etc"}, {}, ana)[0] == 400
     assert api.handle("GET", "/api/cast", {"run": "nope"}, {}, ana)[0] == 404

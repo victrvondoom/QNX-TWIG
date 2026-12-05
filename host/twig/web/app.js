@@ -1,7 +1,8 @@
 // Twig console. Every value from the server is treated as untrusted text:
 // the DOM is built with textContent only (no innerHTML).
 import { mountExchange, exchangeUtterance, exchangeVoiceState } from './exchange.js';
-import { field, ticker } from './viz.js';
+import { field, ticker, tickerSet } from './viz.js';
+import { startMotion, calm, live } from './motion.js';
 const $ = (s) => document.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const e = tag === 'svg' || ['g', 'circle', 'line', 'text', 'title'].includes(tag)
@@ -134,7 +135,7 @@ async function submit(text, channel) {
 }
 async function openRun(id, quiet) {
   state.run = id; state.voiceRoute = null; nav(null); if (!quiet) $('#view').replaceChildren(h('div', { class: 'card muted' }, 'Loading…'));
-  try { const r = await api(`/api/runs/${id}`); render(r.view, r.run); } catch (err) { $('#view').replaceChildren(errorCard(err)); }
+  try { const r = await api(`/api/runs/${id}`); if (quiet) calm(() => render(r.view, r.run)); else render(r.view, r.run); } catch (err) { $('#view').replaceChildren(errorCard(err)); }
 }
 const errorCard = (err) => h('div', { class: 'card' }, h('h2', {}, err.status === 403 ? 'Not allowed' : 'Something went wrong'), h('p', { class: 'err' }, err.message));
 
@@ -227,17 +228,30 @@ function graphCard(p) {
 }
 
 $('#show-graph').addEventListener('click', async () => { state.run = null; state.voiceRoute = null; nav('show-graph'); try { render({ components: [{ type: 'graph', props: { ...(await api('/api/graph')), focus: null } }] }); } catch (e) { $('#view').replaceChildren(errorCard(e)); } });
+// Metrics: from the journal, re-read every 15 s while the view is open; a
+// changed figure counts to its new value, nothing else moves.
+let stopMetrics = null;
+function metricsView(m) {
+  const items = [['task completion', m.task_completion_rate], ['retries', m.retries], ['dead letters', m.dead_letters], ['policy denials', m.policy_denials],
+    ['injection flags', m.injection_suspected], ['human decisions', m.human_interventions], ['approvals pending', m.approvals_pending], ['facts (current)', m.kg.facts_current], ['journal events', m.journal.n]]
+    .map(([label, value]) => ({ label, value }));
+  return { components: [{ type: 'metrics', props: { title: 'Observed behaviour (from the journal)', items } },
+    { type: 'table', props: { title: 'Tools', columns: ['tool', 'calls', 'ok', 'avg ms'], rows: m.tools.map((x) => [x.tool, x.calls, x.ok, x.avg_ms]) } },
+    { type: 'table', props: { title: 'Runs by state', columns: ['state', 'runs'], rows: Object.entries(m.runs) } },
+    { type: 'table', props: { title: 'Recent datasets', columns: ['dataset', 'device', 'quality', 'events'], rows: m.datasets.map((d) => [d.id, d.device, d.quality, d.events]) } }] };
+}
 $('#show-metrics').addEventListener('click', async () => {
   state.run = null; state.voiceRoute = null; nav('show-metrics');
+  if (stopMetrics) stopMetrics();
   try {
-    const m = await api('/api/metrics');
-    const items = [['task completion', m.task_completion_rate], ['retries', m.retries], ['dead letters', m.dead_letters], ['policy denials', m.policy_denials],
-      ['injection flags', m.injection_suspected], ['human decisions', m.human_interventions], ['approvals pending', m.approvals_pending], ['facts (current)', m.kg.facts_current], ['journal events', m.journal.n]]
-      .map(([label, value]) => ({ label, value }));
-    render({ components: [{ type: 'metrics', props: { title: 'Observed behaviour (from the journal)', items } },
-      { type: 'table', props: { title: 'Tools', columns: ['tool', 'calls', 'ok', 'avg ms'], rows: m.tools.map((x) => [x.tool, x.calls, x.ok, x.avg_ms]) } },
-      { type: 'table', props: { title: 'Runs by state', columns: ['state', 'runs'], rows: Object.entries(m.runs) } },
-      { type: 'table', props: { title: 'Recent datasets', columns: ['dataset', 'device', 'quality', 'events'], rows: m.datasets.map((d) => [d.id, d.device, d.quality, d.events]) } }] });
+    let shown = JSON.stringify(metricsView(await api('/api/metrics')));
+    render(JSON.parse(shown));
+    stopMetrics = live($('#view'), 15000, async () => {
+      if ($('#show-metrics').getAttribute('aria-current') !== 'page') { stopMetrics(); return; }
+      const next = JSON.stringify(metricsView(await api('/api/metrics')));
+      if (next === shown || $('#show-metrics').getAttribute('aria-current') !== 'page') return;
+      shown = next; calm(() => render(JSON.parse(next)));
+    });
   } catch (e) { $('#view').replaceChildren(errorCard(e)); }
 });
 $('#show-approvals').addEventListener('click', async () => { const a = await loadApprovals(); if (a.length) openRun(a[0].run_id); else flash(t('none')); });
@@ -302,42 +316,66 @@ $('#lang').addEventListener('change', () => { if (rec) { rec.stop(); } });
 // ------------------------------------------------------------------- home ---
 // The front door: what Twig is, what you can ask, and live numbers only.
 const EXAMPLES = ['is kalman better than ema?', 'why was filter rolled back on car-17?', 'roll out filter=kalman'];
-async function home() {
-  state.run = null; state.voiceRoute = null; nav('show-home');
+// Everything on it is fetched from the API and refreshed in place every 10 s
+// while it is on screen; a value that changed counts to its new figure.
+async function homeData() {
   const [hz, m, xs] = await Promise.all([refreshHealth(), api('/api/metrics').catch(() => null), api('/api/exchange/summary').catch(() => null)]);
-  const n = hz ? hz.devices.length : 0, runs = m ? Object.values(m.runs).reduce((a, b) => a + b, 0) : null;
+  const n = hz ? hz.devices.length : 0, runs = m ? Object.values(m.runs).reduce((a, b) => a + b, 0) : null, kill = !!(hz && hz.kill_switch);
   const waiting = m ? m.approvals_pending : null, rate = m && typeof m.task_completion_rate === 'number' ? `${Math.round(m.task_completion_rate * 100)} %` : '—';
-  const canRun = state.me.perms.includes('intent');
-  const ro = (style, k, v, alarm) => h('div', { class: `readout${alarm ? ' alarm' : ''}`, style }, k, h('b', {}, String(v)));
   const items = [
-    { k: 'Targets attached', v: n, cls: 'good' }, { k: 'Kill switch', v: hz && hz.kill_switch ? 'ON' : 'off', cls: hz && hz.kill_switch ? 'bad' : 'good' },
+    { k: 'Targets attached', v: n, cls: 'good' }, { k: 'Kill switch', v: kill ? 'ON' : 'off', cls: kill ? 'bad' : 'good' },
     m && { k: 'Runs', v: runs }, m && { k: 'Approvals pending', v: waiting, cls: waiting ? 'sim' : '' }, m && { k: 'Task completion', v: rate },
     m && { k: 'Policy denials', v: m.policy_denials }, m && { k: 'Injection flags', v: m.injection_suspected, cls: m.injection_suspected ? 'bad' : '' },
     m && { k: 'Facts (current)', v: m.kg.facts_current }, m && { k: 'Journal events', v: m.journal.n },
     xs && { k: 'Capsules here', v: xs.counts.mine }, xs && { k: 'Capsules received', v: xs.counts.received },
   ].filter(Boolean);
+  const doors = {
+    'show-exchange': [xs ? xs.counts.mine + xs.counts.received : '—', xs ? `${xs.counts.mine} here · ${xs.counts.received} received` : 'share an experiment with its evidence'],
+    'show-approvals': [waiting ?? '—', 'waiting for a person'],
+    'show-graph': [m ? m.kg.facts_current : '—', 'currently valid facts'],
+    'show-metrics': [m ? m.journal.n : '—', 'journal events, from the record'],
+  };
+  return { m, n, kill, waiting, items, doors };
+}
+async function home() {
+  state.run = null; state.voiceRoute = null; nav('show-home');
+  const d = await homeData();
+  const canRun = state.me.perms.includes('intent');
+  const ro = (style, k, v, alarm) => h('div', { class: `readout${alarm ? ' alarm' : ''}`, style, 'data-k': k }, k, h('b', {}, String(v)));
   const stage = h('div', { class: 'stage' }, h('canvas', { 'aria-hidden': 'true' }),
-    ro('right:14px;top:16px', 'Targets attached', n),
-    ro('right:14px;top:50%', 'Kill switch', hz && hz.kill_switch ? 'ON' : 'off', hz && hz.kill_switch),
-    m ? ro('left:14px;bottom:40px', 'Approvals pending', waiting, false) : null,
+    ro('right:14px;top:16px', 'Targets attached', d.n),
+    ro('right:14px;top:50%', 'Kill switch', d.kill ? 'ON' : 'off', d.kill),
+    d.m ? ro('left:14px;bottom:40px', 'Approvals pending', d.waiting, false) : null,
     h('p', { class: 'caption' }, 'The texture is decorative. The figures are live.'));
-  const door = (id, k, nval, d) => h('button', { class: 'door', onclick: () => $(`#${id}`).click() }, h('span', { class: 'k' }, k), h('span', { class: 'n' }, String(nval)), h('span', { class: 'd' }, d));
-  $('#view').replaceChildren(
-    h('section', { class: 'card hero frame', 'aria-label': 'Home' },
-      h('div', { class: 'copy' },
-        h('span', { class: 'kicker' }, '// ', h('b', {}, 'QNX'), ' · switchback experiments · guardrail ', h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')),
-        h('h1', { class: 'display' }, 'Ask what to try.', h('br'), 'The deadline ', h('em', {}, 'still wins.')),
-        h('p', { class: 'lede' }, 'Type or speak an intent. Twig turns it into a plan, a person approves it, the target flips the flag only at a cycle boundary, and paired statistics decide. The guardrail rolls back anything that threatens the deadline.'),
-        h('div', { class: 'chips' }, ...EXAMPLES.map((x) => h('button', { class: 'chip', disabled: !canRun, onclick: () => { $('#q').value = x; submit(x, 'text'); } }, h('span', { class: 'mono' }, '›'), x)))),
-      stage,
-      ticker(h, items, 'Live status')),
-    h('div', { class: 'doors' },
-      door('show-exchange', 'TWIG Exchange', xs ? xs.counts.mine + xs.counts.received : '—', xs ? `${xs.counts.mine} here · ${xs.counts.received} received` : 'share an experiment with its evidence'),
-      door('show-approvals', 'Approvals', waiting ?? '—', 'waiting for a person'),
-      ...(state.me.capabilities['ui.graph'] ? [door('show-graph', 'Knowledge graph', m ? m.kg.facts_current : '—', 'currently valid facts')] : []),
-      door('show-metrics', 'Metrics', m ? m.journal.n : '—', 'journal events, from the record')));
+  const door = (id, k) => h('button', { class: 'door', 'data-door': id, onclick: () => $(`#${id}`).click() }, h('span', { class: 'k' }, k), h('span', { class: 'n' }, String(d.doors[id][0])), h('span', { class: 'd' }, d.doors[id][1]));
+  let tk = ticker(h, d.items, 'Live status');
+  const hero = h('section', { class: 'card hero frame', 'aria-label': 'Home' },
+    h('div', { class: 'copy' },
+      h('span', { class: 'kicker' }, '// ', h('b', {}, 'QNX'), ' · switchback experiments · guardrail ', h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')),
+      h('h1', { class: 'display' }, 'Ask what to try.', h('br'), 'The deadline ', h('em', {}, 'still wins.')),
+      h('p', { class: 'lede' }, 'Type or speak an intent. Twig turns it into a plan, a person approves it, the target flips the flag only at a cycle boundary, and paired statistics decide. The guardrail rolls back anything that threatens the deadline.'),
+      h('div', { class: 'chips' }, ...EXAMPLES.map((x) => h('button', { class: 'chip', disabled: !canRun, onclick: () => { $('#q').value = x; submit(x, 'text'); } }, h('span', { class: 'mono' }, '›'), x)))),
+    stage, tk);
+  const doors = h('div', { class: 'doors' },
+    door('show-exchange', 'TWIG Exchange'), door('show-approvals', 'Approvals'),
+    ...(state.me.capabilities['ui.graph'] ? [door('show-graph', 'Knowledge graph')] : []),
+    door('show-metrics', 'Metrics'));
+  $('#view').replaceChildren(hero, doors);
   field(stage.querySelector('canvas'));
+  live(hero, 10000, async () => {
+    const f = await homeData();
+    if (!hero.isConnected) return;
+    const set = (el, v) => { if (el && el.textContent !== String(v)) el.textContent = String(v); };
+    for (const r of stage.querySelectorAll('.readout[data-k]')) {
+      const k = r.dataset.k, v = k === 'Targets attached' ? f.n : k === 'Kill switch' ? (f.kill ? 'ON' : 'off') : f.waiting;
+      if (v !== null && v !== undefined) set(r.querySelector('b'), v);
+      if (k === 'Kill switch') r.classList.toggle('alarm', f.kill);
+    }
+    if (!tickerSet(tk, f.items)) { const nt = ticker(h, f.items, 'Live status'); calm(() => tk.replaceWith(nt)); tk = nt; }
+    for (const b of doors.querySelectorAll('[data-door]')) { const [n, txt] = f.doors[b.dataset.door]; set(b.querySelector('.n'), n); set(b.querySelector('.d'), txt); }
+  });
 }
 $('#show-home').addEventListener('click', home);
-mountExchange({ $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav });
+mountExchange({ $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav, calm, live });
+startMotion();
 boot();

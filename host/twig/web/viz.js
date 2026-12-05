@@ -380,8 +380,23 @@ export function field(canvas) {
 // items: [{k: label, v: value, cls}] — live values only.
 export function ticker(h, items, label) {
   const group = (hidden) => h('div', { class: 'g', 'aria-hidden': hidden ? 'true' : null },
-    ...items.map((i) => h('span', { class: i.cls || '' }, i.k, h('b', {}, String(i.v)))));
+    ...items.map((i) => h('span', { class: i.cls || '', 'data-k': i.k }, i.k, h('b', {}, String(i.v)))));
   const el = h('div', { class: 'ticker', role: 'group', 'aria-label': label || 'Live status' }, h('div', { class: 'track' }, group(false), group(true)));
   el.style.setProperty('--dur', `${Math.max(24, items.length * 6)}s`);
   return el;
+}
+// Update a ticker in place with fresh values. Returns false when the set of
+// labels changed, so the caller rebuilds it instead.
+export function tickerSet(el, items) {
+  const keys = [...new Set([...el.querySelectorAll('span[data-k]')].map((s) => s.dataset.k))];
+  if (keys.join('\n') !== items.map((i) => i.k).join('\n')) return false;
+  for (const i of items) {
+    for (const s of el.querySelectorAll('span[data-k]')) {
+      if (s.dataset.k !== i.k) continue;
+      if (s.className !== (i.cls || '')) s.className = i.cls || '';
+      const b = s.querySelector('b'), v = String(i.v);
+      if (b.textContent !== v) b.textContent = v;
+    }
+  }
+  return true;
 }

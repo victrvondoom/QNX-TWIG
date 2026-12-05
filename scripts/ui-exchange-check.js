@@ -56,6 +56,12 @@ const B = process.argv[3] || 'http://127.0.0.1:8799/';
   await shot('1-dashboard');
   const tiles = await page.$$eval('.tile', (t) => t.map((x) => x.innerText.replace('\n', ' ')));
   console.log('tiles', tiles);
+  // motion: the headline rises word by word but its text is unchanged; counted tiles end on the API's figures
+  assert((await page.textContent('.hero h1')) === 'Evidence travels.Authority stays local.', 'hero text unchanged by word motion');
+  assert((await page.$$('.hero h1 .w')).length === 5, 'hero heading animates word by word');
+  const counts = await page.evaluate(() => fetch('/api/exchange/summary', { headers: { Authorization: 'Bearer ' + localStorage.getItem('twig.token') } }).then((r) => r.json()).then((s) => s.counts));
+  assert((await page.textContent('.tile[data-k="Received"] .v')) === String(counts.received), 'received tile ends on the real count');
+  assert((await page.textContent('.tile[data-k="Need reproduction"] .v')) === String(counts.needs_reproduction), 'reproduction tile ends on the real count');
   // microphone denied -> clear message, typing still works
   await page.click('#x-mic'); await page.waitForTimeout(200);
   assert((await page.textContent('#flash')).includes('permission was denied'), 'mic denial message');
@@ -112,6 +118,7 @@ const B = process.argv[3] || 'http://127.0.0.1:8799/';
   await page.click('#show-exchange'); await page.waitForSelector('button.gl');
   const anim = await page.$eval('.ticker .track', (e) => getComputedStyle(e).animationName);
   assert(anim === 'none', 'ticker still while reduced motion: ' + anim); console.log('reduced motion: ticker animation', anim);
+  assert((await page.$$('.w')).length === 0, 'no word motion under reduced motion');
   const unexpected = errors.filter((e) => !/status of (400|422)/.test(e)); assert(!unexpected.length, 'console errors: ' + unexpected.join(' | '));
   console.log(process.exitCode ? 'UI CHECK FAILED' : 'UI CHECK PASSED');
   await br.close();

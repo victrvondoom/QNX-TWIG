@@ -296,12 +296,23 @@ Every point on it comes from stored data, and there are only three kinds:
 - **Live values only.** The ticker and the readouts show values from the
   API. On the home page, the dot-matrix field behind them is decoration and is
   labelled as such.
+- **Everything moves, nothing is invented.** `web/motion.js` animates the
+  console without touching what it says: headings and prose rise in word by
+  word (the text in the DOM is unchanged), cards and rows reveal as they
+  scroll into view, numbers count to their value and always end on the exact
+  figure the API returned, cards and doors follow the pointer, and the nav
+  indicator slides to the current view. The home figures (every 10 s), the
+  Exchange tiles and ticker (every 15 s) and the metrics view (every 15 s) are
+  re-read from the API while on screen and change in place; a figure that
+  changed counts from its old value to the new one. A view that re-renders in
+  place (a run refresh, a metrics refresh) does not replay its entrance.
 
 The assistant's tactile button is the console's one microphone switch. Its
 screen shows the real state: idle, listening, thinking, waiting for your yes,
 done or refused. The stepper under it is the real safety flow: ask, preview,
 confirm (by the same person), approve (by an approver), then the target
-decides. Under `prefers-reduced-motion` nothing animates.
+decides. Under `prefers-reduced-motion` nothing animates: no word or panel
+entrances, no counting, no pointer effects; values still refresh.
 
 `scripts/exchange-demo.sh` is the one-minute walkthrough from the README. Two
 installations share a capsule, and three forgeries are tried. The script fails

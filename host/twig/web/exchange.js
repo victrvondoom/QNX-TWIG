@@ -2,9 +2,9 @@
 // builder (textContent only, never innerHTML), one API client, and the single
 // voice stack (one recogniser, one speak()). Every value from the server,
 // and above all every field of someone else's capsule, is rendered as text.
-import { worldMap, ticker } from './viz.js';
+import { worldMap, ticker, tickerSet } from './viz.js';
 
-let X; // { $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav }
+let X; // { $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav, calm, live }
 const LADDER = ['IMPORTED', 'INSPECTED', 'COMPATIBILITY_CHECKED', 'REPRODUCED', 'LOCALLY_VALIDATED'];
 const LADDER_LABEL = ['Imported', 'Inspected', 'Compatible', 'Reproduced', 'Validated here'];
 const UI = {
@@ -57,6 +57,9 @@ export async function openExchange(note) {
     ex.summary = s; ex.devices = devs; ex.geo = geo;
     const c = s.counts;
     const net = mapPanel(geo);
+    let tk = ticker(X.h, exItems(s, devs), 'Exchange status');
+    const tiles = X.h('div', { class: 'tiles', style: 'margin:-2px 0 14px' }, ...exTiles(c)
+      .map(([l, v, k]) => X.h('div', { class: `tile ${k || ''}`, 'data-k': l }, X.h('div', { class: 'v' }, String(v)), X.h('div', { class: 'l' }, l))));
     view(
       X.h('section', { class: 'card hero frame', 'aria-label': 'TWIG Exchange' },
         X.h('div', { class: 'copy' },
@@ -78,15 +81,8 @@ export async function openExchange(note) {
             X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:var(--qnx-coral,#ff443a)' }), 'validated here'),
             X.h('span', {}, X.h('i', { class: 'line', style: 'border-color:var(--bad,#8c62ff)' }), 'reproduction disagrees'))),
         net.stage,
-        ticker(X.h, [
-          { k: 'Capsules here', v: c.mine, cls: 'good' }, { k: 'Received', v: c.received }, { k: 'Need reproduction', v: c.needs_reproduction },
-          { k: 'Validated locally', v: c.validated_locally, cls: 'good' }, { k: 'From QNX ledgers', v: c.qnx },
-          { k: 'Simulated / unverifiable', v: c.simulated, cls: 'sim' }, { k: 'Shareable experiments', v: s.shareable.length },
-          { k: 'Targets attached', v: devs.length }, { k: 'Gist publishing', v: s.providers['github-gist'].can_publish ? 'configured' : 'not configured' },
-        ], 'Exchange status')),
-      X.h('div', { class: 'tiles', style: 'margin:-2px 0 14px' }, ...[['My capsules', c.mine, 'good'], ['Received', c.received, 'x'], ['Need reproduction', c.needs_reproduction],
-        ['Validated locally', c.validated_locally, 'good'], ['From QNX ledgers', c.qnx], ['Simulated / unverifiable', c.simulated, 'sim']]
-        .map(([l, v, k]) => X.h('div', { class: `tile ${k || ''}` }, X.h('div', { class: 'v' }, String(v)), X.h('div', { class: 'l' }, l)))),
+        tk),
+      tiles,
       note ? X.h('p', { class: 'ok', role: 'status' }, note) : null,
       net.panel,
       assistantCard(),
@@ -96,8 +92,25 @@ export async function openExchange(note) {
       listCard('Received', s.received, 'Other people’s claims. None of these is local evidence until you reproduce it.'),
       searchCard());
     net.start();
+    // the counts are re-read every 15 s while this view is open and change in place
+    X.live(tiles, 15000, async () => {
+      const [s2, d2] = await Promise.all([X.api('/api/exchange/summary'), X.api('/api/exchange/devices')]);
+      if (!tiles.isConnected) return;
+      ex.summary = s2; ex.devices = d2;
+      for (const [l, v] of exTiles(s2.counts)) { const t = tiles.querySelector(`[data-k="${CSS.escape(l)}"] .v`); if (t && t.textContent !== String(v)) t.textContent = String(v); }
+      const items = exItems(s2, d2);
+      if (!tickerSet(tk, items)) { const nt = ticker(X.h, items, 'Exchange status'); X.calm(() => tk.replaceWith(nt)); tk = nt; }
+    });
   } catch (e) { view(card('TWIG Exchange', err(e))); }
 }
+const exTiles = (c) => [['My capsules', c.mine, 'good'], ['Received', c.received, 'x'], ['Need reproduction', c.needs_reproduction],
+  ['Validated locally', c.validated_locally, 'good'], ['From QNX ledgers', c.qnx], ['Simulated / unverifiable', c.simulated, 'sim']];
+const exItems = (s, devs) => { const c = s.counts; return [
+  { k: 'Capsules here', v: c.mine, cls: 'good' }, { k: 'Received', v: c.received }, { k: 'Need reproduction', v: c.needs_reproduction },
+  { k: 'Validated locally', v: c.validated_locally, cls: 'good' }, { k: 'From QNX ledgers', v: c.qnx },
+  { k: 'Simulated / unverifiable', v: c.simulated, cls: 'sim' }, { k: 'Shareable experiments', v: s.shareable.length },
+  { k: 'Targets attached', v: devs.length }, { k: 'Gist publishing', v: s.providers['github-gist'].can_publish ? 'configured' : 'not configured' },
+]; };
 
 // The map. Real coastlines, the public QNX sites (each with its source), this
 // installation where an approver placed it, and one arc per received capsule

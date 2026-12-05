@@ -1,6 +1,6 @@
 # TWIG for judges on any OS: the scorecard and the live console, no setup.
 #
-#   docker build -t twig .        (or use the published image: ghcr.io/victrvondoom/qnx-twig)
+#   docker build -t twig .        (.github/workflows/image.yml can publish it to ghcr.io)
 #   docker run --rm -v "$PWD/results:/twig/results" twig                      # scorecard -> results/judge/SCORECARD.md
 #   docker run --rm -it -p 127.0.0.1:8765:8765 twig console                   # console at http://localhost:8765/
 #

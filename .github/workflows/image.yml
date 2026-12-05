@@ -1,14 +1,20 @@
 name: image
-# Publishes the judge image to the GitHub Container Registry on every push to
-# main, so anyone can run it without building:
+# Publishes the judge image to the GitHub Container Registry, so anyone can run
+# it without building:
 #   docker run --rm ghcr.io/victrvondoom/qnx-twig                       (scorecard)
 #   docker run --rm -it -p 127.0.0.1:8765:8765 ghcr.io/victrvondoom/qnx-twig console
 # The image is pushed only after its own scorecard passes inside it. Inside the
 # image the target is target/sim, a SIMULATION of QNX message passing: not QNX.
+#
+# Run by hand (Actions -> image -> Run workflow) or by pushing a tag v*. It
+# needs the repository owner to let workflows write packages: Settings ->
+# Actions -> General -> Workflow permissions -> "Read and write permissions"
+# (and, if the qnx-twig package already exists, its Package settings -> Manage
+# Actions access -> add this repository with the Write role).
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read

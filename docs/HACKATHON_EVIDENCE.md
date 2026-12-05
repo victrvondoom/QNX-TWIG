@@ -27,6 +27,15 @@ Every command below runs on a plain Linux machine. Each result is labelled
 **linux-sim** or **SIMULATION**: the Linux emulation of QNX IPC runs the real
 target code, but it is not QNX.
 
+All of them at once, with a scorecard that names the file behind each claim
+(`results/judge/SCORECARD.md`; also `docker run --rm twig` on any OS):
+
+```bash
+scripts/judge.sh
+```
+
+One at a time:
+
 ```bash
 scripts/evidence.sh
 ```
@@ -93,6 +102,7 @@ simulation.
 | Target code builds with qcc | **BLOCKED** (licence) |
 | Demo and evidence package (`scripts/evidence.sh`) | **verified on linux-sim**, not run on QNX |
 | Scenarios A–K | **12/12 PASS on linux-sim**, not run on QNX |
-| Host tests | 198/198 pass |
+| Host tests | 206/206 pass |
+| One-command scorecard (`scripts/judge.sh`, Docker image) | 15 PASS, 1 BLOCKED (QNX) on linux-sim; in Docker the browser row is SKIPPED |
 | TWIG Exchange (capsules, trust lifecycle, assistant) | verified on host; Gist transport mock-tested only |
 | CI | GitHub Actions: build matrix, sanitizers, pytest, non-gating TwigBench |

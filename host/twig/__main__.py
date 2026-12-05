@@ -160,6 +160,11 @@ def _system_cmd(a, c: str, rest: list[str]) -> int:
         if o.sim:
             print(f"SIMULATED fleet of {o.sim} targets (no QNX hardware; nothing measured)", file=sys.stderr)
         print(f"twig console on http://{o.host}:{o.port}  (store {S.store.path})", file=sys.stderr)
+        import signal
+
+        def _term(*_):          # SIGTERM (docker stop, a supervisor) shuts down as cleanly as Ctrl-C
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, _term)
         try:
             while True:
                 import time

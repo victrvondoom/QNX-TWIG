@@ -1,5 +1,11 @@
 # QNX-Twig
 
+[![ci](https://github.com/victrvondoom/QNX-TWIG/actions/workflows/ci.yml/badge.svg)](https://github.com/victrvondoom/QNX-TWIG/actions/workflows/ci.yml)
+&nbsp;**Judge it in one command:** [`scripts/judge.sh`](#judge-it-yourself-three-ways-in)
+&nbsp;·&nbsp;[live console](#judge-it-yourself-three-ways-in)
+&nbsp;·&nbsp;[Docker, any OS](#judge-it-yourself-three-ways-in)
+&nbsp;·&nbsp;[screenshots](docs/SCREENSHOTS.md)
+
 **QNX-Twig is a runtime experimentation and safety-guardrail platform for
 QNX. It measures competing application configurations inside a live
 real-time workload and automatically rejects changes that threaten timing
@@ -17,6 +23,72 @@ colleague can check it, and reproduce it under their own guardrail.
 > Every such number is labelled SIMULATION. The QNX evidence package is one
 > command away ([below](#the-evidence-package)); it has not been produced.
 
+<table><tr>
+<td width="50%"><a href="docs/SCREENSHOTS.md"><img src="docs/screenshots/02-landing-loop.jpg" alt="The public landing page walking through the experiment procedure in swimlanes: agents, a person, the target and the statistics"></a></td>
+<td width="50%"><a href="docs/SCREENSHOTS.md"><img src="docs/screenshots/06-experiment-awaits-approval.jpg" alt="An experiment the planner proposed, stopped at the approval step: nothing touches the target until a person approves"></a></td>
+</tr><tr>
+<td><sub>The landing page reads the engine's real procedures and shows, step by step, who holds control.</sub></td>
+<td><sub>Inside the console: the AI proposed an experiment; nothing reaches the target until a person approves. (Simulated target.)</sub></td>
+</tr></table>
+
+## Judge it yourself: three ways in
+
+Every claim in this README can be checked by running it. Pick one:
+
+| | Command | What you get |
+|---|---|---|
+| **1. The scorecard** (about 2 min, Linux with gcc and Python 3.10+) | `scripts/judge.sh` | Builds the target code from clean with `-Werror`, runs the C tests and the host suite, produces the evidence package, re-verifies its hash-chained ledger, **edits one number in a copy to show the edit is detected**, reads the guardrail's rollbacks and verdicts, tries three capsule forgeries, and drives the console in a headless browser if Playwright is installed. Writes [`results/judge/SCORECARD.md`](#judge-it-yourself-three-ways-in): each claim marked PASS, FAIL, SKIPPED or BLOCKED, next to the file that proves it. |
+| **2. The live console** (1 min) | `scripts/console-demo.sh` | Opens <http://localhost:8765/> against one simulated target, prints three sign-in tokens (approver, operator, viewer), and leaves **a real experiment the AI planned waiting for your approval**. Sign in as the approver, read the plan, approve or reject it, then watch the verdict arrive. Nothing is approved for you. |
+| **3. Any OS, with Docker** | `docker build -t twig .`<br>`docker run --rm twig`<br>`docker run --rm -it -p 127.0.0.1:8765:8765 twig console` | The same scorecard and the same console, on Windows, macOS or Linux. Add `-v "$PWD/results:/twig/results"` to keep the scorecard. The image has no browser, so that one row is SKIPPED there; CI runs it on every push. |
+
+What `scripts/judge.sh` printed on a Linux x86_64 machine while this README
+was written (your run writes its own scorecard, with its own timings, hashes
+and file paths):
+
+```
+✔ PASS    Target builds with -Werror (twigd, twigctl, sensorfuse, twigbench)
+           clean build in 1s, exit 0, 0 warnings
+✔ PASS    C unit tests and EVT golden vectors pass
+           exit 0: EVT golden vectors 5 cases, fails 0; unit_test ok, fails 0
+✔ PASS    Host test suite passes (agents, gateway, workflow, exchange, pages)
+           45s: 206 passed in 44.65s
+✔ PASS    Evidence package is produced (linux-sim)
+           22s -> results/evidence-linux-sim-<stamp>
+✔ PASS    The target's ledger is an intact hash chain, ending at the head twigd reported
+           5085 events, 1 chain, anchored=True, head d17a3120b050913a…
+✔ PASS    Re-verified here, independently of the demo
+           twig.ledger.verify: ok=True, 5085 events, head matches
+✔ PASS    Editing one number in the ledger is detected
+           line 2543: t 823572237560 -> 823572237561: verify ok=False (hash mismatch: line edited, inserted, reordered, or a predecessor removed)
+✔ PASS    On-target rollback: the guardrail puts the safe variant back every time
+           50/50 rollbacks succeeded, 0 failed
+✔ PASS    A treatment that blows the deadline is rejected by the guardrail, not by an agent
+           guard-pf verdict: REJECT_TREATMENT_GUARDRAIL
+✔ PASS    The tripped treatment stays latched: the target refuses to run it again
+           twigctl answered ok=False: treatment previously tripped the guardrail (twigctl clear filter)
+✔ PASS    Paired switchback blocks give a verdict from the ledger
+           ab-kalman verdict: BETTER_BUT_LATENCY_UNPROVEN (better metric, but p99 latency not proven on a simulation: the honest answer)
+✔ PASS    The package labels itself a SIMULATION, not QNX evidence
+           NOTE=SIMULATION: Linux emulation of QNX IPC (target/sim). Not QNX evidence.
+✔ PASS    A capsule verifies anywhere: digest, hash chain, verdict recomputed from its evidence
+           1s, exit 0
+✔ PASS    Forgeries are refused: edited verdict, resealed digest, simulation relabelled as QNX
+           3/3 refused: verdict edited; verdict edited AND digest resealed; simulation relabelled as QNX
+✔ PASS    Landing, sign-in gate, approvals, Cast, Exchange, contrast, phone layout in a browser
+           23s: UI CHECK PASSED, screenshots in results/judge/browser
+■ BLOCKED The same demo, built with qcc, runs on a QNX 8.0 target
+           needs the licensed QNX SDP 8.0 (qcc) and a QNX board or VM; not run yet, so nothing here is QNX evidence
+
+15 PASS  0 FAIL  0 SKIPPED  1 BLOCKED   (92 s, Linux x86_64)
+```
+
+The QNX row is the honest gap, and it is one command wide: on a machine with
+the QNX SDP 8.0 and a board or VM, `source ~/qnx800/qnxsdp-env.sh &&
+TARGET=root@<board-ip> scripts/judge.sh` builds with `qcc`, runs the same demo
+on the target, and turns that row PASS only if the evidence package says
+`platform=qnx`. Until then nothing here is QNX evidence, and the scorecard says
+so.
+
 ---
 
 ## For judges: the 60-second version
@@ -27,9 +99,11 @@ colleague can check it, and reproduce it under their own guardrail.
 | **Category** | **Developer Tooling & Host Tools** (primary). Bonus target: **Best Use of QNX-Specific Technologies**. Not entered: Robotics & Medical, Low-level Software. |
 | **What is new** | Feature flags that change only at a cycle boundary. Switchback experiments driven by a QNX timer pulse. A guardrail designed to run at the real-time loop's own priority through pulse priority inheritance (to be measured on QNX). A predictive tail-risk early warning that can act before the first missed deadline. A hash-chained, host-anchored evidence ledger. |
 | **New: TWIG Exchange** | Share an experiment as an **evidence-carrying capsule**. It carries a selectively disclosed slice of the target's hash-chained ledger, so the recipient recomputes the verdict and reads where it ran (QNX or simulation) from the evidence, not from the sender's word. Edited numbers, resealed forgeries and simulations relabelled as QNX are refused. Someone else's result never becomes local evidence: reproducing it is a normal run that waits for an approver and the recipient's own guardrail. File or GitHub Gist transport; a voice or typed assistant in English, Hindi and Tamil. [Details below](#twig-exchange-share-an-experiment-with-its-evidence). |
-| **What is shown** (SIMULATION) | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 198 tests, and CI is green. |
+| **What is shown** (SIMULATION) | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 206 tests, and CI is green. |
 | **What is not shown** | Any QNX behaviour: the `qcc` build, `ClockCycles()` timing, priority inheritance, `pidin`. These are **BLOCKED** on the SDP licence. A real GitHub Gist publish: that transport is tested against a mock only. |
-| **Check it yourself (5 min, Linux)** | `scripts/evidence.sh`, then open `results/evidence-linux-sim-*/report.html` |
+| **Check everything in one command** | `scripts/judge.sh` writes `results/judge/SCORECARD.md`: every claim, PASS / FAIL / SKIPPED / BLOCKED, next to its evidence. [Three ways in](#judge-it-yourself-three-ways-in), including Docker on any OS. |
+| **Check the evidence package (5 min, Linux)** | `scripts/evidence.sh`, then open `results/evidence-linux-sim-*/report.html` |
+| **Use the console (1 min)** | `scripts/console-demo.sh`: sign in with a printed token; an experiment is waiting for your approval |
 | **Check Exchange yourself (1 min, Linux)** | `scripts/exchange-demo.sh`: two people share a capsule, and three forgeries are refused |
 | **Committed rehearsal** | [`docs/evidence/sim/demo-linux-sim/`](docs/evidence/sim/demo-linux-sim/), every file of the evidence package, labelled SIMULATION |
 
@@ -202,6 +276,8 @@ The full tables are in
 ## Try it without QNX (Linux, about 5 minutes)
 
 Needs gcc or clang and Python 3.10 or newer, with no other dependencies.
+`scripts/judge.sh` runs all of the below and writes a scorecard
+([above](#judge-it-yourself-three-ways-in)); one at a time:
 
 ```bash
 scripts/evidence.sh
@@ -209,7 +285,7 @@ scripts/evidence.sh
 
 This runs the full demo and evidence package, as SIMULATION. For the rest:
 - `make -C target PLATFORM=linux-sim check` runs the C unit tests;
-- `python3 -m pytest -q host/tests` runs the 198 host tests;
+- `python3 -m pytest -q host/tests` runs the 206 host tests;
 - `cd host && python3 -m twig bench run all --platform linux-sim` runs
   scenarios A–K;
 - `scripts/exchange-demo.sh` runs the TWIG Exchange walkthrough (about a
@@ -360,7 +436,7 @@ and details: [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md). Design:
 | Demo and evidence package | **verified on linux-sim**; not run on QNX |
 | Scenarios A–K | **12/12 PASS on linux-sim** in the committed run (`docs/evidence/sim/twigbench-linux-sim/`); not run on QNX. On shared CI runners K is INCONCLUSIVE (switching uid needs root) and D can be (no real-time preemption, so the interference may cause no misses); that job reports but does not gate |
 | Guardrail and analyser statistics | validated by Monte-Carlo against ground truth (SIMULATION) |
-| Host tests | 205/205 pass (90 core tests, including 5 for the Cast and 2 for the pages, plus 115 Exchange tests), with resource warnings as errors |
+| Host tests | 206/206 pass (91 core tests, including 5 for the Cast, 2 for the pages and 1 that keeps these counts true, plus 115 Exchange tests), with resource warnings as errors |
 | TWIG Exchange: capsules, import, trust lifecycle, reproduction, assistant, console | **verified on host** with linux-sim evidence and simulated targets; browser-checked in Chromium |
 | TWIG Exchange: GitHub Gist publish/import | tested against a **mock** of GitHub's API only; never published to GitHub |
 | Live Sarvam and Flagsmith | not re-checked in the latest pass |

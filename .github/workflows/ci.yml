@@ -77,3 +77,29 @@ jobs:
         with:
           name: exchange-ui-screenshots
           path: ${{ runner.temp }}/ui/*.png
+
+  judge:
+    # The judge scorecard (scripts/judge.sh), natively and inside the Docker image,
+    # so the one command the README gives judges is itself checked on every push.
+    # Its SCORECARD.md goes to the run summary and is uploaded. linux-sim: not QNX.
+    runs-on: ubuntu-latest
+    needs: target-linux-sim
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install pytest
+      # the browser row is covered by the exchange-ui job
+      - run: scripts/judge.sh --no-browser
+      - if: always()
+        run: cat results/judge/SCORECARD.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: judge-scorecard
+          path: results/judge
+      - name: Docker image builds and its scorecard passes
+        run: |
+          docker build -t twig .
+          mkdir -p "$RUNNER_TEMP/dres" && chmod 777 "$RUNNER_TEMP/dres"
+          docker run --rm -v "$RUNNER_TEMP/dres:/twig/results" twig judge --no-tests

@@ -1,0 +1,13 @@
+# Keep the image to the source: no local results, builds, stores or keys.
+results/
+target/build/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/grant.key
+**/*-audit.jsonl
+**/.env
+**/node_modules/

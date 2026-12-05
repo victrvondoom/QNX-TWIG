@@ -1,0 +1,40 @@
+name: image
+# Publishes the judge image to the GitHub Container Registry on every push to
+# main, so anyone can run it without building:
+#   docker run --rm ghcr.io/victrvondoom/qnx-twig                       (scorecard)
+#   docker run --rm -it -p 127.0.0.1:8765:8765 ghcr.io/victrvondoom/qnx-twig console
+# The image is pushed only after its own scorecard passes inside it. Inside the
+# image the target is target/sim, a SIMULATION of QNX message passing: not QNX.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/victrvondoom/qnx-twig
+    steps:
+      - uses: actions/checkout@v5
+      - name: build
+        run: docker build -t "$IMAGE:sha-${GITHUB_SHA::7}" -t "$IMAGE:latest" .
+      - name: the image's own scorecard must pass before it is published
+        run: |
+          mkdir -p "$RUNNER_TEMP/res" && chmod 777 "$RUNNER_TEMP/res"
+          docker run --rm -v "$RUNNER_TEMP/res:/twig/results" "$IMAGE:latest" judge
+          cat "$RUNNER_TEMP/res/judge/SCORECARD.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: push to ghcr.io
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:sha-${GITHUB_SHA::7}"
+          docker push "$IMAGE:latest"
+          echo "Published \`$IMAGE:latest\` and \`$IMAGE:sha-${GITHUB_SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 # TWIG for judges on any OS: the scorecard and the live console, no setup.
 #
-#   docker build -t twig .
+#   docker build -t twig .        (or use the published image: ghcr.io/victrvondoom/qnx-twig)
 #   docker run --rm -v "$PWD/results:/twig/results" twig                      # scorecard -> results/judge/SCORECARD.md
 #   docker run --rm -it -p 127.0.0.1:8765:8765 twig console                   # console at http://localhost:8765/
 #
@@ -11,6 +11,9 @@
 # No browser in the image (it would triple its size): the scorecard marks the
 # browser row SKIPPED here; CI runs it on every push.
 FROM python:3.12-slim-bookworm
+LABEL org.opencontainers.image.source="https://github.com/victrvondoom/QNX-TWIG" \
+      org.opencontainers.image.description="TWIG judge image: one-command scorecard and live console. linux-sim SIMULATION of QNX IPC, not QNX." \
+      org.opencontainers.image.licenses="Apache-2.0"
 
 # Behind a TLS-inspecting proxy, hand its CA to pip for this one step (nothing is kept in the image):
 #   docker build --secret id=ca,src=/path/to/proxy-ca.pem -t twig .

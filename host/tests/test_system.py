@@ -80,7 +80,8 @@ def test_gateway_enforces_grants_approval_schema_budget_kill():
     assert c.denied and "approval" in c.error
     assert "invalid input" in S.gateway.invoke(g, "target.flags", {"device": "x y;rm"}, ctx).error
     assert "another run" in S.gateway.invoke(g, "target.flags", {}, Ctx(S, "r2", "t", "org", ["org"])).error
-    assert "signature" in S.gateway.invoke(g[:-2] + "00", "target.flags", {}, ctx).error
+    forged = g[:-2] + ("11" if g.endswith("00") else "00")     # always a different signature (1 in 256 ends in 00)
+    assert "signature" in S.gateway.invoke(forged, "target.flags", {}, ctx).error
     S.store.x("UPDATE grants SET used=budget")
     assert "budget" in S.gateway.invoke(g, "target.flags", {}, ctx).error
     g2 = S.identity.grant("research", "r1", ttl=-1)

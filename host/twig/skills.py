@@ -231,7 +231,7 @@ def builtin(reg: Registry) -> Registry:
             lambda c, a: c.sys.datasets.to_graph(a["dataset"], a.get("device") or "default", c.scope)))
     A(Skill("kg.context", "1.0", "GraphRAG: cited, currently valid facts around entities in the text.",
             obj(["text"], text=STR), OUT,
-            lambda c, a: dict(zip(("text", "facts"), c.sys.kg.context(a["text"], scope=c.scopes)))))
+            lambda c, a: dict(zip(("text", "facts"), c.sys.kg.context(a["text"], scope=c.scopes), strict=True))))
 
     # ------------------------------------------------------------- answer --
     def ask(c, a):

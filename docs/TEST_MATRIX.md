@@ -36,7 +36,7 @@ emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
 | Exchange walkthrough (two installations) | create, verify, import, explain; three forgeries refused (edited verdict, resealed verdict, simulation relabelled as QNX) | Linux, committed linux-sim evidence | `scripts/exchange-demo.sh` (CI host job) | pass; exits non-zero if any forgery is accepted |
 | Older run views in a browser | layout, EventSource reconnect with tickets | browser | manual | `node --check` only; not browser-tested |
 
-Totals: 197 pytest tests (`python3 -m pytest -q host/tests`), 2 C test
+Totals: 198 pytest tests (`python3 -m pytest -q host/tests`), 2 C test
 programs and 12 scenarios.
 
 ## What a pass does not prove

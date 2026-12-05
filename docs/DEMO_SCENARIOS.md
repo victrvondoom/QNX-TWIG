@@ -240,6 +240,13 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 - no rollback ✅
 - ledger verifies ✅
 
+"Picked up" means: changes reached the application during the run, and every
+cycle that began after the last flip ran the final generation. Flips published
+within one cycle are merged into one change at the next `twig_cycle_begin`, so
+the number of safe-point changes depends on how fast the machine runs twigctl.
+An earlier version required at least 20; a fast CI runner (300 flips in
+174 ms, 19 changes) failed it while behaving correctly.
+
 **Command.** `python3 -m twig bench run I [--target HOST]`
 
 **linux-sim result: PASS.** 83 windows, 0 misses, max cycle 1963 µs, rollbacks: none. Evidence: [`I/`](evidence/sim/twigbench-linux-sim/I/verdict.json)

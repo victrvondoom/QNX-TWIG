@@ -110,7 +110,7 @@ def latency_chart(events: list[dict], width=1040, height=280) -> str:
                        f"text-anchor='{'start' if x < width - 80 else 'end'}' style='fill:var(--crit)'>rollback</text>")
     j = 0
     arm = "-"
-    for w, x, y in zip(wins, xs, ys):
+    for w, x, y in zip(wins, xs, ys, strict=True):
         while j < len(arms) and arms[j][0] <= w["t_start"]:
             arm = arms[j][1]
             j += 1

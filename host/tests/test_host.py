@@ -145,7 +145,8 @@ if __name__ == "__main__":
 
 # --- EVT twin: must reproduce the C golden output (target/tests/evt_test.c) ---
 def _vectors():
-    import pathlib, re
+    import pathlib
+    import re
     src = (pathlib.Path(__file__).resolve().parents[2] / "target/tests/evt_vectors.inc").read_text()
     return [float(v) for v in re.findall(r"-?\d+\.\d+(?:e[-+]?\d+)?", src)]
 

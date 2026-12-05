@@ -14,7 +14,7 @@ jobs:
       matrix:
         cc: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: build (-Werror)
         run: make -C target PLATFORM=linux-sim CC=${{ matrix.cc }} -j"$(nproc)"
       - name: unit + EVT tests
@@ -29,8 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: target-linux-sim
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: make -C target PLATFORM=linux-sim -j"$(nproc)"
       # includes the C/Python EVT cross-check and TwigBench scenario A on linux-sim
@@ -47,12 +47,12 @@ jobs:
     needs: target-linux-sim
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: make -C target PLATFORM=linux-sim -j"$(nproc)"
       - run: cd host && python -m twig bench run all --platform linux-sim --out ../results/twigbench/ci
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: twigbench-linux-sim
@@ -65,14 +65,14 @@ jobs:
     # refused, compatibility -> reproduce stops at the approval, comparison, viewer role.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with: { node-version: "20" }
       - run: npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1 && "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
       - run: OUT="$RUNNER_TEMP/ui" NODE_PATH="$RUNNER_TEMP/pw/node_modules" scripts/ui-exchange-check.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: exchange-ui-screenshots

@@ -991,15 +991,15 @@ def test_geo_inputs_of_the_wrong_shape_are_refused_not_crashed(tmp_path):
     n = len(S.journal.since(0, None, 500))
     api.handle("POST", "/api/geo/here", {}, {"clear": True}, ana)          # nothing set: nothing to journal
     assert len(S.journal.since(0, None, 500)) == n
-    code, r = api.handle("POST", "/api/geo/here", {}, {"label": "Bob's ‮House /home/bob 192.168.1.4\n", "lat": 1,
+    code, r = api.handle("POST", "/api/geo/here", {}, {"label": "Bob's \u202eHouse /home/bob 192.168.1.4\n", "lat": 1,
                                                         "lon": 2}, ana)
     assert code == 200 and "/home/bob" not in r["here"]["label"] and "192.168" not in r["here"]["label"]
-    assert "‮" not in r["here"]["label"] and "\n" not in r["here"]["label"]
+    assert "\u202e" not in r["here"]["label"] and "\n" not in r["here"]["label"]
 
 
 def test_a_hand_made_location_with_invisible_text_or_nan_is_refused():
     c = built(location={"label": "Chennai", "lat": 13.1, "lon": 80.3})
-    for field, value, msg in (("label", "Chen‮nai", "invisible"), ("label", "Chen\nnai", "invisible"),
+    for field, value, msg in (("label", "Chen\u202enai", "invisible"), ("label", "Chen\nnai", "invisible"),
                               ("lat", float("nan"), "finite")):
         bad = copy.deepcopy(c)
         bad["publisher"]["location"][field] = value

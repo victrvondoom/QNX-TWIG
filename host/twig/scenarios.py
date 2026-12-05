@@ -24,10 +24,14 @@ from typing import Callable
 
 PERIOD_MS, BUDGET_US, WINDOW = 10, 2000, 20     # ecu_thermal defaults
 
-PROLOGUE = r'''set -u
+PROLOGUE = r'''#!/bin/sh
+set -u
 B="$1"; O="$2"
 mkdir -p "$O"
-PRIO="${TWIG_PRIO:-40}"; LOADPRIO="${TWIG_LOADPRIO:-60}"
+# LOADPRIO is used only by the scenarios that start an interference load
+PRIO="${TWIG_PRIO:-40}"
+# shellcheck disable=SC2034
+LOADPRIO="${TWIG_LOADPRIO:-60}"
 export TWIG_EVENTS="$O/events.jsonl"
 uname -a > "$O/uname.txt" 2>/dev/null
 "$B/twigd" -o "$O/events.jsonl" > "$O/twigd.log" 2>&1 &
@@ -288,6 +292,29 @@ def _i_observed(e: Evidence):
         "" if n else " (none observed: the guarantee was not exercised)")
 
 
+def _i_picked_up(e: Evidence):
+    """Every flip reached the application, at a safe point. Flips published
+    within one cycle are coalesced into one change at the next
+    twig_cycle_begin (that is the guarantee), so the number of safe-point
+    changes depends on how fast this machine runs twigctl and is not a
+    criterion. What must hold: changes were picked up during the run, and
+    every cycle that began after the last flip ran its final generation."""
+    sets = e.ev("set", key="fan_curve")
+    if not sets:
+        return False, "no fan_curve set event"
+    last, n = sets[-1], (e.app or {}).get("safe_point_changes", 0)
+    after = [w for w in e.windows() if w["t_start"] > last["t"]]
+    if not after:
+        return None, "no cycle began after the last flip: the final pickup was not observed"
+    stale = sorted({w["gen"] for w in after if w["gen"] != last["gen"]})
+    span = (last["t"] - sets[0]["t"]) / 1e6
+    ok = n >= 3 and not stale
+    return ok, (f"{len(sets)} flips over {span:.0f} ms reached the app as {n} safe-point changes; "
+                f"{len(after)} cycles after the last flip all ran generation {last['gen']}"
+                if ok else f"{n} safe-point changes; cycles after the last flip ran generations {stale} "
+                           f"instead of {last['gen']}")
+
+
 SCENARIOS: dict[str, Scenario] = {}
 
 
@@ -307,7 +334,7 @@ _add(Scenario("B", "Feature enablement at a cycle boundary",
               "The new value is picked up at the next safe point, the feature runs, nothing is rolled back, "
               "and the application's view never changes inside a cycle.",
               f'{ECU} -d 8 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 2000\n'
-              'ctl set-horizon set mpc_horizon $(hp 5)\nctl set-ctl set ctl mpc\nwait $APP\n', 9,
+              'ctl set-horizon set mpc_horizon "$(hp 5)"\nctl set-ctl set ctl mpc\nwait $APP\n', 9,
               [("set accepted", lambda e: ((e.ctl.get("set-ctl") or {}).get("ok") is True, e.ctl.get("set-ctl"))),
                ("picked up within two periods", _b_pickup), ("feature ran", _b_mpc_ran),
                ("view never changed mid-cycle", c_view_never_changed_mid_cycle), ("no rollback", c_no_rollback),
@@ -320,7 +347,7 @@ _add(Scenario("C", "Gradual performance degradation",
               "deterministic layer), restores pid, and refuses to re-enable the tripped value.",
               f'{ECU} -d 16 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1500\nctl set-ctl set ctl mpc\n'
               'for p in 10 20 30 40 50 60 70 80 90 100 115 130 160; do\n'
-              '  ctl set-p$p set mpc_horizon $(hp $p)\n  "$B/twigctl" wait 1000\ndone\n'
+              '  ctl set-p$p set mpc_horizon "$(hp "$p")"\n  "$B/twigctl" wait 1000\ndone\n'
               'ctl reenable set ctl mpc\nwait $APP\n', 17,
               [("feature rolled back by the target", _c_degradation), ("pid restored", c_final_flag("ctl", 0)),
                ("tripped value cannot be re-applied", _refused("reenable")), ("no telemetry loss", c_no_loss),
@@ -333,7 +360,7 @@ _add(Scenario("D", "Burst interference",
               "the miss budget the deterministic layer rolls the optional feature back. (Bursts that only "
               "delay a cycle's start are release jitter, which twig does not measure.)",
               '"$B/ecu_thermal" -p $PRIO -c 0 -d 11 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
-              'ctl set-horizon set mpc_horizon $(hp 50)\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 2000\n'
+              'ctl set-horizon set mpc_horizon "$(hp 50)"\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 2000\n'
               '"$B/twigload" -p $LOADPRIO -c 0 -b 3000 -i 20 -j 15 -d 6 > "$O/load.out" 2>&1\nwait $APP\n', 12,
               [("interference reproduced", _d_interference), ("feature protected", _d_protected),
                ("no telemetry loss", c_no_loss), ("ledger verifies", c_ledger)]))
@@ -343,7 +370,7 @@ _add(Scenario("E", "Heavy-tail stress",
               "The predictive model reports a heavy tail (or dependence) and does not act on a Gumbel fit "
               "outside its domain; the deterministic layers roll the feature back.",
               '"$B/ecu_thermal" -p $PRIO -T 1.8 -d 15 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
-              'ctl set-horizon set mpc_horizon $(hp 4)\nctl set-ctl set ctl mpc\nwait $APP\n', 16,
+              'ctl set-horizon set mpc_horizon "$(hp 4)"\nctl set-ctl set ctl mpc\nwait $APP\n', 16,
               [("predictive layer acts only with a valid model", _e_model), ("feature protected", _e_protected),
                ("ledger verifies", c_ledger)]))
 
@@ -379,7 +406,7 @@ _add(Scenario("H", "Automatic rollback with no host in the loop",
               "twigd detects the overrun, rolls back on the target, aborts the experiment, latches the value; "
               "no host command appears in the ledger between start and rollback.",
               f'{ECU} -d 10 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 1000\n'
-              'ctl set-horizon set mpc_horizon $(hp 150)\n'
+              'ctl set-horizon set mpc_horizon "$(hp 150)"\n'
               'ctl start start ctl pid mpc id=h1 blocks=8 block_ms=1000 washout=5 guard=3 seed=4\n'
               'wait $APP\n"$B/twigctl" validate ctl pid mpc id=h2 > "$O/ctl-revalidate.json" 2>&1\n', 11,
               [("experiment admitted", lambda e: ((e.ctl.get("start") or {}).get("ok") is True, e.ctl.get("start"))),
@@ -395,13 +422,12 @@ _add(Scenario("I", "Cycle-boundary correctness",
               "preemption (common on a shared Linux VM) cannot roll back and confound the result.",
               'ctl cfg-warm config warmup_guard 5\nctl cfg-budget config miss_budget 1000\n'
               f'{ECU} -d 8 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 500\n'
-              'ctl set-horizon set mpc_horizon $(hp 30)\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 1500\n'
+              'ctl set-horizon set mpc_horizon "$(hp 30)"\nctl set-ctl set ctl mpc\n"$B/twigctl" wait 1500\n'
               'i=0; while [ $i -lt 150 ]; do "$B/twigctl" set fan_curve eco >/dev/null; '
               '"$B/twigctl" set fan_curve boost >/dev/null; i=$((i+1)); done\nwait $APP\n', 9,
               [("view never changed mid-cycle", c_view_never_changed_mid_cycle),
                ("mid-cycle publication observed", _i_observed),
-               ("safe points picked the changes up", lambda e: (((e.app or {}).get("safe_point_changes", 0) >= 20),
-                                                               (e.app or {}).get("safe_point_changes"))),
+               ("safe points picked the changes up", _i_picked_up),
                ("no rollback", c_no_rollback), ("ledger verifies", c_ledger)]))
 
 

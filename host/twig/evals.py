@@ -161,7 +161,7 @@ def ablate(step: str, cases: list[str] | None = None) -> dict:
             "delta": round(cut["score"] - base["score"], 3),
             "changed": [{"id": a["id"], "with": a["ok"], "without": b["ok"],
                          "checks_lost": [k for k, v in a["checks"].items() if v and not b["checks"].get(k, False)]}
-                        for a, b in zip(base["rows"], cut["rows"]) if a["ok"] != b["ok"]]}
+                        for a, b in zip(base["rows"], cut["rows"], strict=True) if a["ok"] != b["ok"]]}
 
 
 def _score(suite: str, rows: list[dict]) -> dict:

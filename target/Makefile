@@ -10,7 +10,7 @@
 # labelled linux-sim everywhere):
 #   make -C target PLATFORM=linux-sim          # -> target/build/linux-sim/
 #   make -C target PLATFORM=linux-sim check    # host unit tests of the C code
-#   make -C target PLATFORM=linux-sim SAN=1    # with ASan/UBSan
+#   make -C target PLATFORM=linux-sim SAN=1    # with ASan/UBSan -> target/build/linux-sim-san/
 
 PLATFORM ?= qnx
 ARCH     ?= x86_64
@@ -36,7 +36,8 @@ else ifeq ($(PLATFORM),linux-sim)
   AR       = ar rcs
   CPPFLAGS += -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1
   CFLAGS  += -Werror -pthread
-  OUT      = build/linux-sim
+  # a sanitizer build gets its own directory, so its objects never mix with a normal build's
+  OUT      = build/linux-sim$(if $(filter 1,$(SAN)),-san,)
   SIMOBJ   = $(OUT)/qnxsim.o
   LDLIBS   = -pthread -lrt
   ifeq ($(SAN),1)

@@ -74,3 +74,25 @@ def test_scenario_a_runs_end_to_end_on_the_linux_simulation(tmp_path):
     failed = [c for c in v["criteria"] if c["ok"] is not True and c["criterion"] not in timing]
     assert not failed, failed
     assert (tmp_path / "summary.md").read_text().count("SIMULATION") >= 1
+
+
+def test_scenario_i_judges_pickup_by_generation_not_by_machine_speed():
+    """Scenario I failed on a fast CI runner: 300 flips in 174 ms coalesced into
+    19 safe-point changes, under an old 'at least 20' threshold, although every
+    cycle after the last flip ran the final generation. The criterion now
+    checks that property, and still fails an application that keeps a stale view."""
+    from twig.scenarios import _i_picked_up
+    ms = 1_000_000
+    sets = [{"ev": "set", "key": "fan_curve", "gen": 3 + i, "t": 1000 * ms + i * ms // 2} for i in range(300)]
+    last = sets[-1]
+
+    def ev(n_changes, gens_after):
+        wins = [{"ev": "window", "app": "ecu_thermal", "gen": 2, "t_start": 900 * ms}] + [
+            {"ev": "window", "app": "ecu_thermal", "gen": g, "t_start": last["t"] + (k + 1) * 200 * ms}
+            for k, g in enumerate(gens_after)]
+        return Evidence(sets + wins, {"safe_point_changes": n_changes}, {}, {})
+    ok, why = _i_picked_up(ev(19, [last["gen"]] * 5))           # fast machine, coalesced: correct
+    assert ok is True and "19 safe-point changes" in why
+    assert _i_picked_up(ev(19, [last["gen"] - 2] * 5))[0] is False          # stale view after the last flip
+    assert _i_picked_up(ev(2, [last["gen"]] * 5))[0] is False               # flips never picked up mid-run
+    assert _i_picked_up(ev(19, []))[0] is None                              # not observed: inconclusive

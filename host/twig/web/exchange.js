@@ -42,7 +42,6 @@ const badge = (src, simulated) => X.h('span', { class: `src ${simulated ? 'sim' 
 const busy = (btn, p) => { btn.disabled = true; return p.finally(() => { btn.disabled = false; }); };
 const kicker = (...parts) => X.h('span', { class: 'kicker' }, X.h('span', {}, '//'), ...parts.flatMap((p, i) => { const el = p instanceof Node ? p : X.h('span', {}, p); return i ? [X.h('span', {}, '·'), el] : [el]; }), X.h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
-const tone = (st) => (st === 'LOCALLY_VALIDATED' ? 'validated' : st === 'REPRODUCTION_DISAGREES' ? 'disagrees' : 'imported');
 const scrollTo = (label) => { const el = X.$(`section[aria-label="${label}"]`); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); const f = el.querySelector('input,button,textarea'); if (f) f.focus({ preventScroll: true }); } };
 
 function download(filename, text) {
@@ -140,7 +139,7 @@ function mapPanel(geo) {
       put(here, X.h('h3', {}, 'Where is this installation?'),
         X.h('p', { class: 'muted' }, `Now: ${hereText}. You can set this because you are an approver. It is shown to everyone signed in here and is offered (opt-in) as the location when someone shares a capsule. City precision only; recorded in the journal.`),
         X.h('div', { class: 'row' }, sel, custom,
-          X.h('button', { type: 'button', onclick: (ev) => busy(ev.currentTarget, sel.value === '_custom' ? send({ label: lab.value, lat: lat.value, lon: lon.value }) : sel.value ? send({ site: sel.value }) : Promise.resolve(msg.textContent = 'choose a site or a city')) }, 'Set'),
+          X.h('button', { type: 'button', onclick: (ev) => busy(ev.currentTarget, sel.value === '_custom' ? ([lab, lat, lon].every((i) => i.value.trim()) ? send({ label: lab.value, lat: lat.value, lon: lon.value }) : Promise.resolve(msg.textContent = 'type the city, its latitude and its longitude')) : sel.value ? send({ site: sel.value }) : Promise.resolve(msg.textContent = 'choose a site or a city')) }, 'Set'),
           g.here ? X.h('button', { type: 'button', class: 'ghost', onclick: (ev) => busy(ev.currentTarget, send({ clear: true })) }, 'Clear') : null, msg));
     } else {
       put(here, X.h('h3', {}, 'Where is this installation?'), X.h('p', { class: 'muted' }, `${hereText}. An approver sets this.`));
@@ -257,7 +256,11 @@ async function sharePreview(e) {
   const loc = () => (where.value === 'here' ? 'here' : where.value === '_custom' ? { label: wl.value, lat: wa.value, lon: wo.value } : undefined);
   const out = X.h('div', {});
   const opts = () => ({ dataset: e.dataset, exp: e.exp, publisher: pub.value, title: title.value || undefined, description: desc.value, environment: env.value || undefined, include_raw: raw.checked, location: loc() });
+  // a typed city needs all three fields; say so here rather than send a request the server must refuse
+  const incomplete = () => where.value === '_custom' && ![wl, wa, wo].every((i) => i.value.trim());
+  const ask = () => { put(out, X.h('p', { class: 'warn', role: 'status' }, 'Type the city, its latitude and its longitude, or choose “location: not shared”.')); (wl.value.trim() ? wa.value.trim() ? wo : wa : wl).focus(); };
   const show = async () => {
+    if (incomplete()) return ask();
     try {
       const p = await X.api('/api/exchange/preview', { method: 'POST', body: JSON.stringify(opts()) });
       put(out,
@@ -269,6 +272,7 @@ async function sharePreview(e) {
     } catch (e2) { put(out, err(e2)); }
   };
   const create = async () => {
+    if (incomplete()) return ask();
     try {
       const r = await X.api('/api/exchange/capsules', { method: 'POST', body: JSON.stringify(opts()) });
       ex.lastCapsule = r.capsule_id; openCapsule(r.capsule_id, `Capsule ${r.capsule_id} created. Download it to send by any channel, or publish a link.`);

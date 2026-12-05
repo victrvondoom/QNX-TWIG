@@ -93,6 +93,6 @@ simulation.
 | Target code builds with qcc | **BLOCKED** (licence) |
 | Demo and evidence package (`scripts/evidence.sh`) | **verified on linux-sim**, not run on QNX |
 | Scenarios A–K | **12/12 PASS on linux-sim**, not run on QNX |
-| Host tests | 197/197 pass |
+| Host tests | 198/198 pass |
 | TWIG Exchange (capsules, trust lifecycle, assistant) | verified on host; Gist transport mock-tested only |
 | CI | GitHub Actions: build matrix, sanitizers, pytest, non-gating TwigBench |

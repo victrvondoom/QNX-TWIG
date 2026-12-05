@@ -66,6 +66,7 @@ static const twig_decl_t FLAGS[] = {
     { .key = "telemetry", .type = TWIG_BOOL, .def = 0 },
 };
 #define NFLAGS (sizeof FLAGS / sizeof FLAGS[0])
+_Static_assert(NFLAGS == F_TELEM + 1, "FLAGS must have one entry per flag index");
 
 static volatile sig_atomic_t stop;
 static void on_signal(int s) { (void)s; stop = 1; }
@@ -244,7 +245,7 @@ int main(int argc, char **argv)
         }
         /* The application's view of every flag for this whole cycle. */
         uint32_t g0 = twig_generation(t), pub0 = twig_published_generation(t);
-        int64_t view0[NFLAGS];
+        int64_t view0[NFLAGS] = {0};
         for (unsigned i = 0; i < NFLAGS; i++) view0[i] = twig_get(t, i);
 
         double I = drive_current(sim_t);

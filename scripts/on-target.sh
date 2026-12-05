@@ -20,7 +20,7 @@ TICK_MS="${TWIG_TICK_MS:-10}"
 AB_BLOCKS="${TWIG_AB_BLOCKS:-30}"
 PF_PARTICLES="${TWIG_PF_PARTICLES:-50000}"
 TRIALS="${TWIG_ROLLBACK_TRIALS:-50}"
-cd "$D"
+cd "$D" || { echo "on-target.sh: cannot enter $D" >&2; exit 1; }
 mkdir -p out
 EV="$D/out/events.jsonl"
 : > "$EV"

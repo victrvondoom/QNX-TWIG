@@ -157,9 +157,9 @@ def study(runs=200, windows=300, seed=1, jobs=1, **params) -> dict:
     tasks = [(n, runs, windows, seed, params) for n in sc]
     if jobs > 1:
         with ProcessPoolExecutor(jobs) as ex:
-            results = dict(zip(sc, ex.map(_chunk, tasks)))
+            results = dict(zip(sc, ex.map(_chunk, tasks), strict=True))
     else:
-        results = {n: _chunk(t) for n, t in zip(sc, tasks)}
+        results = {n: _chunk(t) for n, t in zip(sc, tasks, strict=True)}
     for name, rs in results.items():
         pw = sc[name]["p_window"]
         if pw is None:

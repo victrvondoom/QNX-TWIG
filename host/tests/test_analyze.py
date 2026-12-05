@@ -91,7 +91,8 @@ class Verdicts(unittest.TestCase):
 
 class Live(unittest.TestCase):
     def test_follow_reports_running_experiment(self):
-        import io, contextlib
+        import io
+        import contextlib
         ev = [{"ev": "exp_start", "id": "live", "key": "k", "control": 0, "treatment": 1}]
         for p in range(6):
             ev += [block("live", 2 * p, "C", 1.0 + 0.01 * p, 1000), block("live", 2 * p + 1, "T", 0.2, 1000)]

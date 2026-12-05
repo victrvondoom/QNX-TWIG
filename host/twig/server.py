@@ -76,6 +76,25 @@ class Api:
             if path == "/api/journal":
                 ev = S.journal.since(int(query.get("after", 0)), query.get("run"), 300)
                 return 200, [e for e in ev if self._ev_visible(user, e)]
+            if path == "/api/cast":
+                # who did what, from the journal; ?run=ID gives that run's handoffs in order (a replay)
+                from . import cast
+                rid = query.get("run")
+                if rid:
+                    if not re.fullmatch(r"[\w-]{1,64}", rid):
+                        return 400, {"error": "bad run id"}
+                    try:
+                        run = E.run(rid)
+                    except KeyError:
+                        return 404, {"error": "no such run"}
+                    if not self.visible(user, run):
+                        return 403, {"error": "not in your scopes"}
+                    return 200, {"run": rid, "story": cast.run_story(S.journal.since(0, rid, 2000))}
+                try:
+                    n = int(query.get("n", 1500))
+                except ValueError:
+                    return 400, {"error": "n must be a number"}
+                return 200, cast.build([e for e in S.journal.recent(n) if self._ev_visible(user, e)])
             if path == "/api/skills":
                 return 200, S.registry.cards()
             if path == "/api/presence":

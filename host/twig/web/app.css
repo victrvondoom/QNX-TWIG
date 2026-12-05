@@ -220,7 +220,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--qnx-coral);width:auto}
 @keyframes tick{to{transform:translateX(-50%)}}
 
 /* ------------------------------------------------------------ doors / tiles -- */
-.doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 14px}
+.doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 14px}
 .door{position:relative;display:block;text-align:left;background:radial-gradient(260px circle at var(--mx,-999px) var(--my,-999px),#ff443a26,transparent 70%),linear-gradient(180deg,#16191b,#111315);
   transform:perspective(800px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));border:1px solid var(--line);border-radius:var(--r);
   padding:16px;color:var(--text);text-transform:none;letter-spacing:0;font:14px var(--sans);overflow:hidden}
@@ -494,3 +494,71 @@ tbody tr[data-rv],.caps li[data-rv],.site-list li[data-rv],.timeline li[data-rv]
 button.linkish{background:none;border:0;padding:0;color:var(--text);font:inherit;text-transform:none;letter-spacing:0;text-align:left;cursor:pointer;box-shadow:none;text-decoration:underline dotted #ff443a88;text-underline-offset:3px}
 button.linkish::before{display:none!important}
 button.linkish:hover{color:var(--ok);box-shadow:none;border:0}
+
+/* ---------------------------------------------------------------- cast -- */
+/* who did what: people sand, AI agents coral, engine ember, target cool blue (the warm/cool contrast is the point) */
+.stage.cast{position:relative;height:540px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#08090a;margin-top:10px}
+@media (max-width:860px){.stage.cast{height:620px}.cn{font-size:10px;padding:2px 6px}}
+.cast-labels{position:absolute;inset:0;pointer-events:none}
+.cn{position:absolute;transform:translateX(-50%);pointer-events:auto;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  background:#0e0f10e8;color:var(--text);border:1px solid var(--line-2);border-radius:99px;padding:3px 8px;font:600 11px/1.2 var(--sans);
+  letter-spacing:0;text-transform:none;box-shadow:0 4px 14px #000a}
+.cn::before{display:none!important}
+.cn small{font:500 10px var(--mono);color:var(--muted)}
+.cn.person{border-color:#f4ebe166}.cn.agent{border-color:#ff443a66}.cn.engine{border-color:#ff7a3d77}.cn.target{border-color:#6fb2ff88}.cn.system{border-color:#8f8f8b66}
+.cn[aria-pressed=true]{background:var(--text);color:#0a0a0a;border-color:var(--text)}.cn[aria-pressed=true] small{color:#3a3a3a}
+.cn:hover:not([disabled]){box-shadow:0 0 0 3px #ff443a33,0 4px 14px #000a}
+.cast-tools{align-items:center;gap:10px;flex-wrap:wrap}.cast-tools select{max-width:min(420px,100%)}
+.replay-line{font:12px var(--mono);color:var(--muted);margin:0;flex:1;min-width:200px}
+.balance-bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--line);margin:10px 0 4px}
+.balance-bar span{display:block;height:100%;transition:width .9s var(--ease)}
+.tile.bal-ai .v{color:var(--qnx-coral)}.tile.bal-people .v{color:var(--shared)}.tile.bal-target .v{color:var(--s1)}.tile.bal-judged .v{color:var(--qnx-rose)}
+.balance-bar .bal-ai{background:var(--qnx-coral)}.balance-bar .bal-people{background:var(--shared)}.balance-bar .bal-target{background:var(--s1)}.balance-bar .bal-judged{background:var(--qnx-rose)}
+.bal-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:620px){.bal-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cast-hero{grid-template-columns:minmax(0,1fr)}.cast-hero .copy{max-width:900px}
+.cast-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px}
+@media (max-width:1100px){.cast-grid{grid-template-columns:minmax(0,1fr)}}
+.cast-io{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}.cast-io ul{list-style:none;padding:0;margin:0}.cast-io li{padding:3px 0;font-size:13px}
+.cast-io h3,.cast-detail>h3+p{margin-top:4px}
+.cast-io h3{font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:10px 0 6px}
+.src.cast-person{color:var(--shared)}.src.cast-agent{color:var(--qnx-coral)}.src.cast-engine{color:var(--qnx-ember)}.src.cast-target{color:var(--s1)}.src.cast-system{color:var(--muted)}
+.cast-feed{list-style:none;margin:0;padding:0;max-height:360px;overflow:auto}
+.cast-feed li{font:12px/1.45 var(--mono);color:#cfcac4;padding:6px 0;border-bottom:1px dashed var(--line);animation:in .4s var(--ease)}
+.cast-feed time{color:var(--faint)}
+
+/* ------------------------------------------------------------- palette -- */
+.kbd-btn{padding:6px 9px;font-size:10.5px}
+.palette{position:fixed;inset:0;z-index:80;background:#05060799;backdrop-filter:blur(6px);display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 16px;animation:fade .18s ease-out}
+@keyframes fade{from{opacity:0}}
+.pal-box{width:min(640px,100%);background:#111416;border:1px solid var(--line-2);border-radius:14px;box-shadow:0 30px 80px -20px #000,0 0 0 1px #ff443a22;overflow:hidden;animation:pop .22s var(--ease)}
+@keyframes pop{from{transform:translateY(-8px) scale(.98);opacity:0}}
+.pal-in{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.pal-in .mono{color:var(--qnx-coral);font-size:18px}
+.pal-in input{flex:1;border:0;background:none;box-shadow:none!important;font-size:16px;padding:8px 0;min-width:0}
+kbd{font:500 10px var(--mono);border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;padding:2px 6px;color:var(--muted)}
+#pal-list{list-style:none;margin:0;padding:6px;max-height:52vh;overflow:auto}
+.pal-group{font:500 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding:10px 10px 4px}
+#pal-list [role=option]{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:14px}
+#pal-list [role=option] small{color:var(--faint);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+#pal-list [role=option].on{background:linear-gradient(90deg,#ff443a26,#ff443a08);box-shadow:inset 2px 0 0 var(--qnx-coral)}
+.pal-status{margin:0;padding:6px 16px 10px;font:11px var(--mono);color:var(--faint)}
+
+/* ------------------------------------------------------- high contrast -- */
+/* Set by the Contrast button, or by the system's "more contrast" preference. Pure black surfaces, white text,
+   bright rules, no decorative glow; status colours lightened so each clears 7:1 on black. */
+html[data-contrast=more]{--bg:#000;--panel:#000;--panel-2:#0b0b0b;--line:#8a8f92;--line-2:#c4c8ca;--text:#fff;--muted:#e8e4df;--faint:#cfcac4;
+  --ok:#ffab94;--warn:#ffd166;--bad:#b9a2ff;--shared:#fff6ec;--qnx-coral:#ff7a70;--s1:#9cc9ff;background:#000}
+html[data-contrast=more] body::before,html[data-contrast=more] body::after{display:none}
+html[data-contrast=more] .card,html[data-contrast=more] .frame,html[data-contrast=more] .door,html[data-contrast=more] .tile,html[data-contrast=more] .readouts div,
+html[data-contrast=more] .side,html[data-contrast=more] .feed,html[data-contrast=more] .top,html[data-contrast=more] .status,html[data-contrast=more] .pal-box{background:#000!important;border-color:var(--line-2)}
+html[data-contrast=more] .lede,html[data-contrast=more] .reply,html[data-contrast=more] .feed-list li,html[data-contrast=more] .cast-feed li{color:#fff}
+html[data-contrast=more] .card::before,html[data-contrast=more] .mark{filter:none}
+html[data-contrast=more] .card.lit::before{opacity:0}
+html[data-contrast=more] a,html[data-contrast=more] button.link,html[data-contrast=more] button.linkish{text-decoration:underline;text-decoration-color:currentColor}
+html[data-contrast=more] :focus-visible{outline:3px solid #fff;outline-offset:3px}
+html[data-contrast=more] button.ghost,html[data-contrast=more] input,html[data-contrast=more] select,html[data-contrast=more] textarea{border-color:var(--line-2);background:#000}
+html[data-contrast=more] .chip{background:#000;color:#fff;border-color:var(--line-2)}
+html[data-contrast=more] .ticker{background:#000;color:#fff}
+html[data-contrast=more] .readout{background:#000;color:#fff;border-color:var(--line-2)}
+html[data-contrast=more] .cn{background:#000;border-color:#fff}
+#contrast[aria-pressed=true]{background:var(--text);color:#000;border-color:var(--text)}

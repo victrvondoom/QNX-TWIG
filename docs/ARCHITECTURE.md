@@ -28,6 +28,7 @@ host/twig_analyze.py         block-level statistics and verdicts
 host/twig/                   verify, report, evt twin, studies, plus the supporting host tools
 host/twig/capsule.py, exchange.py, share.py, assistant.py   TWIG Exchange (docs/EXCHANGE.md)
 scripts/ui-exchange-check.sh browser check of the Exchange console (headless Chromium)
+scripts/screenshots.sh       screenshot tour of every console dashboard (docs/screenshots/)
 docs/evidence/sim/           committed SIMULATION evidence
 ```
 
@@ -135,6 +136,20 @@ None of them can change a target without passing twigd's admission control.
 Deliberately not built: web scraping, Kubernetes, server-side audio
 streaming, email/calendar connectors, A2A. None of them serves a real-time
 control product.
+
+### Cast, command palette, contrast
+
+`cast.py` reads the most recent journal events the user may see (the same
+per-run visibility as the stream) and counts *characters* (people, agents,
+the engine, the target, tooling), *handoffs* (consecutive events of one run
+by different actors; a `target.*` tool call adds a hop to the target) and a
+*balance* (AI actions, people's decisions, calls that reached the target,
+statistics verdicts). `GET /api/cast?run=ID` returns one run's recorded
+story for replay. Nothing is estimated: every figure is a count of journal
+events. `web/cast.js` draws them and sparks each real stream event;
+`web/palette.js` (Ctrl/⌘K) only navigates and pre-fills questions, so the
+approval gate is untouched. High contrast is a token override on
+`html[data-contrast=more]`, defaulting to `prefers-contrast: more`.
 
 ## Acceptance criteria → tests (`host/tests/test_system.py`)
 

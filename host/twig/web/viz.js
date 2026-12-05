@@ -13,7 +13,7 @@ import { valueOf } from './motion.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function animate(canvas, draw, fps = 60) {
+export function animate(canvas, draw, fps = 60) {
   const ctx = canvas.getContext('2d');
   let w = 0, h = 0, raf = 0, onScreen = true, dead = false, last = 0;
   const t0 = performance.now();
@@ -49,7 +49,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 // Colours come from the stylesheet's custom properties, so the map and the
 // rest of the console share one palette. Fallbacks are the QNX tokens.
-function palette() {
+export function palette() {
   const cs = getComputedStyle(document.documentElement), v = (k, d) => (cs.getPropertyValue(k) || '').trim() || d;
   return { coral: v('--qnx-coral', '#ff443a'), ember: v('--qnx-ember', '#ff7a3d'), rose: v('--qnx-rose', '#ff4f8b'),
     ok: v('--ok', '#ff8a6b'), bad: v('--bad', '#8c62ff'), sand: v('--shared', '#f4ebe1'), warn: v('--warn', '#f3b13c') };

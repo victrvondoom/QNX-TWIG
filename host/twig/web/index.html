@@ -14,6 +14,7 @@
   <nav class="topnav" id="topnav" aria-label="Console" hidden>
     <button id="show-home" aria-current="page">Home</button>
     <button id="show-exchange">Exchange</button>
+    <button id="show-cast">Cast</button>
     <button id="show-approvals">Approvals <span id="ap-count" class="pill">0</span></button>
     <button id="show-graph">Knowledge graph</button>
     <button id="show-metrics">Metrics</button>
@@ -21,6 +22,8 @@
   <span class="right">
     <span id="health" class="pill" role="status" aria-live="polite">connecting…</span>
     <span id="who"></span>
+    <button id="palette-btn" class="ghost kbd-btn" type="button" hidden aria-keyshortcuts="Control+K Meta+K" title="Jump anywhere (Ctrl+K)">⌘K</button>
+    <button id="contrast" class="ghost kbd-btn" type="button" aria-pressed="false" title="High contrast">Contrast</button>
     <button id="signout" class="ghost" hidden>Sign out</button>
   </span>
 </header>

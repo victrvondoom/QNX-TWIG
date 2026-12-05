@@ -310,6 +310,7 @@ stops at the approval card.
 | | |
 |---|---|
 | **Console** (`python3 -m twig serve`, then **Exchange**) | a dashboard; share with a preview of exactly what leaves the machine; import by file, paste or gist link; a capsule page with a trust ladder and the separate questions; compatibility with a reproduction checklist; a comparison that says when two results are *not* comparable, and why |
+| **Cast, palette, contrast** | **Cast** draws every character the journal recorded (people, the nine AI agents, the engine, the target, tooling) and the handoffs between them, with a live spark per real event, a replay of any run's recorded events, and a balance that sets AI actions against people's decisions, calls that reached the target and statistics verdicts. **Ctrl/⌘K** jumps to any view, run, capsule or replay (it navigates and asks; it never approves or starts anything on a target). **Contrast** switches to a black-and-white high-contrast theme and follows the system setting until you choose. [Screenshots of every dashboard](docs/SCREENSHOTS.md). |
 | **Assistant** (voice or typed; English, Hindi, Tamil) | share, publish, import, search, explain, compare, reproduce. Anything consequential is previewed and runs only after the same person says yes; the pending action is single-use and expires. Reproduction still waits for an approver. It uses the console's single browser voice stack, and listens only while the microphone button is on. |
 | **Sharing** | a file, always. A GitHub Gist link with `TWIG_GITHUB_TOKEN`: you choose `unlisted` (a secret gist, which is **not private**: anyone with the link can read it) or `public` each time, and a publish counts only after a read-back matches. Imports reach only GitHub's gist hosts over HTTPS. |
 | **Privacy** | paths, IPs, `user@host`, host and user names, and tokens are scrubbed from free text; a ledger line with sensitive content is withheld, not edited, and the chain still verifies; raw telemetry is opt-in |
@@ -358,7 +359,7 @@ and details: [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md). Design:
 | Demo and evidence package | **verified on linux-sim**; not run on QNX |
 | Scenarios A–K | **12/12 PASS on linux-sim** in the committed run (`docs/evidence/sim/twigbench-linux-sim/`); not run on QNX. On shared CI runners K is INCONCLUSIVE (switching uid needs root) and D can be (no real-time preemption, so the interference may cause no misses); that job reports but does not gate |
 | Guardrail and analyser statistics | validated by Monte-Carlo against ground truth (SIMULATION) |
-| Host tests | 198/198 pass (83 core tests plus 115 Exchange tests), with resource warnings as errors |
+| Host tests | 202/202 pass (87 core tests, including 4 for the Cast, plus 115 Exchange tests), with resource warnings as errors |
 | TWIG Exchange: capsules, import, trust lifecycle, reproduction, assistant, console | **verified on host** with linux-sim evidence and simulated targets; browser-checked in Chromium |
 | TWIG Exchange: GitHub Gist publish/import | tested against a **mock** of GitHub's API only; never published to GitHub |
 | Live Sarvam and Flagsmith | not re-checked in the latest pass |
@@ -394,6 +395,7 @@ commit they came from.
 | [docs/STATISTICAL_VALIDATION.md](docs/STATISTICAL_VALIDATION.md) | guardrail and analyser validation, with assumptions |
 | [docs/ENGINEERING_FINDINGS.md](docs/ENGINEERING_FINDINGS.md) | defects found, fixes, status labels |
 | [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md) | what each test proves, and what it does not |
+| [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) | every console dashboard, captured from real runs against the simulated target (`scripts/screenshots.sh`) |
 | [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) | threat model |
 | [docs/DEMO_SCENARIOS.md](docs/DEMO_SCENARIOS.md) | scenarios A–K |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md) | design and repository map; host tool reference |

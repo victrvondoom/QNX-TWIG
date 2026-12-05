@@ -107,6 +107,30 @@ const B = process.argv[3] || 'http://127.0.0.1:8799/';
   await page.click('#show-exchange'); await page.waitForSelector('section[aria-label="Received"] button.link');
   await page.click('section[aria-label="Received"] button.link'); await page.waitForSelector('text=Compare…');
   await page.click('text=Compare…'); await page.waitForSelector('.cmp'); assert((await page.textContent('.cmp')) === 'NOT COMPARABLE', 'kalman vs particle not comparable'); await shot('8-compare');
+  // Cast: characters and the balance come from /api/cast, the stage draws them
+  await page.click('#show-cast'); await page.waitForSelector('.cn'); await page.waitForTimeout(600);
+  const cast = await page.evaluate(() => fetch('/api/cast?n=1500', { headers: { Authorization: 'Bearer ' + localStorage.getItem('twig.token') } }).then((r) => r.json()));
+  assert((await page.$$('.cn')).length === cast.characters.length, 'one label per journal character');
+  assert(cast.characters.some((c) => c.kind === 'person') && cast.characters.some((c) => c.kind === 'agent'), 'people and agents in the cast');
+  assert(await page.$('.stage.cast canvas'), 'cast canvas drawn');
+  await page.click('.cn >> nth=0'); assert((await page.getAttribute('.cn >> nth=0', 'aria-pressed')) === 'true', 'selecting a character');
+  let ai = ''; for (let i = 0; i < 30 && Number(ai) !== cast.balance.ai; i++) { await page.waitForTimeout(100); ai = (await page.textContent('.tile.bal-ai .v')).trim(); }   // the count may still be rolling
+  assert(Number(ai) === cast.balance.ai, `balance shows the API count (${ai} vs ${cast.balance.ai})`);
+  console.log('cast:', cast.characters.length, 'characters,', cast.links.length, 'handoffs, balance', JSON.stringify(cast.balance));
+  // command palette: Ctrl+K opens it, typing filters, Enter navigates, Escape returns focus
+  await page.keyboard.press('Control+k'); await page.waitForSelector('.palette [role=combobox]');
+  assert((await page.evaluate(() => document.activeElement.getAttribute('role'))) === 'combobox', 'palette input focused');
+  await page.keyboard.type('metrics'); await page.waitForTimeout(150); await page.keyboard.press('Enter');
+  await page.waitForTimeout(500); assert(!(await page.$('.palette')), 'palette closed after choosing');
+  assert((await page.getAttribute('#show-metrics', 'aria-current')) === 'page' || (await page.textContent('#view')).includes('Metrics'), 'palette navigated to metrics');
+  await page.keyboard.press('Control+k'); await page.waitForSelector('.palette'); await page.keyboard.press('Escape');
+  assert(!(await page.$('.palette')), 'Escape closes the palette'); console.log('palette ok');
+  // contrast: the toggle sets the attribute and is remembered
+  await page.click('#contrast');
+  assert((await page.getAttribute('html', 'data-contrast')) === 'more' && (await page.getAttribute('#contrast', 'aria-pressed')) === 'true', 'high contrast on');
+  await page.reload(); await page.waitForSelector('#contrast');
+  assert((await page.getAttribute('html', 'data-contrast')) === 'more', 'contrast remembered');
+  await page.click('#contrast'); assert((await page.getAttribute('html', 'data-contrast')) === null, 'contrast back to standard'); console.log('contrast ok');
   // viewer: read-only
   await page.evaluate((t) => localStorage.setItem('twig.token', t), vic); await page.goto(B);
   await page.click('#show-exchange'); await page.waitForSelector('text=Your role can read capsules but not import them');

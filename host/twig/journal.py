@@ -65,6 +65,12 @@ class Journal:
         rows = self.s.q(sql, (after, run, limit) if run else (after, limit))
         return [{"seq": r["seq"], "h": r["h"], **json.loads(r["prefix"] + "}")} for r in rows]
 
+    def recent(self, n: int = 1500) -> list[dict]:
+        """The last n events, oldest first."""
+        import json
+        rows = self.s.q("SELECT seq, prefix, h FROM journal ORDER BY seq DESC LIMIT ?", (max(1, min(int(n), 5000)),))
+        return [{"seq": r["seq"], "h": r["h"], **json.loads(r["prefix"] + "}")} for r in reversed(rows)]
+
     def wait(self, after: int, timeout: float = 15.0) -> bool:
         with self.cv:
             last = self.s.one("SELECT MAX(seq) m FROM journal")["m"] or 0

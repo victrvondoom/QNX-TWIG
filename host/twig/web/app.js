@@ -1,6 +1,8 @@
 // Twig console. Every value from the server is treated as untrusted text:
 // the DOM is built with textContent only (no innerHTML).
-import { mountExchange, exchangeUtterance, exchangeVoiceState } from './exchange.js';
+import { mountExchange, exchangeUtterance, exchangeVoiceState, openCapsule } from './exchange.js';
+import { mountPalette } from './palette.js';
+import { mountCast, openCast } from './cast.js';
 import { field, ticker, tickerSet } from './viz.js';
 import { startMotion, calm, live, valueOf } from './motion.js';
 const $ = (s) => document.querySelector(s);
@@ -59,7 +61,7 @@ async function boot() {
   await refreshHealth();
   if (!state.token) return showLogin();
   try { state.me = await api('/api/me'); } catch (e) { return showLogin(e.status === 401 ? 'That token is not valid.' : e.message); }
-  $('#login').hidden = true; $('#app').hidden = false; $('#signout').hidden = false; $('#topnav').hidden = false;
+  $('#login').hidden = true; $('#app').hidden = false; $('#signout').hidden = false; $('#topnav').hidden = false; $('#palette-btn').hidden = false;
   $('#who').textContent = `${state.me.name} · ${state.me.roles.join(', ')}`;
   $('#mic').hidden = !state.me.capabilities['ui.voice'];
   $('#show-graph').hidden = !state.me.capabilities['ui.graph'];
@@ -108,6 +110,7 @@ async function stream() {
     const e = JSON.parse(m.data);
     const li = h('li', {}, h('time', {}, new Date(e.t / 1e6).toLocaleTimeString()), `${e.ev}${e.subject ? ' · ' + e.subject : ''}${e.actor ? ' · ' + e.actor : ''}${e.error ? ' · ' + e.error : ''}`);
     $('#feed').prepend(li); while ($('#feed').children.length > 120) $('#feed').lastChild.remove();
+    dispatchEvent(new CustomEvent('twig:event', { detail: e }));   // the Cast view listens
     if (e.run && e.run === state.run) refreshSoon();
     if (['intent', 'run_state', 'approval_requested', 'approval_decided'].includes(e.ev)) { loadRuns(); loadApprovals(); }
     if (e.ev === 'run_state' && e.run === state.run) speak(t(e.subject) || e.subject);
@@ -143,7 +146,9 @@ const errorCard = (err) => h('div', { class: 'card' }, h('h2', {}, err.status ==
 const R = {
   header: (p, run) => h('div', { class: 'card' }, h('div', {}, h('span', { class: `state ${p.state}` }, p.state), ' ', h('span', { class: 'muted' }, p.subtitle)),
     h('h1', { style: 'font-size:20px;margin:6px 0' }, p.title),
-    run && ['running', 'waiting_approval'].includes(p.state) && state.me.perms.includes('cancel') ? h('button', { class: 'reject', onclick: () => act(`/api/runs/${run.id}/cancel`, {}) }, 'Cancel run') : null),
+    h('div', { class: 'row' },
+      run && run.id ? h('button', { type: 'button', class: 'ghost', onclick: () => openCast({ replay: run.id }) }, 'Replay in Cast') : null,
+      run && ['running', 'waiting_approval'].includes(p.state) && state.me.perms.includes('cancel') ? h('button', { class: 'reject', onclick: () => act(`/api/runs/${run.id}/cancel`, {}) }, 'Cancel run') : null)),
   approval: (p) => {
     const can = state.me.perms.includes('approve');
     const reason = h('input', { placeholder: 'reason (optional)', 'aria-label': 'Reason' });
@@ -325,7 +330,7 @@ const EXAMPLES = ['is kalman better than ema?', 'why was filter rolled back on c
 // Everything on it is fetched from the API and refreshed in place every 10 s
 // while it is on screen; a value that changed counts to its new figure.
 async function homeData() {
-  const [hz, m, xs] = await Promise.all([refreshHealth(), api('/api/metrics').catch(() => null), api('/api/exchange/summary').catch(() => null)]);
+  const [hz, m, xs, cast] = await Promise.all([refreshHealth(), api('/api/metrics').catch(() => null), api('/api/exchange/summary').catch(() => null), api('/api/cast?n=1500').catch(() => null)]);
   const n = hz ? hz.devices.length : 0, runs = m ? Object.values(m.runs).reduce((a, b) => a + b, 0) : null, kill = !!(hz && hz.kill_switch);
   const waiting = m ? m.approvals_pending : null, rate = m && typeof m.task_completion_rate === 'number' ? `${Math.round(m.task_completion_rate * 100)} %` : '—';
   const items = [
@@ -337,6 +342,7 @@ async function homeData() {
   ].filter(Boolean);
   const doors = {
     'show-exchange': [xs ? xs.counts.mine + xs.counts.received : '—', xs ? `${xs.counts.mine} here · ${xs.counts.received} received` : 'share an experiment with its evidence'],
+    'show-cast': [cast ? cast.characters.length : '—', cast ? `characters · ${cast.links.reduce((a, l) => a + l.n, 0)} handoffs` : 'who did what, from the journal'],
     'show-approvals': [waiting ?? '—', 'waiting for a person'],
     'show-graph': [m ? m.kg.facts_current : '—', 'currently valid facts'],
     'show-metrics': [m ? m.journal.n : '—', 'journal events, from the record'],
@@ -363,7 +369,7 @@ async function home() {
       h('div', { class: 'chips' }, ...EXAMPLES.map((x) => h('button', { class: 'chip', disabled: !canRun, onclick: () => { $('#q').value = x; submit(x, 'text'); } }, h('span', { class: 'mono' }, '›'), x)))),
     stage, tk);
   const doors = h('div', { class: 'doors' },
-    door('show-exchange', 'TWIG Exchange'), door('show-approvals', 'Approvals'),
+    door('show-exchange', 'TWIG Exchange'), door('show-cast', 'Cast'), door('show-approvals', 'Approvals'),
     ...(state.me.capabilities['ui.graph'] ? [door('show-graph', 'Knowledge graph')] : []),
     door('show-metrics', 'Metrics'));
   $('#view').replaceChildren(hero, doors);
@@ -385,5 +391,16 @@ async function home() {
 }
 $('#show-home').addEventListener('click', home);
 mountExchange({ $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav, calm, live });
+mountCast({ $, h, api, state, nav, openRun, calm, live });
+// High contrast: follows the system's "more contrast" setting until the person chooses, then remembers the choice.
+const contrast = () => (document.documentElement.dataset.contrast === 'more' ? 'more' : 'standard');
+function applyContrast(v) {
+  if (v === 'more') document.documentElement.dataset.contrast = 'more'; else delete document.documentElement.dataset.contrast;
+  $('#contrast').setAttribute('aria-pressed', String(v === 'more'));
+}
+function setContrast(v) { localStorage.setItem('twig.contrast', v); applyContrast(v); }
+applyContrast(localStorage.getItem('twig.contrast') || (matchMedia('(prefers-contrast: more)').matches ? 'more' : 'standard'));
+$('#contrast').addEventListener('click', () => setContrast(contrast() === 'more' ? 'standard' : 'more'));
+mountPalette({ $, h, api, state, openRun, openCast, openCapsule, submit, setContrast, contrast });
 startMotion();
 boot();

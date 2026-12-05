@@ -3,6 +3,7 @@
 // voice stack (one recogniser, one speak()). Every value from the server,
 // and above all every field of someone else's capsule, is rendered as text.
 import { worldMap, ticker, tickerSet } from './viz.js';
+import { valueOf } from './motion.js';
 
 let X; // { $, h, api, state, flash, speak, lang, toggleVoice, voiceState, openRun, nav, calm, live }
 const LADDER = ['IMPORTED', 'INSPECTED', 'COMPATIBILITY_CHECKED', 'REPRODUCED', 'LOCALLY_VALIDATED'];
@@ -97,9 +98,9 @@ export async function openExchange(note) {
       const [s2, d2] = await Promise.all([X.api('/api/exchange/summary'), X.api('/api/exchange/devices')]);
       if (!tiles.isConnected) return;
       ex.summary = s2; ex.devices = d2;
-      for (const [l, v] of exTiles(s2.counts)) { const t = tiles.querySelector(`[data-k="${CSS.escape(l)}"] .v`); if (t && t.textContent !== String(v)) t.textContent = String(v); }
+      for (const [l, v] of exTiles(s2.counts)) { const t = tiles.querySelector(`[data-k="${CSS.escape(l)}"] .v`); if (t && valueOf(t) !== String(v)) t.textContent = String(v); }
       const items = exItems(s2, d2);
-      if (!tickerSet(tk, items)) { const nt = ticker(X.h, items, 'Exchange status'); X.calm(() => tk.replaceWith(nt)); tk = nt; }
+      X.calm(() => { if (!tickerSet(tk, items)) { const nt = ticker(X.h, items, 'Exchange status'); tk.replaceWith(nt); tk = nt; } });
     });
   } catch (e) { view(card('TWIG Exchange', err(e))); }
 }

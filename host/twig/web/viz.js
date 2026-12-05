@@ -9,6 +9,8 @@
 // Every animation runs only while its canvas is on screen and the tab is
 // visible, stops for good once the canvas leaves the DOM, and draws a single
 // still frame under prefers-reduced-motion.
+import { valueOf } from './motion.js';
+
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function animate(canvas, draw, fps = 60) {
@@ -395,7 +397,7 @@ export function tickerSet(el, items) {
       if (s.dataset.k !== i.k) continue;
       if (s.className !== (i.cls || '')) s.className = i.cls || '';
       const b = s.querySelector('b'), v = String(i.v);
-      if (b.textContent !== v) b.textContent = v;
+      if (valueOf(b) !== v) b.textContent = v;
     }
   }
   return true;

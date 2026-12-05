@@ -2,7 +2,7 @@
 // the DOM is built with textContent only (no innerHTML).
 import { mountExchange, exchangeUtterance, exchangeVoiceState } from './exchange.js';
 import { field, ticker, tickerSet } from './viz.js';
-import { startMotion, calm, live } from './motion.js';
+import { startMotion, calm, live, valueOf } from './motion.js';
 const $ = (s) => document.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const e = tag === 'svg' || ['g', 'circle', 'line', 'text', 'title'].includes(tag)
@@ -230,7 +230,7 @@ function graphCard(p) {
 $('#show-graph').addEventListener('click', async () => { state.run = null; state.voiceRoute = null; nav('show-graph'); try { render({ components: [{ type: 'graph', props: { ...(await api('/api/graph')), focus: null } }] }); } catch (e) { $('#view').replaceChildren(errorCard(e)); } });
 // Metrics: from the journal, re-read every 15 s while the view is open; a
 // changed figure counts to its new value, nothing else moves.
-let stopMetrics = null;
+let stopMetrics = null, metricsGen = 0;
 function metricsView(m) {
   const items = [['task completion', m.task_completion_rate], ['retries', m.retries], ['dead letters', m.dead_letters], ['policy denials', m.policy_denials],
     ['injection flags', m.injection_suspected], ['human decisions', m.human_interventions], ['approvals pending', m.approvals_pending], ['facts (current)', m.kg.facts_current], ['journal events', m.journal.n]]
@@ -242,16 +242,22 @@ function metricsView(m) {
 }
 $('#show-metrics').addEventListener('click', async () => {
   state.run = null; state.voiceRoute = null; nav('show-metrics');
-  if (stopMetrics) stopMetrics();
+  const gen = ++metricsGen;
+  if (stopMetrics) { stopMetrics(); stopMetrics = null; }
   try {
     let shown = JSON.stringify(metricsView(await api('/api/metrics')));
+    if (gen !== metricsGen) return;                    // a newer click (or view) took over
     render(JSON.parse(shown));
-    stopMetrics = live($('#view'), 15000, async () => {
-      if ($('#show-metrics').getAttribute('aria-current') !== 'page') { stopMetrics(); return; }
+    // the refresher stops as soon as the view shows anything it did not render
+    let mine = $('#view').firstElementChild;
+    const ours = () => gen === metricsGen && $('#view').firstElementChild === mine && $('#show-metrics').getAttribute('aria-current') === 'page';
+    const stop = live($('#view'), 15000, async () => {
+      if (!ours()) { stop(); return; }
       const next = JSON.stringify(metricsView(await api('/api/metrics')));
-      if (next === shown || $('#show-metrics').getAttribute('aria-current') !== 'page') return;
-      shown = next; calm(() => render(JSON.parse(next)));
+      if (next === shown || !ours()) return;
+      shown = next; calm(() => render(JSON.parse(next))); mine = $('#view').firstElementChild;
     });
+    stopMetrics = stop;
   } catch (e) { $('#view').replaceChildren(errorCard(e)); }
 });
 $('#show-approvals').addEventListener('click', async () => { const a = await loadApprovals(); if (a.length) openRun(a[0].run_id); else flash(t('none')); });
@@ -365,14 +371,16 @@ async function home() {
   live(hero, 10000, async () => {
     const f = await homeData();
     if (!hero.isConnected) return;
-    const set = (el, v) => { if (el && el.textContent !== String(v)) el.textContent = String(v); };
-    for (const r of stage.querySelectorAll('.readout[data-k]')) {
-      const k = r.dataset.k, v = k === 'Targets attached' ? f.n : k === 'Kill switch' ? (f.kill ? 'ON' : 'off') : f.waiting;
-      if (v !== null && v !== undefined) set(r.querySelector('b'), v);
-      if (k === 'Kill switch') r.classList.toggle('alarm', f.kill);
-    }
-    if (!tickerSet(tk, f.items)) { const nt = ticker(h, f.items, 'Live status'); calm(() => tk.replaceWith(nt)); tk = nt; }
-    for (const b of doors.querySelectorAll('[data-door]')) { const [n, txt] = f.doors[b.dataset.door]; set(b.querySelector('.n'), n); set(b.querySelector('.d'), txt); }
+    const set = (el, v) => { if (el && valueOf(el) !== String(v)) el.textContent = String(v); };
+    calm(() => {
+      for (const r of stage.querySelectorAll('.readout[data-k]')) {
+        const k = r.dataset.k, v = k === 'Targets attached' ? f.n : k === 'Kill switch' ? (f.kill ? 'ON' : 'off') : f.waiting;
+        if (v !== null && v !== undefined) set(r.querySelector('b'), v);
+        if (k === 'Kill switch') r.classList.toggle('alarm', f.kill);
+      }
+      if (!tickerSet(tk, f.items)) { const nt = ticker(h, f.items, 'Live status'); tk.replaceWith(nt); tk = nt; }
+      for (const b of doors.querySelectorAll('[data-door]')) { const [n, txt] = f.doors[b.dataset.door]; set(b.querySelector('.n'), n); set(b.querySelector('.d'), txt); }
+    });
   });
 }
 $('#show-home').addEventListener('click', home);

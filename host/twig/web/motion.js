@@ -16,12 +16,14 @@ const WORDS = 'h1, h2, h3, p, summary, .reply, .kicker, .door .k, .door .d, .til
 const REVEAL = '.card, .door, .tile, .chip, .caps li, tbody tr, .legend span, .site-list li, .timeline li';
 const COUNT = '.tile .v, .door .n, .readout b, .readouts b, .ticker b, #ap-count, [data-count]';
 // text inside these is never split: controls keep their exact text nodes
-const SKIP = 'button, select, option, textarea, input, label, svg, canvas, code, pre, kbd, script, style, time, [data-still]';
+const SKIP = 'a, button, select, option, textarea, input, label, svg, canvas, code, pre, kbd, script, style, time, #voice-line, #x-transcript, [data-still]';
 const MAX_WORDS = 160;
 
 let calmDepth = 0;                       // > 0 while a view re-renders in place
 const shown = new WeakMap();             // counter element -> text on screen now
-const running = new WeakMap();           // counter element -> rAF id
+const running = new WeakMap();           // counter element -> {raf, busy}
+const target = new WeakMap();            // counter element -> text the app last wrote
+const ours = new WeakSet();              // text nodes motion.js wrote
 const lastByKey = new Map();             // counter key -> last number shown (survives a re-render)
 const watched = new Set();               // elements waiting to scroll into view
 
@@ -97,7 +99,7 @@ function parse(text) {
   const v = parseFloat(m[2].replace(/,/g, '') + (m[3] || ''));
   if (!Number.isFinite(v) || Math.abs(v) > 1e12) return null;
   const dec = m[3] ? m[3].length - 1 : 0, commas = m[2].includes(',');
-  return { v, fmt: (x) => m[1] + (commas ? x.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : x.toFixed(dec)) + m[4] };
+  return { v, dec, fmt: (x) => m[1] + (commas ? x.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : x.toFixed(dec)) + m[4] };
 }
 function keyOf(el) {
   const k = el.closest('[data-k]');
@@ -108,38 +110,60 @@ function keyOf(el) {
   return l ? `l:${l.textContent}` : null;
 }
 // The live region that holds el is marked busy while a number counts, so a
-// screen reader hears the final value once, not every frame.
+// screen reader hears the final value once, not every frame. Counters outside
+// the view (the nav badge) leave it alone.
 let busyN = 0;
-function busy(on) {
+function busy(el, on) {
   const v = document.getElementById('view');
-  if (!v) return;
-  busyN += on ? 1 : -1;
-  if (busyN > 0) v.setAttribute('aria-busy', 'true'); else { busyN = 0; v.removeAttribute('aria-busy'); }
+  if (!v || !v.contains(el)) return false;
+  busyN = Math.max(0, busyN + (on ? 1 : -1));
+  if (busyN) v.setAttribute('aria-busy', 'true'); else v.removeAttribute('aria-busy');
+  return true;
 }
-function countTo(el, from) {
-  const text = el.textContent, p = parse(text);
-  if (running.has(el)) {                   // a newer value interrupts a count: close the old one first
-    cancelAnimationFrame(running.get(el));
-    running.delete(el); el.removeAttribute('data-counting'); busy(false);
-  }
+// Our frames are written as text nodes we created, so the observer can tell
+// them from a value the app wrote, even when the two texts are the same.
+function paint(el, text) {
+  const n = document.createTextNode(text);
+  ours.add(n);
+  el.replaceChildren(n);
   shown.set(el, text);
-  if (!p || from === null || from === undefined || from === p.v || still() || document.hidden) return;
+}
+function stop(el) {
+  const r = running.get(el);
+  if (!r) return;
+  cancelAnimationFrame(r.raf);
+  running.delete(el);
+  el.removeAttribute('data-counting');
+  if (r.busy) busy(el, false);
+}
+// Count from `from` to the value the app last wrote. Only whole numbers count:
+// a statistic with decimals (a p-value, an effect size) is never shown passing
+// through values it does not have.
+function countTo(el, from) {
+  stop(el);
+  const text = target.get(el) ?? el.textContent, p = parse(text);
+  shown.set(el, el.textContent);
+  if (!p || p.dec || from === null || from === undefined || from === p.v || still() || document.hidden) {
+    if (el.textContent !== text) paint(el, text);
+    return;
+  }
   const t0 = performance.now(), dur = 900, d = p.v - from;
-  const dec = (String(text).split('.')[1] || '').replace(/\D.*$/, '').length;
   el.setAttribute('data-counting', '');
-  busy(true);
-  const done = () => { el.removeAttribute('data-counting'); running.delete(el); busy(false); };
+  const r = { raf: 0, busy: busy(el, true) };
+  running.set(el, r);
   const step = (now) => {
-    if (el.textContent !== shown.get(el) || !el.isConnected) { done(); return; }   // the app wrote a newer value
+    if (running.get(el) !== r) return;
+    if (!el.isConnected) { stop(el); return; }
     const t = Math.min(1, (now - t0) / dur), e = 1 - (1 - t) ** 3;
-    const out = t < 1 ? p.fmt(dec ? from + d * e : Math.round(from + d * e)) : text;
-    if (out !== el.textContent) { el.textContent = out; shown.set(el, out); }
-    if (t < 1) running.set(el, requestAnimationFrame(step)); else done();
+    const end = target.get(el) ?? text;                     // always finish on the app's latest text
+    const out = t < 1 ? p.fmt(Math.round(from + d * e)) : end;
+    if (out !== el.textContent) paint(el, out);
+    if (t < 1) r.raf = requestAnimationFrame(step); else stop(el);
   };
-  running.set(el, requestAnimationFrame(step));
+  r.raf = requestAnimationFrame(step);
 }
 function remember(el) {
-  const k = keyOf(el), p = parse(el.textContent);
+  const k = keyOf(el), p = parse(target.get(el) ?? el.textContent);
   if (k && p) lastByKey.set(k, p.v);
 }
 function firstCount(el) {
@@ -148,6 +172,7 @@ function firstCount(el) {
   countTo(el, prev !== undefined ? prev : 0);
 }
 function counterAdded(el) {
+  target.set(el, el.textContent);
   shown.set(el, el.textContent);
   if (still()) { remember(el); return; }
   if (calmDepth) {                         // re-render: count from what was on screen before, if anything
@@ -158,20 +183,30 @@ function counterAdded(el) {
   }
   watch(el);                               // counts from zero once it scrolls into view
 }
+// The app wrote a value into a counter.
 function counterChanged(el) {
-  if (el.textContent === shown.get(el)) return;            // our own frame
-  const before = parse(shown.get(el) || '');
+  const text = el.textContent;
+  if (text === target.get(el)) {           // the same value again: it is on screen now, so stop counting
+    stop(el);
+    shown.set(el, text);
+    return;
+  }
+  const before = parse(shown.get(el) ?? '');
+  target.set(el, text);
   remember(el);
   el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
   countTo(el, before ? before.v : null);
 }
+
+/** The text the app last wrote into a counter (what it is counting towards). */
+export function valueOf(el) { return target.get(el) ?? el.textContent; }
 
 // ------------------------------------------------------------------ scan ---
 function scan(node) {
   if (node.nodeType !== 1) return;
   const all = (sel) => (node.matches(sel) ? [node] : []).concat([...node.querySelectorAll(sel)]);
   for (const el of all(REVEAL)) reveal(el);
-  for (const el of all(COUNT)) counterAdded(el);
+  for (const el of all(COUNT)) if (!el.closest('[data-still]')) counterAdded(el);
   for (const el of all(WORDS)) splitWords(el);
 }
 
@@ -184,7 +219,10 @@ function handle(records) {
     }
     const t = r.target.nodeType === 1 ? r.target : null;
     if (!t) continue;
-    if (t.matches(COUNT)) { counterChanged(t); continue; }
+    if (t.matches(COUNT)) {
+      if (![...r.addedNodes].every((n) => ours.has(n))) counterChanged(t);
+      continue;
+    }
     let text = false;
     for (const n of r.addedNodes) {
       if (n.nodeType === 1) scan(n);

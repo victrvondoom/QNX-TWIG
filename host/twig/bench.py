@@ -7,7 +7,7 @@
   python3 -m twig bench report DIR [--markdown]
   python3 -m twig bench compare DIR_A DIR_B
 
-`run` executes scenarios A–I (twig/scenarios.py) on a QNX target over ssh, or
+`run` executes scenarios A–K and T (twig/scenarios.py) on a QNX target over ssh, or
 locally against the Linux SIMULATION build. The platform recorded in the
 results is the one twigd reports about itself (compiled in: "qnx" or
 "linux-sim"), not what the operator claims. Every run directory holds the
@@ -28,13 +28,14 @@ import subprocess
 import sys
 import time
 
-from . import ledger
+from . import kev, ledger
 from .scenarios import SCENARIOS, Evidence
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TARGET_DIR = ROOT / "target"
 BINS = ("twigd", "twigctl", "ecu_thermal", "twigload", "sensorfuse", "twigbench", "evt_test")
 RUN_BINS = ("twigd", "twigctl", "ecu_thermal", "twigload")
+TRACE_TOOLS = ("tracelogger", "traceprinter")    # QNX target utilities, used by scenario T
 
 
 def _sh(cmd, **kw) -> subprocess.CompletedProcess:
@@ -54,6 +55,30 @@ def bindir(platform: str, arch: str) -> pathlib.Path:
     return TARGET_DIR / "build" / ("linux-sim" if platform == "linux-sim" else arch)
 
 
+def trace_tools(arch: str, qnx_target: str | None = None) -> dict[str, pathlib.Path]:
+    """tracelogger and traceprinter built for the target, from the SDP
+    ($QNX_TARGET/<arch>/...), when present. An image made with mkqnximage may
+    not include them; scenario T then uses these copies (it prefers the
+    target's own). Absent from the SDP: nothing is copied and T says so."""
+    qt = qnx_target or os.environ.get("QNX_TARGET")
+    found: dict[str, pathlib.Path] = {}
+    for tool in TRACE_TOOLS:
+        for sub in ("usr/sbin", "usr/bin", "sbin", "bin"):
+            p = pathlib.Path(qt or "/nonexistent") / arch / sub / tool
+            if p.is_file():
+                found[tool] = p
+                break
+    return found
+
+
+def host_traceprinter() -> str | None:
+    """A traceprinter that runs on this host, if the SDP has one (not verified
+    that every SDP install ships it: absent is handled)."""
+    qh = os.environ.get("QNX_HOST")
+    cand = pathlib.Path(qh) / "usr/bin/traceprinter" if qh else None
+    return shutil.which("traceprinter") or (str(cand) if cand and cand.is_file() else None)
+
+
 # ----------------------------------------------------------------- doctor --
 def doctor(target: str | None = None) -> dict:
     qh, qt = os.environ.get("QNX_HOST"), os.environ.get("QNX_TARGET")
@@ -66,6 +91,8 @@ def doctor(target: str | None = None) -> dict:
             "ready": bool(qh and qt and qcc),
             "fix": None if (qh and qt and qcc) else
             "install QNX SDP 8.0 (myQNX licence) and `source ~/qnx800/qnxsdp-env.sh`",
+            "trace_tools": {a: {k: str(v) for k, v in trace_tools(a).items()} for a in ("x86_64", "aarch64le")}
+            if qt else {},
         },
         "linux_sim": {"cc": shutil.which("cc") or shutil.which("gcc"),
                       "built": all((bindir("linux-sim", "") / b).exists() for b in RUN_BINS)},
@@ -128,7 +155,11 @@ def collect(d: pathlib.Path) -> Evidence:
         lv["anchor"] = anchor
         # the anchor names one line: the event with that seq must carry that h
         lv["anchored"] = any(e.get("seq") == anchor.get("seq") and e.get("h") == anchor["head"] for e in events)
-    return Evidence(events, app, ctl, files, lv)
+    trace = None
+    if (d / "trace.txt").exists():           # scenario T on QNX: traceprinter's text of the kernel trace
+        with open(d / "trace.txt", encoding="utf-8", errors="replace") as f:
+            trace = kev.analyze(f, events, lv, kev.read_names(d / "pids.txt"))
+    return Evidence(events, app, ctl, files, lv, trace)
 
 
 def _last_json(text: str) -> dict:
@@ -206,6 +237,10 @@ def run(ids: list[str], platform: str = "linux-sim", target: str | None = None, 
     if target:
         _remote(["ssh", "-o", "BatchMode=yes", target, "rm -rf /tmp/twigbench && mkdir -p /tmp/twigbench/bin"])
         _remote(["scp", "-q", "-o", "BatchMode=yes", *[str(bd / b) for b in RUN_BINS], f"{target}:/tmp/twigbench/bin/"])
+        tools = trace_tools(arch) if "T" in ids else {}
+        if tools:
+            _remote(["scp", "-q", "-o", "BatchMode=yes", *map(str, tools.values()), f"{target}:/tmp/twigbench/bin/"])
+        prov["trace_tools_copied"] = {k: str(v) for k, v in tools.items()}
     summary = []
     for sid in ids:
         sc = SCENARIOS[sid]
@@ -224,7 +259,12 @@ def run(ids: list[str], platform: str = "linux-sim", target: str | None = None, 
             env = {**os.environ, "TWIG_NAME": f"tb{os.getpid()}{sid.lower()}"}
             r = _sh(["sh", str(d / "script.sh"), str(bd), str(d)], env=env, timeout=sc.seconds * 4 + 60)
         (d / "console.txt").write_text(r.stdout + r.stderr)
-        v = judge(sc, collect(d))
+        _print_trace_on_host(d, log)
+        ev = collect(d)
+        if ev.trace is not None:
+            (d / "why.json").write_text(json.dumps(ev.trace, indent=2) + "\n")
+            (d / "why.md").write_text(kev.markdown(ev.trace))
+        v = judge(sc, ev)
         v["seconds"] = round(time.time() - t0, 1)
         (d / "verdict.json").write_text(json.dumps(v, indent=2) + "\n")
         summary.append(v)
@@ -241,6 +281,22 @@ def run(ids: list[str], platform: str = "linux-sim", target: str | None = None, 
     (out / "summary.md").write_text(markdown(res))
     log(f"results: {out}")
     return res
+
+
+def _print_trace_on_host(d: pathlib.Path, log) -> None:
+    """A trace.kev came back without trace.txt (no traceprinter on the
+    target): print it with the host's traceprinter, if the SDP has one."""
+    kev_file, txt = d / "trace.kev", d / "trace.txt"
+    if not kev_file.exists() or txt.exists():
+        return
+    tp = host_traceprinter()
+    note = f"host traceprinter: {tp}" if tp else "host traceprinter: none found; trace.kev not printed"
+    if tp:
+        r = _sh([tp, "-n", "-f", str(kev_file), "-o", str(txt)], timeout=600)
+        note += f" exit {r.returncode}"
+    with open(d / "trace.out", "a", encoding="utf-8") as f:
+        f.write(note + "\n")
+    log(f"      {note}")
 
 
 def _remote(cmd):

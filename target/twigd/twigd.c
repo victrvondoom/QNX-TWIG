@@ -26,6 +26,7 @@
  * Parameters can be changed while running: twigctl config KEY VALUE.
  */
 #include <twig/twig.h>
+#include <twig/trace.h>
 
 #include <ctype.h>
 #include <errno.h>
@@ -43,6 +44,7 @@
 #include <sys/mman.h>
 #include <sys/neutrino.h>
 #include <sys/syspage.h>
+#include <sys/trace.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -180,6 +182,28 @@ static void ev(const char *fmt, ...)
     fprintf(S.ev, "%s,\"h\":\"%s\"}\n", line, ev_prev);
     fflush(S.ev);
     ev_seq++;
+}
+
+/* QNX kernel-trace markers (twig/trace.h) for the ledger line ev() has just
+ * written: its seq and the first 16 hex digits of its h, so a trace event
+ * names exactly one ledger line. Only on the rollback paths. TraceEvent()
+ * does not block; with no tracelogger running nothing is recorded. */
+static unsigned long long last_seq(void) { return ev_seq ? (unsigned long long)(ev_seq - 1) : 0ull; }
+
+static void trace_rollback(const char *app, const char *key, int64_t from, int64_t to,
+                           const char *mode, const twig_window_t *w)
+{
+    char s[TWIG_TRACE_STR_MAX];
+    snprintf(s, sizeof s, TWIG_TRACE_FMT_ROLLBACK, app, key, (long long)from, (long long)to, mode,
+             w->id, w->gen, last_seq(), ev_prev);
+    (void)TraceEvent(_NTO_TRACE_INSERTUSRSTREVENT, TWIG_TRACE_ROLLBACK, s);
+}
+
+static void trace_applied(const char *app, uint32_t gen, uint64_t latency_us)
+{
+    char s[TWIG_TRACE_STR_MAX];
+    snprintf(s, sizeof s, TWIG_TRACE_FMT_APPLIED, app, gen, (unsigned long long)latency_us, last_seq(), ev_prev);
+    (void)TraceEvent(_NTO_TRACE_INSERTUSRSTREVENT, TWIG_TRACE_APPLIED, s);
 }
 
 /* Current (possibly inherited) priority of the handling thread: evidence
@@ -641,6 +665,7 @@ static int guard_rollback(int slot, const twig_window_t *w, uint64_t now, const 
            "\"mode\":\"%s\",\"handler_prio\":%d",
            c->app, fl->decl.key, fl->value, safe, w->misses, w->cycles, c->gen_misses, mode,
            handler_prio());
+        trace_rollback(c->app, fl->decl.key, fl->value, safe, mode, w);
         if (fi == e->flag) hit_exp = 1;
         f[n] = fi;
         v[n++] = safe;
@@ -686,6 +711,7 @@ static void on_breach(int slot, const twig_window_t *w, uint64_t now, const char
         ev("\"ev\":\"rollback\",\"app\":\"%s\",\"key\":\"%s\",\"from\":%" PRId64 ",\"to\":%" PRId64 ","
            "\"window_misses\":%u,\"window_cycles\":%u,\"late\":1",
            c->app, e->spec.key, e->spec.treatment, e->spec.control, w->misses, w->cycles);
+        trace_rollback(c->app, e->spec.key, e->spec.treatment, e->spec.control, "late", w);
         e->trips++;
         exp_finish(TWIG_EXP_ABORTED, "guardrail: treatment breached deadline budget", now);
         return;
@@ -791,6 +817,8 @@ static void on_window(int slot, const twig_window_t *w, uint64_t now)
            c->rb_first_miss_ns ? (double)(c->rb_detect_ns - c->rb_first_miss_ns) / 1000.0 : 0.0,
            (double)(w->t_start_ns - (c->rb_first_miss_ns ? c->rb_first_miss_ns : c->rb_detect_ns)) / 1000.0,
            c->rb_first_miss_ns == 0);
+        uint64_t base = c->rb_first_miss_ns ? c->rb_first_miss_ns : c->rb_detect_ns;
+        trace_applied(c->app, w->gen, w->t_start_ns > base ? (w->t_start_ns - base) / 1000u : 0u);
         c->rb_gen = 0;
     }
 

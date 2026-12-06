@@ -438,3 +438,10 @@ int ConnectClientInfo(int scoid, struct _client_info *info, int ngroups)
     if (!ok) { errno = EINVAL; return -1; }
     return 0;
 }
+
+/* No kernel trace in the simulation: nothing is recorded (qnxsim.h). */
+int TraceEvent(int cmd, ...)
+{
+    (void)cmd;
+    return 0;
+}

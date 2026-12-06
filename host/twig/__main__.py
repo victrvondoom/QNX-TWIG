@@ -19,6 +19,8 @@ Results:
   verify EVENTS [--head H]                     check the SHA-256 hash-chained ledger
   gate DIR [--policy F] [--require-platform P] [--sarif|--junit|--json OUT]   CI verdict (docs/CI_GATE.md)
   incident EVENTS [--narrate] [--lang L]       AI SRE: incidents, root cause, actions
+  why TRACE.txt [--events EVENTS] [--names PIDS] [--markdown]
+                                               QNX kernel trace (traceprinter text): why a deadline missed
 Fleet memory and operations:
   memory remember EVENTS --device D | recall [KEY] | decision KEY VALUE
          | improve | forget [--id F] [--key K] [--device D] | graph
@@ -470,6 +472,9 @@ def main(argv=None) -> int:
         if c == "gate":
             from . import gate
             return gate.main(rest)
+        if c == "why":
+            from . import kev
+            return kev.main(rest)
         if c in ("flags", "clients", "status"):
             _out(getattr(_target(a), c)())
         elif c == "abort":

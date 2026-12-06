@@ -1,4 +1,4 @@
-"""Scenarios A–I: the simulated software-defined-vehicle ECU demonstration.
+"""Scenarios A–K and T: the simulated software-defined-vehicle ECU demonstration.
 
 Each scenario is (1) a POSIX sh body that runs ON the target (QNX, or the
 Linux simulation build) using only twigd, twigctl, ecu_thermal and twigload,
@@ -62,6 +62,7 @@ class Evidence:
     ctl: dict[str, dict]
     files: dict[str, str]
     ledger: dict = field(default_factory=dict)
+    trace: dict | None = None         # twig.kev analysis of trace.txt (scenario T; QNX only)
 
     def ev(self, kind: str, **match) -> list[dict]:
         return [e for e in self.events if e.get("ev") == kind and all(e.get(k) == v for k, v in match.items())]
@@ -496,3 +497,125 @@ _add(Scenario("K", "Command authorisation by sender credentials",
                ("owner's set accepted", lambda e: (bool((e.ctl.get("owner-set") or {}).get("ok")),
                                                    e.ctl.get("owner-set"))),
                ("ledger verifies", c_ledger)]))
+
+
+# -------------------------------------------- T: kernel-trace root cause --
+# On QNX the script records a kernel trace with tracelogger around a guarded
+# experiment that misses its deadline under higher-priority interference (the
+# stimulus of D), then prints it with traceprinter. libtwig and twigd insert a
+# user string event at each miss and rollback (target/include/twig/trace.h);
+# twig/kev.py attributes each miss to the threads that ran instead of the
+# loop and ties the markers to the ledger. tracelogger options (QNX 8.0
+# utilities reference): -w wide events (they carry thread priorities), -n 0
+# no buffer limit, -s seconds to log, -f output file; traceprinter: -n one
+# line per event, -f input, -o output. Anywhere else there is no kernel trace:
+# the trace criteria are INCONCLUSIVE, never PASS. docs/KERNEL_TRACE.md.
+T_BODY = r'''TL=""; TP=""; TLP=""
+if [ "$(uname -s)" = QNX ]; then
+  TL=$(command -v tracelogger 2>/dev/null)
+  if [ -z "$TL" ] && [ -x "$B/tracelogger" ]; then TL="$B/tracelogger"; fi
+  TP=$(command -v traceprinter 2>/dev/null)
+  if [ -z "$TP" ] && [ -x "$B/traceprinter" ]; then TP="$B/traceprinter"; fi
+fi
+if [ -n "$TL" ]; then
+  echo "tracelogger: $TL" > "$O/trace.out"
+  "$TL" -w -n 0 -s 9 -f "$O/trace.kev" > "$O/tracelogger.log" 2>&1 & TLP=$!
+  "$B/twigctl" wait 1000
+else
+  echo "skipped: no kernel trace here (needs QNX and tracelogger; this is $(uname -s))" > "$O/trace.out"
+fi
+echo "$TWIGD twigd" > "$O/pids.txt"
+"$B/ecu_thermal" -p $PRIO -c 0 -d 7 > "$O/app.out" 2>&1 & APP=$!
+echo "$APP ecu_thermal" >> "$O/pids.txt"
+"$B/twigctl" wait 1000
+ctl set-horizon set mpc_horizon "$(hp 50)"
+ctl set-ctl set ctl mpc
+"$B/twigload" -p $LOADPRIO -c 0 -b 3000 -i 20 -j 15 -d 4 > "$O/load.out" 2>&1 & L=$!
+echo "$L twigload" >> "$O/pids.txt"
+wait $L
+wait $APP
+if [ -n "$TLP" ]; then
+  wait $TLP; echo "tracelogger exit $?" >> "$O/trace.out"
+  if [ -n "$TP" ] && [ -s "$O/trace.kev" ]; then
+    "$TP" -n -f "$O/trace.kev" -o "$O/trace.txt" > "$O/traceprinter.log" 2>&1
+    echo "traceprinter: $TP exit $?" >> "$O/trace.out"
+  else
+    echo "traceprinter: not run on the target; trace.kev left for the host" >> "$O/trace.out"
+  fi
+fi
+'''
+
+NEEDS_QNX = "kernel trace needs QNX (tracelogger on QNX's instrumented kernel)"
+
+
+def _t_no_trace(e: Evidence) -> str | None:
+    """Why there is no kernel trace to judge, or None when there is one.
+    The platform is the one twigd compiled in, read from the ledger."""
+    p = next((x.get("platform") for x in e.events if x.get("ev") == "twigd_start"), "unknown")
+    if p != "qnx":
+        return f"{NEEDS_QNX}; this run is {p}"
+    if e.trace is None:
+        return f"no trace.txt: {(e.files.get('trace.out') or 'no trace.out').strip()[:200]}"
+    return None
+
+
+def _t_captured(e: Evidence):
+    why = _t_no_trace(e)
+    if why:
+        # on QNX a missing trace is a failure of this scenario, elsewhere it is expected
+        return (False if why.startswith("no trace.txt") else None), why
+    t = e.trace["trace"]
+    return t["events"] > 0, {k: t[k] for k in ("events", "cpus", "cycles_per_sec", "ignored_lines", "twig_markers")}
+
+
+def _t_attributed(e: Evidence):
+    why = _t_no_trace(e)
+    if why:
+        return None, why
+    ms = e.trace["misses"]
+    if not ms:
+        led = _misses(e.windows())
+        return (None if led == 0 else False), (f"no miss marker in the trace; the ledger records {led} misses"
+                                                + (" (interference not reproduced)" if led == 0 else ""))
+    known = [m for m in ms if m["cause"]["kind"] != "undetermined"]
+    return bool(known), {"misses": len(ms), "explained": len(known), "first": (known or ms)[0]["cause"]["text"]}
+
+
+def _t_names_interference(e: Evidence):
+    why = _t_no_trace(e)
+    if why:
+        return None, why
+    ms = e.trace["misses"]
+    if not ms:
+        return None, "no miss to explain"
+    hit = [m for m in ms if (m["cause"].get("culprit") or {}).get("name") == "twigload"]
+    return bool(hit), (hit or ms)[0]["cause"]["text"]
+
+
+def _t_tied(e: Evidence):
+    why = _t_no_trace(e)
+    if why:
+        return None, why
+    if not e.ev("rollback"):
+        return None, "no rollback in the ledger"
+    rbs = [r for r in e.trace["rollbacks"] if r["kind"] == "rollback"]
+    if not rbs:
+        return False, "the ledger has a rollback but the trace has no rollback marker"
+    ok = all((r.get("ledger") or {}).get("match") for r in rbs)
+    return ok, [{k: r.get(k) for k in ("key", "mode", "seq", "h")} | {"match": (r.get("ledger") or {}).get("match")}
+                for r in rbs][:4]
+
+
+_add(Scenario("T", "Kernel-trace root cause of a deadline miss",
+              "On QNX, record a kernel trace (tracelogger) while the MPC feature computes about half the budget "
+              "and a priority-60 load pinned to the loop's CPU runs 3 ms bursts, as in D. libtwig and twigd "
+              "mark each deadline miss and rollback in the trace.",
+              "The guardrail rolls the feature back on the target. From traceprinter's text, each missed cycle "
+              "is attributed to the threads that ran on the loop's CPU instead of the loop (priority, time), "
+              "and the trace's rollback markers name the same ledger lines (seq and hash). Elsewhere it is "
+              "INCONCLUSIVE: there is no kernel trace to read.",
+              T_BODY, 11,
+              [("feature protected", _d_protected), ("kernel trace captured", _t_captured),
+               ("misses attributed from the trace", _t_attributed),
+               ("the interference process is named as the cause", _t_names_interference),
+               ("trace markers match the ledger", _t_tied), ("ledger verifies", c_ledger)]))

@@ -59,14 +59,14 @@ $(OUT):
 $(OUT)/qnxsim.o: sim/qnxsim.c sim/qnxsim.h | $(OUT)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(OUT)/libtwig.o: libtwig/twig.c include/twig/twig.h | $(OUT)
+$(OUT)/libtwig.o: libtwig/twig.c include/twig/twig.h include/twig/trace.h | $(OUT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 $(OUT)/libtwig.a: $(OUT)/libtwig.o $(SIMOBJ)
 	rm -f $@
 	$(AR) $@ $^
 
-$(OUT)/twigd: twigd/twigd.c twigd/evt.c twigd/evt.h twigd/sha256.c twigd/sha256.h $(OUT)/libtwig.a
+$(OUT)/twigd: twigd/twigd.c include/twig/trace.h twigd/evt.c twigd/evt.h twigd/sha256.c twigd/sha256.h $(OUT)/libtwig.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ twigd/twigd.c twigd/evt.c twigd/sha256.c $(OUT)/libtwig.a -lm $(LDLIBS)
 
 $(OUT)/twigctl: twigctl/twigctl.c $(OUT)/libtwig.a
@@ -89,7 +89,7 @@ $(OUT)/evt_test: tests/evt_test.c tests/evt_vectors.inc twigd/evt.c twigd/evt.h 
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/evt_test.c twigd/evt.c -lm
 
 # Host unit tests of portable C (EVT, SHA-256, histogram, schema checks).
-$(OUT)/unit_test: tests/unit_test.c twigd/evt.c twigd/sha256.c $(OUT)/libtwig.a
+$(OUT)/unit_test: tests/unit_test.c include/twig/trace.h twigd/evt.c twigd/sha256.c $(OUT)/libtwig.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/unit_test.c twigd/evt.c twigd/sha256.c $(OUT)/libtwig.a -lm $(LDLIBS)
 
 ifeq ($(PLATFORM),linux-sim)

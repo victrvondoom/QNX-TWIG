@@ -5,9 +5,11 @@
  * twig_metric): no blocking kernel calls, no allocation, bounded work. The
  * common case of twig_cycle_begin() is one atomic load. Kernel calls happen
  * only when a telemetry window closes (one MsgSendPulse(), which never blocks
- * waiting for twigd, plus clock reads).
+ * waiting for twigd, plus clock reads), and when a cycle misses its deadline
+ * (one TraceEvent() user string event for the QNX kernel trace, twig/trace.h).
  */
 #include <twig/twig.h>
+#include <twig/trace.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -21,6 +23,7 @@
 #include <sys/mman.h>
 #include <sys/neutrino.h>
 #include <sys/syspage.h>
+#include <sys/trace.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -32,6 +35,11 @@ static uint64_t stale_ns(const twig_table_t *tab)
     return ns < 100000000ull ? 100000000ull : ns;
 }
 #define TWIG_SNAP_RETRIES 4
+
+/* The marker codes must be QNX user event codes. The range comes from the
+ * SDP's own <sys/trace.h> (its values are not stated in the QNX docs). */
+_Static_assert(TWIG_TRACE_FIRST >= _NTO_TRACE_USERFIRST && TWIG_TRACE_LAST <= _NTO_TRACE_USERLAST,
+               "twig trace event codes must be in the QNX user event range");
 
 struct twig {
     int                 coid;
@@ -55,6 +63,7 @@ struct twig {
     int                 orphaned;
     int                 pending_change;
     uint32_t            pulses_dropped;     /* EAGAIN: kernel pulse pool busy */
+    char                app[TWIG_KEY_MAX];  /* for the kernel-trace marker    */
 };
 
 /* -------------------------------------------------------------- helpers -- */
@@ -215,6 +224,18 @@ static void publish(twig_t *t, int code)
     window_reset(t);
 }
 
+/* Kernel-trace marker for a missed deadline (twig/trace.h). Called only on
+ * the miss path, by the loop thread itself, so the trace shows the loop as
+ * the running thread when the marker is written. TraceEvent() does not block;
+ * its result is ignored: with no tracelogger running nothing is recorded. */
+static void trace_miss(const twig_t *t, uint64_t ns)
+{
+    char s[TWIG_TRACE_STR_MAX];
+    snprintf(s, sizeof s, TWIG_TRACE_FMT_MISS, t->app, t->next_id, t->w.cycles, t->w.gen,
+             (unsigned long long)ns, (unsigned long long)t->budget_ns, current_priority());
+    (void)TraceEvent(_NTO_TRACE_INSERTUSRSTREVENT, TWIG_TRACE_MISS, s);
+}
+
 /* ------------------------------------------------------------ per-cycle -- */
 
 int twig_cycle_begin(twig_t *t)
@@ -247,6 +268,7 @@ void twig_cycle_end(twig_t *t)
     w->hist[twig_hist_bucket(ns)]++;
     t->since_change++;
     if (ns > t->budget_ns) {
+        trace_miss(t, ns);
         if (w->misses++ == 0) w->first_miss_ns = twig_now_ns();
         if (t->guard_misses && w->misses >= t->guard_misses) {
             w->breach = 1;
@@ -346,6 +368,7 @@ twig_t *twig_open(const twig_app_t *app)
         t->defs[i] = t->values[i] = app->flags[i].def;
     }
     t->budget_ns = app->budget_ns;
+    snprintf(t->app, sizeof t->app, "%s", app->app);
     t->window_cycles = app->window_cycles;
     t->cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
     t->gen = UINT32_MAX;                       /* force first snapshot */

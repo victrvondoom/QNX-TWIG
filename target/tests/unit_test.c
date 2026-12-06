@@ -2,6 +2,7 @@
  * schema validation. Built by `make -C target PLATFORM=linux-sim check`.
  * These test pure logic only; they say nothing about QNX behaviour. */
 #include <twig/twig.h>
+#include <twig/trace.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -69,6 +70,19 @@ int main(void)
     /* protocol layout: the reply carries a NUL-terminated ledger head */
     CHECK(sizeof(((twig_reply_cmd_t *)0)->ledger_head) == 65);
     CHECK(TWIG_PROTO == 2u);
+
+    /* kernel-trace marker strings: the exact text host/twig/kev.py parses
+     * (host/tests/test_kev.py checks the same strings) */
+    char tr[TWIG_TRACE_STR_MAX];
+    snprintf(tr, sizeof tr, TWIG_TRACE_FMT_MISS, "ecu_thermal", 12u, 7u, 5u, 6213000ull, 2000000ull, 40);
+    CHECK(!strcmp(tr, "twig miss app=ecu_thermal win=12 cyc=7 gen=5 dur_ns=6213000 budget_ns=2000000 prio=40"));
+    snprintf(tr, sizeof tr, TWIG_TRACE_FMT_ROLLBACK, "ecu_thermal", "ctl", 1ll, 0ll, "warmup", 12u, 5u, 311ull,
+             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    CHECK(!strcmp(tr, "twig rollback app=ecu_thermal key=ctl from=1 to=0 mode=warmup win=12 gen=5 seq=311 "
+                      "h=0123456789abcdef"));
+    snprintf(tr, sizeof tr, TWIG_TRACE_FMT_APPLIED, "ecu_thermal", 6u, 21500ull, 316ull, "fedcba9876543210ff");
+    CHECK(!strcmp(tr, "twig applied app=ecu_thermal gen=6 latency_us=21500 seq=316 h=fedcba9876543210"));
+    CHECK(TWIG_TRACE_MISS != TWIG_TRACE_ROLLBACK && TWIG_TRACE_ROLLBACK != TWIG_TRACE_APPLIED);
 
     printf("{\"unit_test\":\"%s\",\"fails\":%d}\n", fails ? "FAIL" : "ok", fails);
     return fails != 0;

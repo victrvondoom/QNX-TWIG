@@ -10,7 +10,8 @@
  *   - there is NO priority inheritance: sched_curpriority reports the
  *     thread's own priority, and pulses are not delivered in priority order;
  *   - ClockCycles() is CLOCK_MONOTONIC in nanoseconds (cycles_per_sec = 1e9);
- *   - timer pulses come from a helper thread, not the kernel.
+ *   - timer pulses come from a helper thread, not the kernel;
+ *   - there is NO kernel trace: TraceEvent() is a no-op.
  *
  * Only the subset of semantics twigd relies on is implemented. Build with
  * `make -C target PLATFORM=linux-sim`; the include path puts sim/include
@@ -134,6 +135,19 @@ uint64_t ClockCycles(void);
 struct qtime_entry { uint64_t cycles_per_sec; };
 extern struct qtime_entry qnxsim_qtime;
 #define SYSPAGE_ENTRY(x) (&qnxsim_##x)
+
+/* ------------------------------------------------------ kernel trace ---- */
+/* QNX: TraceEvent() controls the instrumented kernel's event trace, and
+ * _NTO_TRACE_INSERTUSRSTREVENT inserts a user string event into it. The
+ * simulation has no kernel trace: TraceEvent() is a no-op that returns 0 and
+ * records nothing, so no "trace" can ever be produced on linux-sim. The
+ * values below are the simulation's own (real ones: the QNX SDP's
+ * <sys/trace.h>); a user event code range is kept so the compile-time check
+ * in libtwig has something to check against. */
+#define _NTO_TRACE_INSERTUSRSTREVENT  0x5157   /* sim-private value */
+#define _NTO_TRACE_USERFIRST          0
+#define _NTO_TRACE_USERLAST           1023     /* sim-private value */
+int TraceEvent(int cmd, ...);
 
 /* No priority inheritance in the simulation: the "current" priority is the
  * thread's own scheduling priority. */

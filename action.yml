@@ -1,0 +1,112 @@
+name: TWIG gate
+description: >-
+  Gate a pipeline on TWIG evidence: re-verify the target's hash-chained ledger, read the
+  platform from it (a simulation never passes as QNX), recompute experiment and scenario
+  verdicts, apply a policy, and report SARIF, JUnit, JSON and a step summary.
+author: QNX-Twig
+branding:
+  icon: shield
+  color: orange
+
+# Runs scripts/ci-gate.sh from this action's own checkout (docs/CI_GATE.md).
+#   run: none       gate `evidence-dir`, produced earlier in your workflow (any runner with Python 3.10+)
+#   run: linux-sim  build TWIG's target code for the Linux simulation and run its guarded demo
+#                   (scripts/evidence.sh), then gate it. Needs make and gcc/clang. SIMULATION.
+#   run: qnx        build with qcc and run the demo on a QNX target over ssh (`target`). Only on
+#                   your own (self-hosted) runner with the licensed QNX SDP 8.0 sourced and an
+#                   ssh key for the target; GitHub-hosted runners have neither. Not exercised in
+#                   this repository's CI.
+inputs:
+  run:
+    description: "none | linux-sim | qnx (default: none when evidence-dir is set, else linux-sim)"
+    required: false
+    default: ""
+  evidence-dir:
+    description: Evidence package (scripts/evidence.sh) or TwigBench results directory (summary.json) to gate
+    required: false
+    default: ""
+  require-platform:
+    description: "qnx | linux-sim | any. qnx is met only by a ledger that twigd built for QNX wrote"
+    required: false
+    default: any
+  policy:
+    description: Policy JSON (examples/twig-gate-policy.json; defaults in docs/CI_GATE.md)
+    required: false
+    default: ""
+  output-dir:
+    description: Where gate.sarif, gate.junit.xml, gate.json and gate.md are written
+    required: false
+    default: results/gate
+  upload-sarif:
+    description: "Upload the SARIF to GitHub code scanning (needs `permissions: security-events: write`)"
+    required: false
+    default: "false"
+  sarif-category:
+    description: Code scanning category for the upload
+    required: false
+    default: twig-gate
+  fail:
+    description: "Fail the step when the gate does not pass (set to false to report only)"
+    required: false
+    default: "true"
+  target:
+    description: "run: qnx only. ssh destination of the QNX target, e.g. root@10.0.0.5"
+    required: false
+    default: ""
+  arch:
+    description: "run: qnx only. qcc architecture (x86_64 or aarch64le)"
+    required: false
+    default: x86_64
+outputs:
+  exit-code:
+    description: "0 pass, 1 policy violation, 2 evidence invalid, tampered or unreadable"
+    value: ${{ steps.gate.outputs.exit-code }}
+  result:
+    description: PASS, FAIL or INVALID
+    value: ${{ steps.gate.outputs.result }}
+  evidence-dir:
+    description: The directory that was gated
+    value: ${{ steps.gate.outputs.evidence-dir }}
+  sarif:
+    description: Path of the SARIF 2.1.0 report
+    value: ${{ steps.gate.outputs.sarif }}
+  junit:
+    description: Path of the JUnit XML report
+    value: ${{ steps.gate.outputs.junit }}
+  json:
+    description: Path of the JSON result
+    value: ${{ steps.gate.outputs.json }}
+runs:
+  using: composite
+  steps:
+    - id: gate
+      shell: bash
+      env:
+        TWIG_GATE_RUN: ${{ inputs.run }}
+        TWIG_GATE_DIR: ${{ inputs.evidence-dir }}
+        TWIG_GATE_REQUIRE: ${{ inputs.require-platform }}
+        TWIG_GATE_POLICY: ${{ inputs.policy }}
+        TWIG_GATE_OUT: ${{ inputs.output-dir }}
+        TARGET: ${{ inputs.target }}
+        ARCH: ${{ inputs.arch }}
+      run: |
+        set +e
+        sh "$GITHUB_ACTION_PATH/scripts/ci-gate.sh"
+        rc=$?
+        grep -q '^exit-code=' "$GITHUB_OUTPUT" || echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        echo "TWIG_GATE_RC=$rc" >> "$GITHUB_ENV"
+    - if: always() && inputs.upload-sarif == 'true' && steps.gate.outputs.sarif != ''
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.gate.outputs.sarif }}
+        category: ${{ inputs.sarif-category }}
+    - if: always() && inputs.fail == 'true'
+      shell: bash
+      env:
+        TWIG_GATE_OUT: ${{ inputs.output-dir }}
+      run: |
+        case "${TWIG_GATE_RC:-2}" in
+          0) echo "TWIG gate: PASS" ;;
+          1) echo "::error title=TWIG gate::policy violation (exit 1): see the step summary and $TWIG_GATE_OUT/gate.md"; exit 1 ;;
+          *) echo "::error title=TWIG gate::evidence invalid, tampered or unreadable (exit ${TWIG_GATE_RC:-2})"; exit 2 ;;
+        esac

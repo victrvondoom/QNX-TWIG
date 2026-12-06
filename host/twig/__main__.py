@@ -17,6 +17,7 @@ Results:
   analyze EVENTS [--follow] [--markdown] [--alpha A] [--margin M]
   report EVENTS [-o report.html] [--explain]
   verify EVENTS [--head H]                     check the SHA-256 hash-chained ledger
+  gate DIR [--policy F] [--require-platform P] [--sarif|--junit|--json OUT]   CI verdict (docs/CI_GATE.md)
   incident EVENTS [--narrate] [--lang L]       AI SRE: incidents, root cause, actions
 Fleet memory and operations:
   memory remember EVENTS --device D | recall [KEY] | decision KEY VALUE
@@ -466,6 +467,9 @@ def main(argv=None) -> int:
         if c == "bench":
             from . import bench
             return bench.main(rest)
+        if c == "gate":
+            from . import gate
+            return gate.main(rest)
         if c in ("flags", "clients", "status"):
             _out(getattr(_target(a), c)())
         elif c == "abort":

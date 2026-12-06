@@ -1,0 +1,27 @@
+{
+  "_comment": "Example policy for `python3 -m twig gate` (docs/CI_GATE.md), written for the TWIG demo (scripts/evidence.sh). Keys starting with _ are comments; any other unknown key is an error. Omitted keys keep their defaults.",
+  "require_platform": "any",
+  "ledger": {
+    "missing_anchor": "fail"
+  },
+  "experiments": {
+    "_comment": "guard-pf is the demo's deliberately unsafe treatment: the gate fails unless the target's guardrail rejected it. ab-kalman must not come out worse than the control.",
+    "expect": {
+      "guard-pf": ["REJECT_TREATMENT_GUARDRAIL"],
+      "ab-kalman": ["SHIP_TREATMENT", "BETTER_BUT_LATENCY_UNPROVEN", "INCONCLUSIVE"]
+    },
+    "forbidden_verdicts": ["KEEP_CONTROL", "ABORTED"],
+    "warn_verdicts": ["BETTER_BUT_LATENCY_UNPROVEN", "INCONCLUSIVE", "INSUFFICIENT_DATA"]
+  },
+  "rollbacks": {
+    "_comment": "Application rollbacks only (twigbench's 50 timed trials are its benchmark). 50 ms is deliberately loose so shared CI runners pass; on a board, set it from your loop's period and budget.",
+    "max_count": 2,
+    "max_latency_us": 50000,
+    "ignore_apps": ["twigbench"],
+    "require_benchmark_ok": true
+  },
+  "scenarios": {
+    "inconclusive": "warn",
+    "required": []
+  }
+}

@@ -22,6 +22,7 @@ target/bench/twigbench.c     overhead, MsgSend round trip, on-target rollback be
 target/sim/                  Linux emulation of QNX IPC (linux-sim; never QNX evidence)
 target/tests/                C unit tests: SHA-256, histogram, schema, EVT fit
 scripts/evidence.sh          one command: build, deploy, demo, collect, verify, report
+host/twig/gate.py, action.yml, scripts/ci-gate.sh   the CI gate: evidence -> pass/fail, SARIF, JUnit (docs/CI_GATE.md)
 scripts/demo.sh              the three-minute demo, run on the target
 host/twig/bench.py, scenarios.py   TwigBench and scenarios A–K
 host/twig_analyze.py         block-level statistics and verdicts
@@ -115,6 +116,7 @@ host can bypass them.
 | `exchange.py` | Create, import (with equivocation detection), inspect, search, compare, compatibility, reproduce and attest. Trust lifecycle stored locally (migration 4); imported verdicts never enter `memory.json`; KG facts are episodic and sourced `capsule:<id>`. |
 | `share.py` | Transports: file, and GitHub Gist over stdlib `urllib` (allowlisted hosts, explicit visibility, read-back verification, `TWIG_GITHUB_TOKEN` only). |
 | `assistant.py` | Deterministic EN/HI/TA dialogue manager for Exchange: read-only intents answer, consequential ones become person-bound, single-use, expiring pending actions. |
+| `gate.py` | CI gate (`twig gate`): re-verifies ledgers and anchors, reads the platform from the ledger, recomputes experiment and scenario verdicts with `twig_analyze` and TwigBench's criteria, applies a JSON policy; exit 0/1/2, SARIF 2.1.0, JUnit, JSON (docs/CI_GATE.md). |
 | `ledger.py` | The one hash-chain rule, shared by twigd's ledger checks, the journal and `AuditLog` files; `verify`, `contains`. |
 
 ## Supporting capabilities

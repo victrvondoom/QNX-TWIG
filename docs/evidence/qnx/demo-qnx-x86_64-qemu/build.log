@@ -1,0 +1,14 @@
+make: Entering directory '$HOME/QNX-TWIG/target'
+mkdir -p build/x86_64
+qcc -Vgcc_ntox86_64 -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -c -o build/x86_64/libtwig.o libtwig/twig.c
+rm -f build/x86_64/libtwig.a
+qcc -Vgcc_ntox86_64 -A build/x86_64/libtwig.a build/x86_64/libtwig.o
+$HOME/qnx800/host/linux/x86_64/usr/bin/x86_64-pc-nto-qnx8.0.0-ar: creating build/x86_64/libtwig.a
+qcc -Vgcc_ntox86_64 -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/x86_64/twigd twigd/twigd.c twigd/evt.c twigd/sha256.c build/x86_64/libtwig.a -lm 
+qcc -Vgcc_ntox86_64 -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/x86_64/twigctl twigctl/twigctl.c build/x86_64/libtwig.a 
+qcc -Vgcc_ntox86_64 -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/x86_64/sensorfuse demo/sensorfuse.c build/x86_64/libtwig.a -lm 
+qcc -Vgcc_ntox86_64 -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/x86_64/ecu_thermal demo/ecu_thermal.c build/x86_64/libtwig.a -lm 
+qcc -Vgcc_ntox86_64 -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/x86_64/twigload demo/twigload.c build/x86_64/libtwig.a 
+qcc -Vgcc_ntox86_64 -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/x86_64/twigbench bench/twigbench.c build/x86_64/libtwig.a 
+qcc -Vgcc_ntox86_64 -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/x86_64/evt_test tests/evt_test.c twigd/evt.c -lm
+make: Leaving directory '$HOME/QNX-TWIG/target'

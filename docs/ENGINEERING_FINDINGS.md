@@ -7,7 +7,7 @@ Status labels:
 
 | Label | Meaning |
 |---|---|
-| **FIXED AND VERIFIED ON QNX** | Fixed, and the regression check passed on a QNX 8.0 system. *Nothing has this label yet: no QNX system or SDP licence was available.* |
+| **FIXED AND VERIFIED ON QNX** | Fixed, and the regression check passed on a QNX 8.0 system. So far that system is one QNX 8.0 virtual machine (QEMU/KVM, x86_64) running the demo (`docs/evidence/qnx/`); no hardware board. |
 | **FIXED AND VERIFIED ON HOST** | Host (Python) code, fixed, with a passing regression test. Host code does not depend on QNX. |
 | **FIXED BUT NOT TARGET-VERIFIED** | Target C code, fixed, and verified only in the Linux simulation build (`PLATFORM=linux-sim`, `target/sim/`). Needs a QNX run. |
 | **PARTIALLY FIXED** | Mitigated; a known gap remains. |
@@ -55,7 +55,7 @@ show QNX timing or QNX kernel behaviour.
 | Root cause | The predictive layer needs `tail_min_windows` (12) windows before it can fit. Until then, a new configuration was only covered by the per-window guard (≥ 3 misses in one window). |
 | Fix | Warm-up guard: while a non-default configuration has fewer than `tail_min` full windows, one miss in a window rolls back (`mode: "warmup"`, `warmup_guard` configurable). Guards are published per client in shared memory (`clients[slot].guard_misses`) so the client's breach pulse uses the same threshold. |
 | Test | Scenarios **C**, **D** and **H** roll back via `warmup`. Study rows `risky` and `very_risky`. |
-| Status | **FIXED BUT NOT TARGET-VERIFIED** |
+| Status | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): in the demo, the first `guard-pf` window with one miss rolled back with `mode: "warmup"` (`docs/evidence/qnx/demo-qnx-x86_64-qemu/events.jsonl`, seq 1855). Scenarios C, D and H were not run on QNX. |
 
 ### T4 The predictive layer acted on models whose assumptions failed
 
@@ -97,7 +97,7 @@ show QNX timing or QNX kernel behaviour.
 | Root cause | The hash chain detects an edited line, but someone with write access could recompute the chain, or cut the tail, and the result would still verify. Nothing outside the file anchored it. |
 | Fix | Every twigctl reply carries `ledger: {seq, head}` (seq is that of the head event). The host records each new head as a `ledger_anchor` event in its own hash-chained journal and in the `anchors` table. `twig verify FILE --device D` fails if any anchored head is missing. TwigBench checks that the line with the anchored `seq` carries the anchored `h`. |
 | Test | `host/tests/test_hardening.py::test_host_anchors_target_ledger_and_detects_truncation`; `host/tests/test_bench.py::test_collect_reads_the_ledger_and_checks_the_anchor`. |
-| Status | **FIXED BUT NOT TARGET-VERIFIED** (the target side runs in linux-sim; the host side is verified) |
+| Status | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): the demo's ledger from QNX verifies and its anchored head is in the file with the same hash (`docs/evidence/qnx/demo-qnx-x86_64-qemu/ledger.json`); the host side is verified on host |
 
 ### T8 An abort could stop the wrong experiment
 
@@ -148,7 +148,7 @@ show QNX timing or QNX kernel behaviour.
 | Root cause | twigd accepted SET, START, ABORT, CLEAR and CONFIG from any process that could open the `twig` name. |
 | Fix | State-changing commands are allowed only for root, for twigd's own effective uid, or for the effective gid given with `twigd -G GID`. Credentials come from the kernel for the sender's connection (`ConnectClientInfo()` on the `scoid`; the simulation uses `SO_PEERCRED`), never from the message. STATUS and VALIDATE stay open. Refusals return `EPERM` and are logged once per tick as `command_denied` with the uid. Supplementary groups are deliberately not read. |
 | Test | Scenario **K** (another uid is refused, status is allowed, the owner succeeds, the refusal is logged with uid 65534). Without root and `setpriv` it reports INCONCLUSIVE. |
-| Status | **FIXED BUT NOT TARGET-VERIFIED**. The `struct _client_info` field names follow the QNX 8.0 headers as documented, but they have not been compiled against the SDP. |
+| Status | **FIXED BUT NOT TARGET-VERIFIED**. `authorized()` compiles against the SDP 8.0.6 headers and root's commands were accepted on QNX, but the refusal of another uid (scenario K) has not been run on QNX. |
 
 ### T13 printf format strings were not type-checked
 
@@ -158,7 +158,7 @@ show QNX timing or QNX kernel behaviour.
 | Root cause | The variadic helpers `ev()` and `addr()` lacked `__attribute__((format(printf, …)))`. clang flagged the non-literal format; the attribute then revealed `%lu` passed an `unsigned long long` (`2 * win_ns / 1000000ull`). |
 | Fix | Attributes added; cast fixed. The build is `-Werror` clean with gcc 13 and clang. |
 | Test | CI matrix (gcc and clang), ASan/UBSan build. |
-| Status | **FIXED BUT NOT TARGET-VERIFIED** (qcc is gcc-based and should accept the attribute) |
+| Status | **FIXED AND VERIFIED ON QNX**: the `qcc` build (SDP 8.0.6, x86_64) accepts the attributes with 0 warnings |
 
 ### T14 `ledger.seq` in replies named the next event, not the head
 
@@ -167,7 +167,7 @@ show QNX timing or QNX kernel behaviour.
 | Severity | Low |
 | Fix | `ledger_seq` is now the `seq` of the event whose `h` is `ledger_head`. |
 | Test | Every scenario's anchor check. |
-| Status | **FIXED BUT NOT TARGET-VERIFIED** |
+| Status | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): the demo's anchor check passed on the ledger from QNX |
 
 ### T15 Release jitter is not measured
 
@@ -271,6 +271,18 @@ The server binds 127.0.0.1 by default and has no TLS. Remote use needs a TLS-ter
 
 Status: **NOT IMPLEMENTED** (documented in SECURITY_MODEL.md).
 
+## First QNX build (qcc, SDP 8.0.6)
+
+Found by the first `qcc` build and run, on QNX 8.0 in a QEMU/KVM virtual
+machine (`docs/evidence/qnx/`).
+
+| # | Finding | Status |
+|---|---|---|
+| Q1 | `twigd.c` named its receive union `msg_t`, which QNX's `sys/types.h` already defines (`typedef _Uint16t msg_t`), so twigd did not compile. The simulation's headers lack that type, so linux-sim could not catch it. Renamed `twig_rxmsg_t`. | **FIXED AND VERIFIED ON QNX** |
+| Q2 | QNX's `_msg_info.msglen` is signed (`_Ssize64t`) and was compared with `sizeof`, a `-Wsign-compare` warning. The simulation's `_msg_info` now uses `ssize_t` like QNX, so the `-Werror` sim build would catch it, and twigd compares with a signed size. | **FIXED AND VERIFIED ON QNX** (0 warnings) |
+| Q3 | The scorecard explained `BETTER_BUT_LATENCY_UNPROVEN` as "not proven on a simulation" even for a package from QNX. The wording now depends on the platform. | **FIXED AND VERIFIED ON HOST** |
+| Q4 | `provenance.txt` recorded the first line of `qcc -V` ("targets available in …") instead of the compiler used. It now records the selected variant, for example `qcc 12.2.0,gcc_ntox86_64`. | **FIXED BUT NOT TARGET-VERIFIED** (checked against the real `qcc -V` output, not yet in a run) |
+
 ## Test and demo infrastructure
 
 | # | Finding | Status |
@@ -280,4 +292,4 @@ Status: **NOT IMPLEMENTED** (documented in SECURITY_MODEL.md).
 | I4 | Scenario workloads were absolute MPC horizons calibrated on one VM. On the faster GitHub runner, the "overrunning" feature never overran, so scenarios C and H failed in CI. That was a portability bug in the benchmark, and a QNX board would differ again. Fix: `ecu_thermal -H PCT` calibrates on the machine under test; scenarios state workloads as a share of the budget and save the calibration as evidence. | **FIXED BUT NOT TARGET-VERIFIED** |
 | I3 | Two hardening tests asserted numbers the code no longer produces (heavy-tail rollback ≥ 90 %, schema version 2). Updated to the measured, documented values. | **FIXED AND VERIFIED ON HOST** |
 | I5 | The analyser's report added every application's dropped windows and rollbacks together. twigbench floods its own telemetry ring and makes 50 deliberate rollbacks, so a demo log looked like the application had lost data. Fix: `twig_analyze` and `twig report` break drops, torn reads and rollback latency down per application, and label twigbench as the microbenchmark. | **FIXED AND VERIFIED ON HOST** |
-| I6 | The demo's unsafe particle filter used a fixed particle count, so it would not overrun on a faster CPU (the same portability bug as I4). Fix: `sensorfuse -b BUDGET -H PCT` sizes the filter on the machine it runs on; `scripts/demo.sh` uses it and saves the calibration. | **FIXED BUT NOT TARGET-VERIFIED** |
+| I6 | The demo's unsafe particle filter used a fixed particle count, so it would not overrun on a faster CPU (the same portability bug as I4). Fix: `sensorfuse -b BUDGET -H PCT` sizes the filter on the machine it runs on; `scripts/demo.sh` uses it and saves the calibration. | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): it sized the filter to 76 140 particles there, and the treatment overran and was rolled back |

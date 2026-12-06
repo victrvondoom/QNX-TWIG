@@ -323,8 +323,9 @@ if any forgery is accepted. CI runs it on every push.
 - No signatures. Authenticity rests on the transport's account attestation
   and on local reproduction.
 - The Gist path has not been exercised against the real GitHub API.
-- No capsule from a QNX target exists yet: that needs the SDP licence
-  (QNX_TARGET_VERIFICATION.md).
+- No capsule from a QNX target exists yet. A QNX evidence package does
+  (`docs/evidence/qnx/`, QNX 8.0 in a virtual machine), but no capsule has
+  been made from it.
 - The `explain` text is English-only.
 - The QNX site list is a snapshot of public pages, refreshed by hand. TWIG
   does not fetch it at run time.

@@ -1,9 +1,13 @@
 # QNX target verification
 
-**Status: BLOCKED.** No QNX SDP 8.0 licence, `qcc` or QNX system was
-available. Nothing in this repository has been compiled with `qcc` or run on
-QNX. Every target-side result so far comes from the Linux simulation build
-and is labelled `linux-sim`.
+**Status: steps 1–3 done on a QNX 8.0 virtual machine; step 4 not run; no
+hardware.** On 2026-12-06 the target code was built with `qcc` (SDP 8.0.6,
+x86_64, 0 warnings) and the demo ran on QNX 8.0 in a QEMU/KVM virtual machine.
+Every check in step 3 passed. The evidence is committed in
+[`docs/evidence/qnx/`](evidence/qnx/) and logged in section 7. The scenarios
+(step 4) have not been run on QNX, and nothing has run on a hardware board.
+Every other target-side result comes from the Linux simulation build and is
+labelled `linux-sim`.
 
 This page is the checklist that turns "FIXED BUT NOT TARGET-VERIFIED" into
 "FIXED AND VERIFIED ON QNX". Each step is automated. A person only has to
@@ -21,21 +25,31 @@ make -C target ARCH=x86_64
 
 For a Raspberry Pi 4, use `ARCH=aarch64le` instead.
 
-Warnings are enabled but not fatal for the QNX build, so the first build
-shows every warning instead of stopping at one. The QNX-specific code paths have not been
-compiled yet, so the first build may need small fixes in:
-- `twigd.c` `authorized()`: the `struct _client_info` / `_cred_info` field names;
-- `handler_prio()`: `sched_curpriority`;
-- the `SIGEV_PULSE_INIT` arguments;
-- `name_open` flags.
-
-Record any change as a finding.
+Warnings are enabled but not fatal for the QNX build, so a build shows every
+warning instead of stopping at one. The first build (SDP 8.0.6) needed two
+fixes, recorded as findings Q1 and Q2 in ENGINEERING_FINDINGS.md: `msg_t`
+clashed with QNX's own type, and a signed/unsigned compare. The QNX-specific
+paths (`_client_info`, `sched_curpriority`, `SIGEV_PULSE_INIT`, `name_open`)
+compiled as written. Record any further change as a finding.
 
 ## 2. A target
 
 - **QEMU/x86_64**: build an image with `mkqnximage`, which ships with SDP 8.0
   (`mkqnximage --help`). Enable ssh, and copy nothing: TwigBench copies the
-  binaries itself.
+  binaries itself. What worked for the first run (WSL2 Ubuntu 24.04 on
+  Windows):
+
+  ```bash
+  mkdir -p ~/qnxvm && cd ~/qnxvm && mkqnximage --type=qemu --arch=x86_64 --ssh-ident=$HOME/.ssh/id_ed25519.pub --run
+  ```
+
+  The VM did not get an address by DHCP there (it fell back to
+  169.254.x.x). The host bridge `br0` was 172.31.1.1/24, so a fixed address
+  was set on the QNX console, and must be set again after each boot:
+
+  ```bash
+  ifconfig vtnet0 172.31.1.2 netmask 255.255.255.0
+  ```
 - **Raspberry Pi 4**: use the QNX Everywhere image with ssh enabled.
 
 You need root over ssh with key authentication (`ssh -o BatchMode=yes root@<ip> true` must succeed).
@@ -119,4 +133,4 @@ TARGET=root@<ip> ARCH=x86_64 scripts/target-run.sh
 
 | Date | Target | SDP | Build | Scenarios | Evidence |
 |---|---|---|---|---|---|
-| – | – | – | not built | not run | – |
+| 2026-12-06 | QNX 8.0.0 (`2026/10/30` build), x86_64, QEMU/KVM virtual machine made with `mkqnximage`, 2 vCPUs, 1 GB; host WSL2 on Windows, AMD CPU at 3.41 GHz | 8.0.6 (qcc `gcc_ntox86_64` 12.2.0) | pass, 0 warnings, after fixes Q1 and Q2 (commit `321e461`) | demo: all step-3 checks pass (`handler_prio` 50 on all 52 rollbacks; `guard-pf` REJECT_TREATMENT_GUARDRAIL and latched; ledger ok and anchored); scorecard 15 PASS, 0 FAIL, 0 BLOCKED. Scenarios A–K: not run | [`docs/evidence/qnx/`](evidence/qnx/) |

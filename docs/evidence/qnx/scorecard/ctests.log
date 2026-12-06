@@ -1,0 +1,14 @@
+$ make -C target PLATFORM=linux-sim check
+
+make: Entering directory '$HOME/QNX-TWIG/target'
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread  -o build/linux-sim/unit_test tests/unit_test.c twigd/evt.c twigd/sha256.c build/linux-sim/libtwig.a -lm -pthread -lrt
+build/linux-sim/evt_test
+{"case":"gumbel","n":64,"mu":99930.991032,"beta":6155.532310,"p_exceed":1.488219348e-03,"p_exceed_lo":5.058577615e-04,"pwcet_1e9":227493.723460,"runs_z":-0.252008,"r1":0.229222432,"xi":0.090223277,"independent":1,"status":"ok"}
+{"case":"ramp","n":40,"mu":64238.674605,"beta":9115.007986,"p_exceed":2.455929020e-04,"p_exceed_lo":4.139128872e-05,"pwcet_1e9":253131.408202,"runs_z":-6.086871,"r1":0.925000000,"xi":-0.284630821,"independent":0,"status":"dependent"}
+{"case":"pareto2","n":64,"mu":135852.771047,"beta":93965.212306,"p_exceed":2.565947664e-46,"p_exceed_lo":3.076957813e-53,"pwcet_1e9":2083118.845042,"runs_z":-0.756024,"r1":0.128490275,"xi":0.404177158,"independent":1,"status":"heavy_tail"}
+{"case":"ar1","n":64,"mu":197343.119899,"beta":7509.979288,"p_exceed":1.000000000e-300,"p_exceed_lo":1.000000000e-300,"pwcet_1e9":352974.417104,"runs_z":-5.292169,"r1":0.768885632,"xi":-0.104576002,"independent":0,"status":"dependent"}
+{"case":"flat","n":8,"mu":7.000000,"beta":0.000000,"p_exceed":1.000000000e+00,"p_exceed_lo":1.000000000e+00,"pwcet_1e9":7.000000,"runs_z":0.000000,"r1":0.000000000,"xi":0.000000000,"independent":1,"status":"degenerate"}
+{"fails":0}
+build/linux-sim/unit_test
+{"unit_test":"ok","fails":0}
+make: Leaving directory '$HOME/QNX-TWIG/target'

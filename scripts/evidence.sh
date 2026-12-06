@@ -60,7 +60,7 @@ fi
     echo "git_commit=$(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown)"
     echo "git_dirty_files=$(git -C "$HERE" status --porcelain 2>/dev/null | grep -v '^?? results/' | wc -l | tr -d ' ')"
     echo "build_command=$BUILD"
-    if [ "$PLATFORM" = qnx ]; then echo "compiler=$(qcc -V 2>&1 | head -1)"; else echo "compiler=$(cc --version | head -1)"; fi
+    if [ "$PLATFORM" = qnx ]; then echo "compiler=qcc $(qcc -V 2>&1 | grep -m1 -E "gcc_nto$ARCH( |$)" | tr -s " \t" " " | sed "s/^ //")"; else echo "compiler=$(cc --version | head -1)"; fi
     for b in $BINS; do echo "sha256_$b=$(sha256sum "$BIN/$b" | cut -d' ' -f1)"; done
 } > "$OUT/provenance.txt"
 

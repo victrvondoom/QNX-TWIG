@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "events": 1875,
+  "chains": 1,
+  "head": "08b030134d966dbe2a56232911e644295171bd8664f3792ddc3f385199d9865c",
+  "seq": 1874,
+  "anchor": {
+    "seq": 1871,
+    "head": "431b6eafcf7265986fe3bda72322a4fa52f3c95bc322e43e83b0b7b132a05a6f"
+  },
+  "anchored": true
+}

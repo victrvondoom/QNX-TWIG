@@ -1,0 +1,5 @@
+{"bench":"twigbench","platform":"qnx","version":"0.2.0","os":"QNX 8.0.0","machine":"x86pc","cycles_per_sec":3410763460,"prio":50,
+ "safepoint_overhead_ns":{"n":200000,"p50":21,"p99":464,"p999":506,"max":65830},
+ "msgsend_rtt_ns":{"n":10000,"p50":1899,"p99":42768,"max":125887},
+ "rollback":{"trials":50,"ok":50,"failed":0,"period_us":1000,"budget_us":200,"burn_us":400,"cycles":{"p50":2,"max":2},"us":{"p50":1994,"p99":2074,"max":2074}},
+ "orphaned":0}

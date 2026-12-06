@@ -9,8 +9,10 @@
 - **Bonus target: Best Use of QNX-specific Technologies.** The target side is
   built on QNX primitives: message passing, pulses with priority inheritance,
   `name_attach`, `_PULSE_CODE_DISCONNECT`, `ConnectClientInfo`, timer pulses
-  and `ClockCycles`. The claim is about the design and the code. *No QNX run
-  has been made yet*, so no QNX measurement is claimed.
+  and `ClockCycles`. The demo has run on **QNX 8.0 in a QEMU/KVM virtual
+  machine** (`docs/evidence/qnx/`): there the rollback ran at the loop's
+  priority 50 through pulse priority inheritance, and the timing came from
+  `ClockCycles()`. It was not run on hardware.
 - **Also prepared: Best Codelab/Tutorial.** `docs/codelab.md` walks through
   adding guarded experiments to a QNX loop. It ends with a checklist that ties
   each step to a file in the evidence package. It is written for a real QNX
@@ -68,10 +70,11 @@ cd host && python3 -m twig bench run all --platform linux-sim
 
 ## What is not claimed
 
-- **No QNX measurement.** No numbers for overhead, rollback latency, MsgSend
-  round trip or priority inheritance. These come from
-  `TARGET=root@<qnx> scripts/evidence.sh` and
-  `twig bench run all --target root@<qnx>` (QNX_TARGET_VERIFICATION.md).
+- **No QNX hardware measurement.** The QNX numbers (overhead, rollback
+  latency, MsgSend round trip) come from one run on QNX 8.0 in a QEMU/KVM
+  virtual machine (`docs/evidence/qnx/`). They are the timings of a virtual
+  machine, so they are indicative only. Scenarios A–K
+  (`twig bench run all --target root@<qnx>`) were not run on QNX.
 - **No certified timing bound.** The predictive layer is a tail-risk early
   warning. Its 1e-6/1e-9 quantiles are model extrapolations, not WCET bounds
   (STATISTICAL_VALIDATION.md).
@@ -99,10 +102,10 @@ simulation.
 | Area | Status |
 |---|---|
 | Target code builds and passes its tests (linux-sim, gcc and clang, ASan/UBSan) | verified on host |
-| Target code builds with qcc | **BLOCKED** (licence) |
-| Demo and evidence package (`scripts/evidence.sh`) | **verified on linux-sim**, not run on QNX |
+| Target code builds with qcc | **verified**: QNX SDP 8.0.6, x86_64, 0 warnings; aarch64 not built |
+| Demo and evidence package (`scripts/evidence.sh`) | **verified on QNX 8.0 in a QEMU/KVM virtual machine** (`docs/evidence/qnx/`), not on hardware; also on linux-sim |
 | Scenarios A–K | **12/12 PASS on linux-sim**, not run on QNX |
 | Host tests | 206/206 pass |
-| One-command scorecard (`scripts/judge.sh`, Docker image) | 15 PASS, 1 BLOCKED (QNX) on linux-sim; in Docker the browser row is SKIPPED |
+| One-command scorecard (`scripts/judge.sh`, Docker image) | on QNX 8.0 (VM): 15 PASS, 0 FAIL, 0 BLOCKED, browser row skipped; on linux-sim: 15 PASS, 1 BLOCKED (QNX); in Docker the browser row is SKIPPED |
 | TWIG Exchange (capsules, trust lifecycle, assistant) | verified on host; Gist transport mock-tested only |
 | CI | GitHub Actions: build matrix, sanitizers, pytest, non-gating TwigBench |

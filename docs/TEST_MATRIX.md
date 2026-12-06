@@ -10,12 +10,12 @@ emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
 | Target C, EVT fit | Gumbel fit, runs test, r1, PWM ξ, model status on 5 golden series (`target/tests/evt_test.c`) | Linux | same | pass |
 | Target C, memory safety | both of the above under ASan and UBSan | Linux | `make -C target PLATFORM=linux-sim SAN=1 OUT=build/linux-sim-san check` | pass |
 | Target C, compile hygiene | `-Wall -Wextra -Wshadow -Wformat=2 -Werror`, printf attributes, gcc and clang | Linux | CI matrix | clean |
-| Target C, **QNX build** | `qcc` for x86_64 and aarch64le | QNX SDP 8.0 host | `make -C target ARCH=x86_64` | **BLOCKED** (no licence) |
+| Target C, **QNX build** | `qcc` for x86_64 and aarch64le | QNX SDP 8.0 host | `make -C target ARCH=x86_64` | **pass** for x86_64 (SDP 8.0.6, 0 warnings, `docs/evidence/qnx/`); aarch64le not built |
 | C ↔ Python twin | the C fit and `host/twig/evt.py` agree on every golden series | Linux | `pytest host/tests/test_evt_c.py` | pass |
 | Scenarios A–K, end to end | twigd, twigctl, ecu_thermal and twigload processes; criteria read the ledger | linux-sim | `cd host && python3 -m twig bench run all --platform linux-sim` | **12/12 PASS** (`docs/evidence/sim/twigbench-linux-sim/`) |
-| Scenarios A–K, **on QNX** | same scripts, run on the target over ssh | QNX 8.0 | `... bench run all --target root@<ip>` | **not run** (BLOCKED) |
+| Scenarios A–K, **on QNX** | same scripts, run on the target over ssh | QNX 8.0 | `... bench run all --target root@<ip>` | **not run** |
 | Demo and evidence package | `scripts/evidence.sh`: build, twigbench, EMA vs Kalman A/B, calibrated particle-filter overrun, on-target rollback, latch refusal, ledger verify plus anchor, report | linux-sim | `scripts/evidence.sh` | pass (`docs/evidence/sim/demo-linux-sim/`) |
-| Demo, **on QNX** | the same, over ssh | QNX 8.0 | `TARGET=root@<ip> scripts/evidence.sh` | **not run** (BLOCKED) |
+| Demo, **on QNX** | the same, over ssh | QNX 8.0 (QEMU/KVM virtual machine) | `TARGET=root@<ip> scripts/evidence.sh` | **pass** (`docs/evidence/qnx/`): guardrail rejection and latch, `handler_prio` 50, ledger verified; not run on hardware |
 | Scenario A in the test suite | full pipeline smoke test (build output → run → judge) | linux-sim | `pytest host/tests/test_bench.py` | pass |
 | Scenario definitions | every script parses (`sh -n`); judge verdict logic; anchor and tamper detection on synthetic ledgers | Linux | `pytest host/tests/test_bench.py` | pass |
 | Guardrail decision rules | Monte-Carlo with ground truth: 7 scenarios × 400 runs × 300 windows; k = 1, k = 2, deterministic only | Linux | `python3 -m twig.evt_study ...` (STATISTICAL_VALIDATION.md) | reproduced byte-identical |
@@ -39,7 +39,7 @@ emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
 | Cast (`/api/cast`) | characters, handoffs and balance counted from journal events; a target call adds a hop to the target; replay order; per-user visibility (a team-scoped user sees no other team's agents; replay of a hidden run is 403); 400 for a bad id or `n`, 404 for an unknown run, 401 without a user; the kill switch counts as a decision, a failed target call does not count as reaching the target; the simulated target is flagged | Linux, simulated targets | `pytest host/tests/test_cast.py` | pass (5) |
 | Cast, palette and contrast in a browser | one label per API character, canvas drawn, selection, the balance tile ends on the API's count; Ctrl+K focuses the search, Enter navigates, Escape closes; the contrast toggle sets `data-contrast`, is remembered across a reload and switches back | headless Chromium | `scripts/ui-exchange-check.sh` | pass |
 | Screenshot tour | drives real flows (ask, approve, verdict, investigate, roll out with approvals) through every dashboard and fails on any console error | headless Chromium, simulated target | `scripts/screenshots.sh` | pass (22 screenshots); the target is a simulation, not QNX |
-| Judge scorecard | runs the clean `-Werror` build, the C tests, the host suite, the evidence package, the Exchange walkthrough and the browser check; re-verifies the ledger, shows that editing one number in a copy is detected, reads rollbacks, the guardrail verdict, the latch and the SIMULATION label from the files produced; QNX row BLOCKED unless the package says `platform=qnx` | Linux (and the Docker image) | `scripts/judge.sh` → `results/judge/SCORECARD.md` | pass on linux-sim: 15 PASS, 1 BLOCKED (QNX); in Docker the browser row is SKIPPED (no browser in the image) |
+| Judge scorecard | runs the clean `-Werror` build, the C tests, the host suite, the evidence package, the Exchange walkthrough and the browser check; re-verifies the ledger, shows that editing one number in a copy is detected, reads rollbacks, the guardrail verdict, the latch and the SIMULATION label from the files produced; QNX row BLOCKED unless the package says `platform=qnx` | Linux (and the Docker image) | `scripts/judge.sh` → `results/judge/SCORECARD.md` | pass on linux-sim: 15 PASS, 1 BLOCKED (QNX); on QNX 8.0 in a VM (`TARGET=...`): 15 PASS, 0 BLOCKED, browser skipped (`docs/evidence/qnx/scorecard/`); in Docker the browser row is SKIPPED (no browser in the image) |
 | Live console demo | seeds three users and the linux-sim ledger, starts the console on one simulated target, asks for an experiment as the operator and checks it stopped at the approval step (nothing approved by the script); tokens printed and kept in a mode-600 file, never in a URL; SIGTERM stops it in under a second | Linux, Docker | `scripts/console-demo.sh`, `docker run -p 127.0.0.1:8765:8765 twig console` | pass (manual run) |
 | Documented test counts (`test_docs.py`) | every test count in README, TEST_MATRIX, ARCHITECTURE, HACKATHON_EVIDENCE and EXCHANGE equals what the suite collects; skips on a partial run | Linux | `pytest host/tests` | pass (1) |
 | Older run views in a browser | layout, EventSource reconnect with tickets | browser | manual | `node --check` only; not browser-tested |
@@ -49,9 +49,13 @@ programs and 12 scenarios.
 
 ## What a pass does not prove
 
-- **No QNX behaviour is verified.** Priority inheritance, `ClockCycles()`
-  timing, pulse-pool limits, `ConnectClientInfo()` field layout and
-  SCHED_FIFO interference all need a QNX run (QNX_TARGET_VERIFICATION.md).
+- **QNX behaviour is verified only by the demo, in a virtual machine.** The
+  QNX run (QEMU/KVM, `docs/evidence/qnx/`) shows the `qcc` build, pulse
+  priority inheritance (`handler_prio` 50), `ClockCycles()` timing and the
+  on-target guardrail. Pulse-pool limits, `ConnectClientInfo()` with another
+  uid and SCHED_FIFO interference are scenario checks (A–K) that have not been
+  run on QNX, and nothing has run on QNX hardware
+  (QNX_TARGET_VERIFICATION.md).
 - Scenario timing in linux-sim depends on the host. On shared CI runners,
   isolated deadline misses from preemption occur, so the CI TwigBench job is
   non-gating and uploads its verdicts as an artefact.

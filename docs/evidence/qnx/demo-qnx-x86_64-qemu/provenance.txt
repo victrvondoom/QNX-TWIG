@@ -1,0 +1,12 @@
+platform=qnx
+run_id=qnx-20261206-114315
+target=root@172.31.1.2
+arch=x86_64
+git_commit=321e4619e45624d38cc884ea919cd3bb826b63e7
+git_dirty_files=0
+build_command=make -C target ARCH=x86_64
+compiler=cc: targets available in $HOME/qnx800/host/linux/x86_64/etc/qcc:
+sha256_twigd=e3358cab084507cbb69b6678d3b856d7729fd9251dc9684ff12a1bec4145d77e
+sha256_twigctl=1b97cd513aa98349dd1b911eaf8523d2b52f0e51573692d91fce85c3bbe96eba
+sha256_sensorfuse=d31820b629e5bdd4f332cdd271ed1f64e091a3a29c7e41a708d2a391a97b2bff
+sha256_twigbench=a035a8632a1c0de8427d88b1409ef64c4f57e65b085d2f82d7aafe8744a85418

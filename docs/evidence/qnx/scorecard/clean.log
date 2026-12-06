@@ -1,0 +1,5 @@
+$ make -C target PLATFORM=linux-sim clean
+
+make: Entering directory '$HOME/QNX-TWIG/target'
+rm -rf build
+make: Leaving directory '$HOME/QNX-TWIG/target'

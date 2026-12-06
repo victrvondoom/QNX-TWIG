@@ -67,7 +67,7 @@ docs/evidence/sim/           committed SIMULATION evidence
 
 | `PLATFORM` | Build | Purpose |
 |---|---|---|
-| `qnx` (default) | `qcc -Vgcc_nto$(ARCH)` | the product. **Not yet built: needs the SDP licence.** |
+| `qnx` (default) | `qcc -Vgcc_nto$(ARCH)` | the product. Built with SDP 8.0.6 for x86_64 and run on QNX 8.0 in a virtual machine (`docs/evidence/qnx/`); aarch64le not yet built. |
 | `linux-sim` | gcc/clang + `target/sim/qnxsim.c` | development, CI and scenario logic tests. Emulates name_attach/MsgSend/MsgReceive/MsgReply/MsgError/pulses/disconnect/timer pulses/ConnectClientInfo with AF_UNIX SOCK_SEQPACKET sockets. No priority inheritance, Linux scheduling, `CLOCK_MONOTONIC` for `ClockCycles()`. Every event says `platform: "linux-sim"`. |
 
 The same source files build for both. The simulation is reached only through
@@ -189,9 +189,10 @@ These are deliberate choices for now. Each pair works, and each is tested.
 
 ## Honest limits
 
-- No QNX system or SDP licence was available: the target C has run only
-  under linux-sim, and every workflow test runs against `sim.py`. The
-  target code still needs `qcc` and a board (QNX_TARGET_VERIFICATION.md).
+- The target C has run on QNX only once, the demo on QNX 8.0 in a QEMU/KVM
+  virtual machine (`docs/evidence/qnx/`). Scenarios A–K and every workflow
+  test still run under linux-sim or against `sim.py`, and no QNX hardware
+  has been used (QNX_TARGET_VERIFICATION.md).
 - Voice relies on the browser's speech engine (Chrome/Edge). Hindi and Tamil
   quality depends on the voices installed.
 - Intent classification is keyword-based, so it is deterministic and testable

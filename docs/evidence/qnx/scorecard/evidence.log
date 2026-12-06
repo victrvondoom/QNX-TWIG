@@ -1,0 +1,62 @@
+$ sh scripts/evidence.sh
+
+platform: qnx  ->  $HOME/QNX-TWIG/results/evidence-qnx-20261206-114315
+== build: make -C target ARCH=x86_64
+
+== 0. platform
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+
+== 1. start twigd and the 500 Hz SCHED_FIFO sensor-fusion loop (budget 1500 us)
+{"ok":true,"clients":[{"slot":0,"app":"sensorfuse","pid":1597463,"period_ns":2000000,"budget_ns":1500000,"window_cycles":50,"guard_misses":5}]}
+{"ok":true,"gen":0,"guard_misses":5,"tick_us":10000,"flags":[{"key":"filter","type":"enum","value":0,"default":0,"owners":1,"variants":["ema","kalman","particle"]},{"key":"pf_particles","type":"int","value":1000,"default":1000,"owners":1,"min":64,"max":400000},{"key":"gate","type":"bool","value":0,"default":0,"owners":1},{"key":"ema_alpha","type":"int","value":150,"default":150,"owners":1,"min":10,"max":900},{"key":"kf_q","type":"int","value":40,"default":40,"owners":1,"min":1,"max":1000}]}
+
+==    twigbench: safe-point overhead and MsgSend round trip
+
+== 2. controlled experiment: ema vs kalman, 20 paired switchback blocks
+{"ok":true,"gen":101,"exp":{"id":"ab-kalman","state":"running","block":0,"blocks":20,"trips":0},"ledger":{"seq":1681,"head":"1eb131446b4b14b98440c98dc4e0784cdc5f31e9e92126196a6f445450a15f41"}}
+{"ok":true,"gen":121,"exp":{"id":"ab-kalman","state":"done","block":20,"blocks":20,"trips":0},"ledger":{"seq":1845,"head":"142ab23ec6755a2d26217c942f61f1c5dc4206b5881fbc16db1df0623eccfa67"}}
+
+== 3. unsafe treatment: particle filter calibrated to ~200% of the budget on this machine
+pf_particles = 76140
+{"ok":true,"gen":122,"exp":{"id":"ab-kalman","state":"done","block":20,"blocks":20,"trips":0},"ledger":{"seq":1848,"head":"a13a5b28eac2660bfc9c5ee0ae710af0a8924f600e550103325226b52067bc87"}}
+{"ok":true,"gen":123,"exp":{"id":"guard-pf","state":"running","block":0,"blocks":10,"trips":0},"ledger":{"seq":1852,"head":"98a8436bd8af8d299c1e6dea503d044decbb713908aaffc033ceb4d0e9ba4baa"}}
+
+== 4. no further commands: the target's guardrail decides
+{"ok":true,"gen":124,"exp":{"id":"guard-pf","state":"aborted","block":0,"blocks":10,"trips":1},"ledger":{"seq":1870,"head":"60d6c6b2db598e8cb06c7446f00927a014138a08f6448b9f0c257b8aac129ff8"}}
+{"ok":true,"gen":124,"guard_misses":5,"tick_us":10000,"flags":[{"key":"filter","type":"enum","value":0,"default":0,"owners":1,"variants":["ema","kalman","particle"]},{"key":"pf_particles","type":"int","value":1000,"default":1000,"owners":1,"min":64,"max":400000},{"key":"gate","type":"bool","value":0,"default":0,"owners":1},{"key":"ema_alpha","type":"int","value":150,"default":150,"owners":1,"min":10,"max":900},{"key":"kf_q","type":"int","value":40,"default":40,"owners":1,"min":1,"max":1000},{"key":"bench_burn","type":"bool","value":0,"default":0,"owners":0}]}
+
+== 5. the tripped treatment is latched: a new experiment with it is refused
+{"ok":false,"gen":124,"exp":{"id":"guard-pf","state":"aborted","block":0,"blocks":10,"trips":1},"ledger":{"seq":1871,"head":"431b6eafcf7265986fe3bda72322a4fa52f3c95bc322e43e83b0b7b132a05a6f"},"reasons":["treatment previously tripped the guardrail (twigctl clear filter)"]}
+sensorfuse: running at 500 Hz, budget 1500 us, prio 50
+
+== done: evidence in /tmp/twig-evidence/out
+
+== ledger
+{
+  "ok": true,
+  "events": 1875,
+  "chains": 1,
+  "head": "08b030134d966dbe2a56232911e644295171bd8664f3792ddc3f385199d9865c",
+  "seq": 1874,
+  "anchor": {
+    "seq": 1871,
+    "head": "431b6eafcf7265986fe3bda72322a4fa52f3c95bc322e43e83b0b7b132a05a6f"
+  },
+  "anchored": true
+}
+== report
+| experiment | flag | C→T | pairs | metric Δ% | p | p (always-valid) | p99 C→T (µs) | verdict |
+|---|---|---|---|---|---|---|---|---|
+| ab-kalman | filter | ema→kalman | 10 | -65.4 | 0.00222 | 0.000586 | 6.2→6.1 | **BETTER_BUT_LATENCY_UNPROVEN** |
+| guard-pf | filter | ema→particle | 0 | – | – | – | –→– | **REJECT_TREATMENT_GUARDRAIL** |
+
+- On-target rollback latency, all applications (first deadline miss → safe variant running): n=51, p50=1594.3 µs, max=3678.9 µs
+- A/A calibration: no A/A experiments in this log
+
+| application | rollbacks | rollback latency p50 / max (µs) | windows dropped | torn reads |
+|---|---|---|---|---|
+| sensorfuse | 1 | 3678.9 / 3678.9 | 0 | 0 |
+| twigbench | 50 | 1594.3 / 1674.0 | 2992 | 987 |
+
+*twigbench* is the microbenchmark: it runs cycles back to back on purpose, so it overflows its own telemetry ring, and its rollbacks are its 50 timed trials. Application rows are the ones to judge.
+evidence: $HOME/QNX-TWIG/results/evidence-qnx-20261206-114315

@@ -13,15 +13,18 @@ guarantees.** With **TWIG Exchange**, an engineer can send that result to a
 colleague anywhere as one file that carries its own on-target evidence. The
 colleague can check it, and reproduce it under their own guardrail.
 
-> **Evidence status, read this first.** Nothing has been compiled with `qcc`
-> or run on QNX yet, because that needs a QNX SDP 8.0 licence and a target.
-> Every number in this repository comes from one of two places:
-> - the **Linux simulation build** (`linux-sim`), which runs the real target
->   C code over an emulation of QNX message passing;
-> - **Monte-Carlo simulation**.
+> **Evidence status, read this first.** The target code has been compiled
+> with `qcc` (QNX SDP 8.0.6) and the demo has run on **QNX 8.0 in a QEMU/KVM
+> virtual machine**: the guardrail rejected the unsafe treatment on the target,
+> the rollback ran at the loop's priority 50 through pulse priority
+> inheritance, and the scorecard reads 15 PASS, 0 FAIL, 0 BLOCKED. That run is
+> committed in [`docs/evidence/qnx/`](docs/evidence/qnx/). It is a virtual
+> machine, **not a hardware board**, so its timings are indicative only.
 >
-> Every such number is labelled SIMULATION. The QNX evidence package is one
-> command away ([below](#the-evidence-package)); it has not been produced.
+> Every other number in this repository comes from the **Linux simulation
+> build** (`linux-sim`, the real target C code over an emulation of QNX
+> message passing) or from **Monte-Carlo simulation**, and is labelled
+> SIMULATION. Scenarios A–K have not been run on QNX.
 
 <table><tr>
 <td width="50%"><a href="docs/SCREENSHOTS.md"><img src="docs/screenshots/02-landing-loop.jpg" alt="The public landing page walking through the experiment procedure in swimlanes: agents, a person, the target and the statistics"></a></td>
@@ -82,12 +85,13 @@ and file paths):
 15 PASS  0 FAIL  0 SKIPPED  1 BLOCKED   (92 s, Linux x86_64)
 ```
 
-The QNX row is the honest gap, and it is one command wide: on a machine with
-the QNX SDP 8.0 and a board or VM, `source ~/qnx800/qnxsdp-env.sh &&
+That sample is the linux-sim run, where the QNX row is BLOCKED. On a machine
+with the QNX SDP 8.0 and a board or VM, `source ~/qnx800/qnxsdp-env.sh &&
 TARGET=root@<board-ip> scripts/judge.sh` builds with `qcc`, runs the same demo
 on the target, and turns that row PASS only if the evidence package says
-`platform=qnx`. Until then nothing here is QNX evidence, and the scorecard says
-so.
+`platform=qnx`. That has been done once, on QNX 8.0 in a QEMU/KVM virtual
+machine: **15 PASS, 0 FAIL, 0 BLOCKED** (browser row skipped), committed with
+its evidence in [`docs/evidence/qnx/`](docs/evidence/qnx/).
 
 ---
 
@@ -97,14 +101,16 @@ so.
 |---|---|
 | **What it is** | A supervisor (`twigd`) and a client library (`libtwig`) for QNX 8.0. They run A/B experiments *inside* a running SCHED_FIFO control loop, and roll back a variant **on the target** when it threatens the loop's deadline. A host workbench, **TwigBench**, builds, deploys, runs and judges those experiments from the hash-chained evidence ledger the target writes. |
 | **Category** | **Developer Tooling & Host Tools** (primary). Bonus target: **Best Use of QNX-Specific Technologies**. Not entered: Robotics & Medical, Low-level Software. |
-| **What is new** | Feature flags that change only at a cycle boundary. Switchback experiments driven by a QNX timer pulse. A guardrail designed to run at the real-time loop's own priority through pulse priority inheritance (to be measured on QNX). A predictive tail-risk early warning that can act before the first missed deadline. A hash-chained, host-anchored evidence ledger. |
+| **What is new** | Feature flags that change only at a cycle boundary. Switchback experiments driven by a QNX timer pulse. A guardrail designed to run at the real-time loop's own priority through pulse priority inheritance (on QNX 8.0 the rollback ran at priority 50: [evidence](docs/evidence/qnx/)). A predictive tail-risk early warning that can act before the first missed deadline. A hash-chained, host-anchored evidence ledger. |
 | **New: TWIG Exchange** | Share an experiment as an **evidence-carrying capsule**. It carries a selectively disclosed slice of the target's hash-chained ledger, so the recipient recomputes the verdict and reads where it ran (QNX or simulation) from the evidence, not from the sender's word. Edited numbers, resealed forgeries and simulations relabelled as QNX are refused. Someone else's result never becomes local evidence: reproducing it is a normal run that waits for an approver and the recipient's own guardrail. File or GitHub Gist transport; a voice or typed assistant in English, Hindi and Tamil. [Details below](#twig-exchange-share-an-experiment-with-its-evidence). |
-| **What is shown** (SIMULATION) | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 206 tests, and CI is green. |
-| **What is not shown** | Any QNX behaviour: the `qcc` build, `ClockCycles()` timing, priority inheritance, `pidin`. These are **BLOCKED** on the SDP licence. A real GitHub Gist publish: that transport is tested against a mock only. |
+| **What is shown in the simulation** | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 206 tests, and CI is green. |
+| **What is shown on QNX** | Built with `qcc` (0 warnings) and run on **QNX 8.0 in a QEMU/KVM virtual machine**: the unsafe treatment is rejected by the target's guardrail and latched, 50/50 timed rollbacks succeed, every rollback runs at the loop's priority **50** through pulse priority inheritance, timing comes from `ClockCycles()`, and the ledger verifies. [`docs/evidence/qnx/`](docs/evidence/qnx/) |
+| **What is not shown** | QNX on **hardware** (the QNX run is a virtual machine, so its timings are indicative only); scenarios A–K on QNX; aarch64. A real GitHub Gist publish: that transport is tested against a mock only. |
 | **Check everything in one command** | `scripts/judge.sh` writes `results/judge/SCORECARD.md`: every claim, PASS / FAIL / SKIPPED / BLOCKED, next to its evidence. [Three ways in](#judge-it-yourself-three-ways-in), including Docker on any OS. |
 | **Check the evidence package (5 min, Linux)** | `scripts/evidence.sh`, then open `results/evidence-linux-sim-*/report.html` |
 | **Use the console (1 min)** | `scripts/console-demo.sh`: sign in with a printed token; an experiment is waiting for your approval |
 | **Check Exchange yourself (1 min, Linux)** | `scripts/exchange-demo.sh`: two people share a capsule, and three forgeries are refused |
+| **Committed QNX run** | [`docs/evidence/qnx/`](docs/evidence/qnx/): the evidence package fetched back from QNX 8.0 (QEMU/KVM), and its scorecard |
 | **Committed rehearsal** | [`docs/evidence/sim/demo-linux-sim/`](docs/evidence/sim/demo-linux-sim/), every file of the evidence package, labelled SIMULATION |
 
 ---
@@ -179,11 +185,18 @@ rollback, the script sends **no command**: the target decides.
 | **4. Rollback inside the target** | twigd's warm-up guard trips on that miss. It restores `filter=ema` and the `pf_particles` default at the next safe point, aborts the experiment and latches the bad values. | 2.4 ms from the first missed deadline to the safe variant running. 0 windows lost. Verdict **REJECT_TREATMENT_GUARDRAIL**. |
 | **5. Verify** | A new experiment with `particle` is refused because the value is latched. The host verifies the ledger and checks it against the head twigd reported, then writes the before/after report. | `"reasons": ["treatment previously tripped the guardrail (twigctl clear filter)"]`. Ledger: 5220 events, `ok: true`, anchored at seq 5216. |
 
-On QNX, the same run adds what the simulation cannot show:
-- the `rollback` event's `handler_prio` should be **50**, the loop's
-  priority, through pulse priority inheritance. On linux-sim it is 0;
-- the timings come from `ClockCycles()`;
+On QNX, the same run adds what the simulation cannot show. In the committed
+run on QNX 8.0 in a QEMU/KVM virtual machine ([files](docs/evidence/qnx/)):
+- every `rollback` event's `handler_prio` is **50**, the loop's priority,
+  through pulse priority inheritance (on linux-sim it is 0);
+- the timings come from `ClockCycles()` (3.41 GHz): safe-point overhead p50
+  21 ns, MsgSend round trip p50 1.9 µs, 50/50 timed rollbacks (p50 1.6 ms);
+- `guard-pf` is **REJECT_TREATMENT_GUARDRAIL** and then refused; `ab-kalman`
+  is **BETTER_BUT_LATENCY_UNPROVEN** (metric −65 %, p = 0.002, but p99 latency
+  not proven within the margin);
 - `pidin info` is real.
+
+These are the timings of a virtual machine, not of a board.
 
 The video script follows these steps: [docs/demo-script.md](docs/demo-script.md).
 
@@ -401,7 +414,7 @@ stops at the approval card.
 | Console | **browser-checked** in headless Chromium (`scripts/ui-exchange-check.sh`, CI job `exchange-ui`); speech input in that check is scripted |
 | `scripts/exchange-demo.sh` | runs in CI on every push |
 | GitHub Gist transport | tested against a **mock** of GitHub's API only; nothing has been published to GitHub |
-| A capsule from a QNX target | **not yet**: it needs the SDP licence, like the rest of the QNX evidence |
+| A capsule from a QNX target | **not yet made**: the QNX evidence package exists ([`docs/evidence/qnx/`](docs/evidence/qnx/)), but no capsule has been made from it |
 
 Capsule format, trust model, threat model and limits: [docs/EXCHANGE.md](docs/EXCHANGE.md).
 
@@ -432,8 +445,8 @@ and details: [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md). Design:
 | Item | Status |
 |---|---|
 | Target C builds `-Werror` with gcc and clang; tests pass under ASan/UBSan | **verified on host** (CI) |
-| Target C builds with `qcc` | **BLOCKED**: no SDP licence |
-| Demo and evidence package | **verified on linux-sim**; not run on QNX |
+| Target C builds with `qcc` | **verified on QNX SDP 8.0.6** (x86_64, 0 warnings); aarch64 not built |
+| Demo and evidence package | **verified on QNX 8.0 in a QEMU/KVM virtual machine** ([`docs/evidence/qnx/`](docs/evidence/qnx/)), not on hardware; also verified on linux-sim |
 | Scenarios A–K | **12/12 PASS on linux-sim** in the committed run (`docs/evidence/sim/twigbench-linux-sim/`); not run on QNX. On shared CI runners K is INCONCLUSIVE (switching uid needs root) and D can be (no real-time preemption, so the interference may cause no misses); that job reports but does not gate |
 | Guardrail and analyser statistics | validated by Monte-Carlo against ground truth (SIMULATION) |
 | Host tests | 206/206 pass (91 core tests, including 5 for the Cast, 2 for the pages and 1 that keeps these counts true, plus 115 Exchange tests), with resource warnings as errors |
@@ -468,7 +481,7 @@ commit they came from.
 | [docs/HACKATHON_EVIDENCE.md](docs/HACKATHON_EVIDENCE.md) | each claim, with its evidence and what is not claimed |
 | [docs/EXCHANGE.md](docs/EXCHANGE.md) | TWIG Exchange: capsule format, trust model, threat model, sharing, assistant |
 | [docs/codelab.md](docs/codelab.md) | tutorial: add guarded experiments to your own QNX loop |
-| [docs/QNX_TARGET_VERIFICATION.md](docs/QNX_TARGET_VERIFICATION.md) | the checklist for the first QNX run (BLOCKED) |
+| [docs/QNX_TARGET_VERIFICATION.md](docs/QNX_TARGET_VERIFICATION.md) | the QNX checklist and its result log (first run: QNX 8.0 in a VM) |
 | [docs/STATISTICAL_VALIDATION.md](docs/STATISTICAL_VALIDATION.md) | guardrail and analyser validation, with assumptions |
 | [docs/ENGINEERING_FINDINGS.md](docs/ENGINEERING_FINDINGS.md) | defects found, fixes, status labels |
 | [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md) | what each test proves, and what it does not |

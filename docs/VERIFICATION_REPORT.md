@@ -31,7 +31,7 @@ are partial, model-only.
 | `pytest host/tests` | PASS | 264 passed (13 new: spine, investigator, lanes, build, buildfile, API) |
 | Manifest/tamper detection | PASS | modified ledger line and replaced trace both reported; corrupt gzip no longer crashes (found by a test) |
 | Investigator on the committed QNX 8.0 (QEMU) trace | PASS | DIAGNOSED: `twigload` preemption, 100 % of excess, config hint (culprit prio 60 > loop 40); an earlier bug (names file not found in a subdirectory) was caught by a test |
-| Flight Deck browser check | PASS | 21 assertions incl. QEMU badge, investigator chain, real kernel-trace lanes, manifest panel |
+| Flight Deck browser check | PASS | 20 assertions incl. QEMU badge, investigator chain, real kernel-trace lanes, manifest panel |
 | qcc cross-build, mkifs image build, QEMU boot/run, aarch64 execution | BLOCKED | needs the SDP and images; `twig build run` returns BLOCKED, not success |
 | `.kev` binary reader, live capture, resource-manager fuzzing, QEMU test farm, MCP tools for new modules, CI action integration | NOT DONE | |
 | Badge correction | FIXED | QNX-in-QEMU runs were labelled "QNX TARGET DATA"; now "QNX 8.0 IN QEMU (not hardware)" |

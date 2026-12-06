@@ -1,0 +1,62 @@
+{
+  "scenario": "J",
+  "title": "Application exits during an experiment",
+  "verdict": "PASS",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "experiment started",
+      "ok": true,
+      "evidence": {
+        "id": "j1",
+        "state": "running",
+        "block": 0,
+        "blocks": 10,
+        "trips": 0
+      }
+    },
+    {
+      "criterion": "aborted on application exit",
+      "ok": true,
+      "evidence": {
+        "t": 4418835838757,
+        "seq": 22,
+        "ev": "exp_end",
+        "id": "j1",
+        "state": "aborted",
+        "reason": "application exited during the experiment",
+        "trips": 0,
+        "h": "aaf437ad11f30f32d26a344332b4f9ba4bea0121993cfacb03d6cdf2927cef0b"
+      }
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 24,
+        "chains": 1,
+        "head": "3b3cc7db5cfead9d6a7d51ede5051337a96dab903a5aad14fc0ad7f3744f32ca",
+        "seq": 23,
+        "anchor": {
+          "seq": 22,
+          "head": "aaf437ad11f30f32d26a344332b4f9ba4bea0121993cfacb03d6cdf2927cef0b"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 10,
+    "cycles": 162,
+    "deadline_misses": 0,
+    "max_cycle_us": 21.457,
+    "p99_window_p99_us": 24.576,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 24,
+    "app": null
+  },
+  "seconds": 3.1
+}

@@ -171,6 +171,18 @@ def _pct(v, q):
 
 
 # -------------------------------------------------------------------- run --
+
+def _qcc_variant(arch: str) -> str | None:
+    """The qcc variant the build used, e.g. "qcc 12.2.0,gcc_ntox86_64 (default)".
+    `qcc -V` lists every installed variant after a header line; the header is
+    not the compiler."""
+    r = _sh(["qcc", "-V"])
+    for line in (r.stdout + r.stderr).splitlines():
+        parts = line.split()
+        if parts and parts[0].endswith(f"gcc_nto{arch}"):
+            return "qcc " + " ".join(parts)
+    return None
+
 def run(ids: list[str], platform: str = "linux-sim", target: str | None = None, arch: str = "x86_64",
         out: pathlib.Path | None = None, log=print) -> dict:
     ids = list(SCENARIOS) if not ids or ids == ["all"] else ids
@@ -189,7 +201,7 @@ def run(ids: list[str], platform: str = "linux-sim", target: str | None = None, 
     prov = {"git": _git(), "requested_platform": platform, "target": target, "arch": arch,
             "binaries": {b: _sha(bd / b) for b in RUN_BINS}, "host": pyplatform.platform(),
             "compiler": (_sh(["cc", "--version"]).stdout.splitlines() or [None])[0] if platform == "linux-sim"
-            else (_sh(["qcc", "-V"]).stderr.splitlines() or [None])[0] if shutil.which("qcc") else None,
+            else _qcc_variant(arch) if shutil.which("qcc") else None,
             "started": stamp}
     if target:
         _remote(["ssh", "-o", "BatchMode=yes", target, "rm -rf /tmp/twigbench && mkdir -p /tmp/twigbench/bin"])

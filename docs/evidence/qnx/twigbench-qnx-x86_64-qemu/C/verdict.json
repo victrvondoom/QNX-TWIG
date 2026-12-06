@@ -1,0 +1,98 @@
+{
+  "scenario": "C",
+  "title": "Gradual performance degradation",
+  "verdict": "PASS",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "feature rolled back by the target",
+      "ok": true,
+      "evidence": {
+        "mode": "warmup",
+        "horizon_at_rollback": 6043,
+        "before_first_miss": 0
+      }
+    },
+    {
+      "criterion": "pid restored",
+      "ok": true,
+      "evidence": "ctl = 0, want 0"
+    },
+    {
+      "criterion": "tripped value cannot be re-applied",
+      "ok": true,
+      "evidence": [
+        "value tripped the guardrail earlier",
+        "clear it first"
+      ]
+    },
+    {
+      "criterion": "no telemetry loss",
+      "ok": true,
+      "evidence": "0 drop/torn/invalid events"
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 116,
+        "chains": 1,
+        "head": "f09af98fa8bd9cdfd775748498514db7d7c0e3696fe5e707447a6bc40716ccf2",
+        "seq": 115,
+        "anchor": {
+          "seq": 114,
+          "head": "9ac20349ec4db05e048009b10e5529010fbad303d160db9b901dbfc3e9823c6a"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 94,
+    "cycles": 1600,
+    "deadline_misses": 1,
+    "max_cycle_us": 2503.897,
+    "p99_window_p99_us": 2621.44,
+    "rollbacks": [
+      {
+        "key": "ctl",
+        "from": 1,
+        "to": 0,
+        "mode": "warmup"
+      },
+      {
+        "key": "mpc_horizon",
+        "from": 6043,
+        "to": 32,
+        "mode": "warmup"
+      }
+    ],
+    "rollback_applied": [
+      {
+        "latency_us": 7542.8,
+        "detect_us": 21.5,
+        "before_first_miss": 0
+      }
+    ],
+    "ledger_events": 116,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 1600,
+      "mpc_cycles": 609,
+      "safe_point_changes": 15,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 1.68421,
+      "final_temp_c": 30.401
+    }
+  },
+  "seconds": 17.2
+}

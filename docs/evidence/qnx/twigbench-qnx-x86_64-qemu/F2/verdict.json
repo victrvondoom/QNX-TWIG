@@ -1,0 +1,52 @@
+{
+  "scenario": "F2",
+  "title": "Supervisor hang (twigd stopped)",
+  "verdict": "PASS",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "fell back to declared defaults",
+      "ok": true,
+      "evidence": {
+        "orphaned": 1,
+        "fallback": {
+          "cycle": 321,
+          "values_are_defaults": 1
+        }
+      }
+    },
+    {
+      "criterion": "loop kept running",
+      "ok": true,
+      "evidence": "600 cycles of 600"
+    }
+  ],
+  "measurements": {
+    "windows": 17,
+    "cycles": 321,
+    "deadline_misses": 0,
+    "max_cycle_us": 127.386,
+    "p99_window_p99_us": 131.072,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 23,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 600,
+      "mpc_cycles": 220,
+      "safe_point_changes": 2,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 1,
+      "fallback": {
+        "cycle": 321,
+        "values_are_defaults": 1
+      },
+      "metric_mean": 2.61964,
+      "final_temp_c": 31.346
+    }
+  },
+  "seconds": 6.9
+}

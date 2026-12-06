@@ -1,0 +1,68 @@
+{
+  "scenario": "E",
+  "title": "Heavy-tail stress",
+  "verdict": "INCONCLUSIVE",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "predictive layer acts only with a valid model",
+      "ok": true,
+      "evidence": {
+        "model_status_seen": [
+          "heavy_tail"
+        ],
+        "xi_max": 0.49,
+        "predictive_rollbacks": 0
+      }
+    },
+    {
+      "criterion": "feature protected",
+      "ok": null,
+      "evidence": "1 misses in any 64 windows: below the miss budget, no rollback required"
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 92,
+        "chains": 1,
+        "head": "c34c7b8684cb7d345c2ab65430c8962e06b9ddca9117c68bb203c1aa67421c4d",
+        "seq": 91,
+        "anchor": {
+          "seq": 90,
+          "head": "bb7a0f616aefc1c5e7b5b5fb88a71b9bb56d948bea0f98fc845ab5a93c4cbcc3"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 77,
+    "cycles": 1500,
+    "deadline_misses": 1,
+    "max_cycle_us": 3192.643,
+    "p99_window_p99_us": 3670.016,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 92,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 1500,
+      "mpc_cycles": 1398,
+      "safe_point_changes": 2,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 1.38072,
+      "final_temp_c": 30.157
+    }
+  },
+  "seconds": 16.2
+}

@@ -1,0 +1,2 @@
+ecu_thermal: qnx, 100 Hz, budget 2000 us, prio 40
+{"app":"ecu_thermal","platform":"qnx","cycles":1600,"mpc_cycles":609,"safe_point_changes":15,"published_mid_cycle":0,"view_changed_mid_cycle":0,"orphaned":0,"fallback":{"cycle":0,"values_are_defaults":-1},"metric_mean":1.68421,"final_temp_c":30.401}

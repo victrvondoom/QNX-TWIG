@@ -1,0 +1,999 @@
+{
+  "twigbench": "0.2",
+  "platform": "qnx",
+  "simulation": false,
+  "note": "Measured on QNX.",
+  "provenance": {
+    "git": {
+      "commit": "a017b5e6667ba2b8daa71f07ee3f98443f5c8c06",
+      "dirty_files": 0
+    },
+    "requested_platform": "qnx",
+    "target": "root@172.31.1.2",
+    "arch": "x86_64",
+    "binaries": {
+      "twigd": "e3358cab084507cbb69b6678d3b856d7729fd9251dc9684ff12a1bec4145d77e",
+      "twigctl": "1b97cd513aa98349dd1b911eaf8523d2b52f0e51573692d91fce85c3bbe96eba",
+      "ecu_thermal": "01dce1bef8b377006668fe255db2578147183642dbb34f6d1fc6484d0ce3246e",
+      "twigload": "8d7b47d2d19efdc41ad5850509026ff2a892be6dfd06bf696945660411ad92fa"
+    },
+    "host": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "compiler": "cc: targets available in $HOME/qnx800/host/linux/x86_64/etc/qcc:",
+    "started": "20261206-123354"
+  },
+  "verdicts": {
+    "A": "PASS",
+    "B": "PASS",
+    "C": "PASS",
+    "D": "PASS",
+    "E": "INCONCLUSIVE",
+    "F": "PASS",
+    "F2": "PASS",
+    "G": "PASS",
+    "H": "PASS",
+    "I": "PASS",
+    "J": "PASS",
+    "K": "INCONCLUSIVE"
+  },
+  "scenarios": [
+    {
+      "scenario": "A",
+      "title": "Normal operation",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "telemetry windows flow",
+          "ok": true,
+          "evidence": "30 windows (expected about 30)"
+        },
+        {
+          "criterion": "no telemetry loss",
+          "ok": true,
+          "evidence": "0 drop/torn/invalid events"
+        },
+        {
+          "criterion": "no deadline misses at baseline",
+          "ok": true,
+          "evidence": "0 deadline misses at baseline"
+        },
+        {
+          "criterion": "no rollback",
+          "ok": true,
+          "evidence": "0 rollback events"
+        },
+        {
+          "criterion": "ledger verifies and matches the anchored head",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 38,
+            "chains": 1,
+            "head": "b4cc760c5b8e3cb7a25af3f564576de61717a01255f0aa625d97d46be3a3e29b",
+            "seq": 37,
+            "anchor": {
+              "seq": 36,
+              "head": "bdbf9d6b1035754914e5e2fb9ddde815872ff741619ca3a35188477ca816ea60"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 30,
+        "cycles": 600,
+        "deadline_misses": 0,
+        "max_cycle_us": 13.172,
+        "p99_window_p99_us": 14.336,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 38,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 600,
+          "mpc_cycles": 0,
+          "safe_point_changes": 0,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 2.61964,
+          "final_temp_c": 31.346
+        }
+      },
+      "seconds": 4.9
+    },
+    {
+      "scenario": "B",
+      "title": "Feature enablement at a cycle boundary",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "set accepted",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "gen": 2,
+            "exp": {
+              "id": "",
+              "state": "idle",
+              "block": 0,
+              "blocks": 0,
+              "trips": 0
+            },
+            "ledger": {
+              "seq": 15,
+              "head": "0539eb0225b0dd5b669fe3d8e54f65c29391143a0ccd9690b2270822b33e97e0"
+            }
+          }
+        },
+        {
+          "criterion": "picked up within two periods",
+          "ok": true,
+          "evidence": "first cycle at gen 2 began 6.5 ms after the set (period 10 ms)"
+        },
+        {
+          "criterion": "feature ran",
+          "ok": true,
+          "evidence": "598 cycles ran the mpc feature"
+        },
+        {
+          "criterion": "view never changed mid-cycle",
+          "ok": true,
+          "evidence": {
+            "view_changed_mid_cycle": 0,
+            "published_mid_cycle": 0,
+            "safe_point_changes": 2
+          }
+        },
+        {
+          "criterion": "no rollback",
+          "ok": true,
+          "evidence": "0 rollback events"
+        },
+        {
+          "criterion": "feature still enabled at the end",
+          "ok": true,
+          "evidence": "ctl = 1, want 1"
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 52,
+            "chains": 1,
+            "head": "32650fc9ae4ec24abd7525d54816504d313478d783c19933ba90a9ed739c56b1",
+            "seq": 51,
+            "anchor": {
+              "seq": 50,
+              "head": "0d1f51314afbd89b076724feebaa134e9e2f7b2ef05e6bcc31141eaf06423249"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 42,
+        "cycles": 800,
+        "deadline_misses": 0,
+        "max_cycle_us": 392.164,
+        "p99_window_p99_us": 393.216,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 52,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 800,
+          "mpc_cycles": 598,
+          "safe_point_changes": 2,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 2.30522,
+          "final_temp_c": 30.942
+        }
+      },
+      "seconds": 9.0
+    },
+    {
+      "scenario": "C",
+      "title": "Gradual performance degradation",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "feature rolled back by the target",
+          "ok": true,
+          "evidence": {
+            "mode": "warmup",
+            "horizon_at_rollback": 6043,
+            "before_first_miss": 0
+          }
+        },
+        {
+          "criterion": "pid restored",
+          "ok": true,
+          "evidence": "ctl = 0, want 0"
+        },
+        {
+          "criterion": "tripped value cannot be re-applied",
+          "ok": true,
+          "evidence": [
+            "value tripped the guardrail earlier",
+            "clear it first"
+          ]
+        },
+        {
+          "criterion": "no telemetry loss",
+          "ok": true,
+          "evidence": "0 drop/torn/invalid events"
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 116,
+            "chains": 1,
+            "head": "f09af98fa8bd9cdfd775748498514db7d7c0e3696fe5e707447a6bc40716ccf2",
+            "seq": 115,
+            "anchor": {
+              "seq": 114,
+              "head": "9ac20349ec4db05e048009b10e5529010fbad303d160db9b901dbfc3e9823c6a"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 94,
+        "cycles": 1600,
+        "deadline_misses": 1,
+        "max_cycle_us": 2503.897,
+        "p99_window_p99_us": 2621.44,
+        "rollbacks": [
+          {
+            "key": "ctl",
+            "from": 1,
+            "to": 0,
+            "mode": "warmup"
+          },
+          {
+            "key": "mpc_horizon",
+            "from": 6043,
+            "to": 32,
+            "mode": "warmup"
+          }
+        ],
+        "rollback_applied": [
+          {
+            "latency_us": 7542.8,
+            "detect_us": 21.5,
+            "before_first_miss": 0
+          }
+        ],
+        "ledger_events": 116,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 1600,
+          "mpc_cycles": 609,
+          "safe_point_changes": 15,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 1.68421,
+          "final_temp_c": 30.401
+        }
+      },
+      "seconds": 17.2
+    },
+    {
+      "scenario": "D",
+      "title": "Burst interference",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "interference reproduced",
+          "ok": true,
+          "evidence": "1 deadline misses under burst interference"
+        },
+        {
+          "criterion": "feature protected",
+          "ok": true,
+          "evidence": "rolled back by the warmup layer"
+        },
+        {
+          "criterion": "no telemetry loss",
+          "ok": true,
+          "evidence": "0 drop/torn/invalid events"
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 72,
+            "chains": 1,
+            "head": "caaaf1c47048a63c1f0a9e9ec79afc2c5e6c7da245df754a42e9b9c9871fe2d0",
+            "seq": 71,
+            "anchor": {
+              "seq": 70,
+              "head": "c61881efd7a2dccb44d29711c8d0449db3e84e85827487bb28ec162a8334af5d"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 58,
+        "cycles": 1100,
+        "deadline_misses": 1,
+        "max_cycle_us": 2154.534,
+        "p99_window_p99_us": 2621.44,
+        "rollbacks": [
+          {
+            "key": "ctl",
+            "from": 1,
+            "to": 0,
+            "mode": "warmup"
+          },
+          {
+            "key": "mpc_horizon",
+            "from": 4294,
+            "to": 32,
+            "mode": "warmup"
+          }
+        ],
+        "rollback_applied": [
+          {
+            "latency_us": 7659.2,
+            "detect_us": 42.4,
+            "before_first_miss": 0
+          }
+        ],
+        "ledger_events": 72,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 1100,
+          "mpc_cycles": 206,
+          "safe_point_changes": 3,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 1.81847,
+          "final_temp_c": 30.448
+        }
+      },
+      "seconds": 9.8
+    },
+    {
+      "scenario": "E",
+      "title": "Heavy-tail stress",
+      "verdict": "INCONCLUSIVE",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "predictive layer acts only with a valid model",
+          "ok": true,
+          "evidence": {
+            "model_status_seen": [
+              "heavy_tail"
+            ],
+            "xi_max": 0.49,
+            "predictive_rollbacks": 0
+          }
+        },
+        {
+          "criterion": "feature protected",
+          "ok": null,
+          "evidence": "1 misses in any 64 windows: below the miss budget, no rollback required"
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 92,
+            "chains": 1,
+            "head": "c34c7b8684cb7d345c2ab65430c8962e06b9ddca9117c68bb203c1aa67421c4d",
+            "seq": 91,
+            "anchor": {
+              "seq": 90,
+              "head": "bb7a0f616aefc1c5e7b5b5fb88a71b9bb56d948bea0f98fc845ab5a93c4cbcc3"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 77,
+        "cycles": 1500,
+        "deadline_misses": 1,
+        "max_cycle_us": 3192.643,
+        "p99_window_p99_us": 3670.016,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 92,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 1500,
+          "mpc_cycles": 1398,
+          "safe_point_changes": 2,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 1.38072,
+          "final_temp_c": 30.157
+        }
+      },
+      "seconds": 16.2
+    },
+    {
+      "scenario": "F",
+      "title": "Supervisor failure (twigd killed)",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "fell back to declared defaults",
+          "ok": true,
+          "evidence": {
+            "orphaned": 1,
+            "fallback": {
+              "cycle": 262,
+              "values_are_defaults": 1
+            }
+          }
+        },
+        {
+          "criterion": "loop kept running",
+          "ok": true,
+          "evidence": "600 cycles of 600"
+        }
+      ],
+      "measurements": {
+        "windows": 14,
+        "cycles": 242,
+        "deadline_misses": 0,
+        "max_cycle_us": 16.866,
+        "p99_window_p99_us": 20.48,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 19,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 600,
+          "mpc_cycles": 160,
+          "safe_point_changes": 3,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 1,
+          "fallback": {
+            "cycle": 262,
+            "values_are_defaults": 1
+          },
+          "metric_mean": 2.61964,
+          "final_temp_c": 31.346
+        }
+      },
+      "seconds": 4.9
+    },
+    {
+      "scenario": "F2",
+      "title": "Supervisor hang (twigd stopped)",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "fell back to declared defaults",
+          "ok": true,
+          "evidence": {
+            "orphaned": 1,
+            "fallback": {
+              "cycle": 321,
+              "values_are_defaults": 1
+            }
+          }
+        },
+        {
+          "criterion": "loop kept running",
+          "ok": true,
+          "evidence": "600 cycles of 600"
+        }
+      ],
+      "measurements": {
+        "windows": 17,
+        "cycles": 321,
+        "deadline_misses": 0,
+        "max_cycle_us": 127.386,
+        "p99_window_p99_us": 131.072,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 23,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 600,
+          "mpc_cycles": 220,
+          "safe_point_changes": 2,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 1,
+          "fallback": {
+            "cycle": 321,
+            "values_are_defaults": 1
+          },
+          "metric_mean": 2.61964,
+          "final_temp_c": 31.346
+        }
+      },
+      "seconds": 6.9
+    },
+    {
+      "scenario": "G",
+      "title": "IPC pressure",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "forged pulses rejected",
+          "ok": true,
+          "evidence": "400000 forged pulses rejected (load sent 400000) in 401 ledger lines"
+        },
+        {
+          "criterion": "ledger growth bounded",
+          "ok": true,
+          "evidence": "401 pulse_rejected lines (coalesced per tick)"
+        },
+        {
+          "criterion": "twigd responsive during the flood",
+          "ok": true,
+          "evidence": "5/5 status calls ok during the flood"
+        },
+        {
+          "criterion": "ECU telemetry kept flowing",
+          "ok": true,
+          "evidence": "40 windows (expected about 40)"
+        },
+        {
+          "criterion": "no telemetry loss",
+          "ok": true,
+          "evidence": "0 drop/torn/invalid events"
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 450,
+            "chains": 1,
+            "head": "a155ab2f2273b8b8ffe695fdb67b95d6c3e6a6237724f9777f263ce1d2fc78f2",
+            "seq": 449,
+            "anchor": {
+              "seq": 448,
+              "head": "042b1978686bf3acb43defb68880cacb0d9586269cbde701b43a2b3a33ad459e"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 40,
+        "cycles": 800,
+        "deadline_misses": 0,
+        "max_cycle_us": 28.16,
+        "p99_window_p99_us": 28.672,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 450,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 800,
+          "mpc_cycles": 0,
+          "safe_point_changes": 0,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 2.30522,
+          "final_temp_c": 30.942
+        }
+      },
+      "seconds": 8.9
+    },
+    {
+      "scenario": "H",
+      "title": "Automatic rollback with no host in the loop",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "experiment admitted",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "gen": 2,
+            "exp": {
+              "id": "h1",
+              "state": "running",
+              "block": 0,
+              "blocks": 8,
+              "trips": 0
+            },
+            "ledger": {
+              "seq": 12,
+              "head": "7675ea171d06e6c9ef6d0e99d6a753e29b94a004579b0fc3c833f3d0851fd104"
+            }
+          }
+        },
+        {
+          "criterion": "no host command before the rollback",
+          "ok": true,
+          "evidence": "0 host commands between experiment start and rollback"
+        },
+        {
+          "criterion": "rolled back, experiment aborted",
+          "ok": true,
+          "evidence": {
+            "exp_end": {
+              "t": 4399510588555,
+              "seq": 25,
+              "ev": "exp_end",
+              "id": "h1",
+              "state": "aborted",
+              "reason": "guardrail: deadline miss while the treatment was in warm-up",
+              "trips": 1,
+              "h": "7402feae7c1a64e416f67b60d56c1d51738a18cae6af5b7c373a4a5c978ca933"
+            },
+            "rollback_latency_us": 6688.1
+          }
+        },
+        {
+          "criterion": "pid restored",
+          "ok": true,
+          "evidence": "ctl = 0, want 0"
+        },
+        {
+          "criterion": "tripped treatment refused afterwards",
+          "ok": true,
+          "evidence": [
+            "no live application declares 'ctl'",
+            "treatment previously tripped the guardrail (twigctl clear ctl)"
+          ]
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 74,
+            "chains": 1,
+            "head": "9449c4b0ea0717e41adc96d3cfa118f374da1f4497c773f594db7fd41c4cb808",
+            "seq": 73,
+            "anchor": {
+              "seq": 72,
+              "head": "dcb5b4d85c24fecfcded0dfcb812ec30aea5d4e873a848550a24cf8ae3cee2ff"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 53,
+        "cycles": 1000,
+        "deadline_misses": 1,
+        "max_cycle_us": 3308.461,
+        "p99_window_p99_us": 3670.016,
+        "rollbacks": [
+          {
+            "key": "ctl",
+            "from": 1,
+            "to": 0,
+            "mode": "warmup"
+          },
+          {
+            "key": "mpc_horizon",
+            "from": 12876,
+            "to": 32,
+            "mode": "warmup"
+          }
+        ],
+        "rollback_applied": [
+          {
+            "latency_us": 6688.1,
+            "detect_us": 73.0,
+            "before_first_miss": 0
+          }
+        ],
+        "ledger_events": 74,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 1000,
+          "mpc_cycles": 1,
+          "safe_point_changes": 4,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 1.9692,
+          "final_temp_c": 30.571
+        }
+      },
+      "seconds": 11.0
+    },
+    {
+      "scenario": "I",
+      "title": "Cycle-boundary correctness",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "view never changed mid-cycle",
+          "ok": true,
+          "evidence": {
+            "view_changed_mid_cycle": 0,
+            "published_mid_cycle": 39,
+            "safe_point_changes": 120
+          }
+        },
+        {
+          "criterion": "mid-cycle publication observed",
+          "ok": true,
+          "evidence": "twigd published 39 generations in the middle of a cycle"
+        },
+        {
+          "criterion": "safe points picked the changes up",
+          "ok": true,
+          "evidence": "300 flips over 1177 ms reached the app as 120 safe-point changes; 24 cycles after the last flip all ran generation 302"
+        },
+        {
+          "criterion": "no rollback",
+          "ok": true,
+          "evidence": "0 rollback events"
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 464,
+            "chains": 1,
+            "head": "d4549a97462ffb37639aca72179e17d0f73e1dbe86dc6d003371051927ba6045",
+            "seq": 463,
+            "anchor": {
+              "seq": 462,
+              "head": "6901ed816b6e274ff77a6475254084d1a2e4a437cc117d40010d92ad93a03c14"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 153,
+        "cycles": 800,
+        "deadline_misses": 0,
+        "max_cycle_us": 1445.945,
+        "p99_window_p99_us": 1572.864,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 464,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 800,
+          "mpc_cycles": 748,
+          "safe_point_changes": 120,
+          "published_mid_cycle": 39,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 2.55331,
+          "final_temp_c": 31.326
+        }
+      },
+      "seconds": 7.0
+    },
+    {
+      "scenario": "J",
+      "title": "Application exits during an experiment",
+      "verdict": "PASS",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "experiment started",
+          "ok": true,
+          "evidence": {
+            "id": "j1",
+            "state": "running",
+            "block": 0,
+            "blocks": 10,
+            "trips": 0
+          }
+        },
+        {
+          "criterion": "aborted on application exit",
+          "ok": true,
+          "evidence": {
+            "t": 4418835838757,
+            "seq": 22,
+            "ev": "exp_end",
+            "id": "j1",
+            "state": "aborted",
+            "reason": "application exited during the experiment",
+            "trips": 0,
+            "h": "aaf437ad11f30f32d26a344332b4f9ba4bea0121993cfacb03d6cdf2927cef0b"
+          }
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 24,
+            "chains": 1,
+            "head": "3b3cc7db5cfead9d6a7d51ede5051337a96dab903a5aad14fc0ad7f3744f32ca",
+            "seq": 23,
+            "anchor": {
+              "seq": 22,
+              "head": "aaf437ad11f30f32d26a344332b4f9ba4bea0121993cfacb03d6cdf2927cef0b"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 10,
+        "cycles": 162,
+        "deadline_misses": 0,
+        "max_cycle_us": 21.457,
+        "p99_window_p99_us": 24.576,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 24,
+        "app": null
+      },
+      "seconds": 3.1
+    },
+    {
+      "scenario": "K",
+      "title": "Command authorisation by sender credentials",
+      "verdict": "INCONCLUSIVE",
+      "platform": "qnx",
+      "twigd_version": "0.2.0",
+      "criteria": [
+        {
+          "criterion": "other user's set refused",
+          "ok": null,
+          "evidence": "cannot switch to another uid here (needs root and setpriv): not reproduced"
+        },
+        {
+          "criterion": "other user's clear refused",
+          "ok": null,
+          "evidence": "cannot switch to another uid here (needs root and setpriv): not reproduced"
+        },
+        {
+          "criterion": "other user's status allowed",
+          "ok": null,
+          "evidence": "cannot switch to another uid here (needs root and setpriv): not reproduced"
+        },
+        {
+          "criterion": "refusal logged with the sender's uid",
+          "ok": null,
+          "evidence": "not reproduced"
+        },
+        {
+          "criterion": "owner's set accepted",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "gen": 1,
+            "exp": {
+              "id": "",
+              "state": "idle",
+              "block": 0,
+              "blocks": 0,
+              "trips": 0
+            },
+            "ledger": {
+              "seq": 6,
+              "head": "84f274b93ead39d3956edb92a51d33b36abed1e7aa025b3fca4c90c795c11131"
+            }
+          }
+        },
+        {
+          "criterion": "ledger verifies",
+          "ok": true,
+          "evidence": {
+            "ok": true,
+            "events": 34,
+            "chains": 1,
+            "head": "705645b4fc51772be89efc10be1a4addaa9a57f134b14b42db6692bc61eea249",
+            "seq": 33,
+            "anchor": {
+              "seq": 32,
+              "head": "861309b95ea0f59b21d174e1175ca60091c1984cf5ca156e41f2246209b08b5a"
+            },
+            "anchored": true
+          }
+        }
+      ],
+      "measurements": {
+        "windows": 26,
+        "cycles": 500,
+        "deadline_misses": 0,
+        "max_cycle_us": 23.231,
+        "p99_window_p99_us": 24.576,
+        "rollbacks": [],
+        "rollback_applied": [],
+        "ledger_events": 34,
+        "app": {
+          "app": "ecu_thermal",
+          "platform": "qnx",
+          "cycles": 500,
+          "mpc_cycles": 0,
+          "safe_point_changes": 1,
+          "published_mid_cycle": 0,
+          "view_changed_mid_cycle": 0,
+          "orphaned": 0,
+          "fallback": {
+            "cycle": 0,
+            "values_are_defaults": -1
+          },
+          "metric_mean": 2.90428,
+          "final_temp_c": 31.643
+        }
+      },
+      "seconds": 5.9
+    }
+  ]
+}

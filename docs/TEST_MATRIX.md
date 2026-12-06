@@ -13,7 +13,7 @@ emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
 | Target C, **QNX build** | `qcc` for x86_64 and aarch64le | QNX SDP 8.0 host | `make -C target ARCH=x86_64` | **pass** for x86_64 (SDP 8.0.6, 0 warnings, `docs/evidence/qnx/`); aarch64le not built |
 | C ↔ Python twin | the C fit and `host/twig/evt.py` agree on every golden series | Linux | `pytest host/tests/test_evt_c.py` | pass |
 | Scenarios A–K, end to end | twigd, twigctl, ecu_thermal and twigload processes; criteria read the ledger | linux-sim | `cd host && python3 -m twig bench run all --platform linux-sim` | **12/12 PASS** (`docs/evidence/sim/twigbench-linux-sim/`) |
-| Scenarios A–K, **on QNX** | same scripts, run on the target over ssh | QNX 8.0 | `... bench run all --target root@<ip>` | **not run** |
+| Scenarios A–K, **on QNX** | same scripts, run on the target over ssh | QNX 8.0 | `... bench run all --target root@<ip>` | QNX 8.0 in a VM: **10 PASS, 2 INCONCLUSIVE** (E: heavy tail inside the miss budget; K: no uid switch on QNX, since fixed), `docs/evidence/qnx/twigbench-qnx-x86_64-qemu/` |
 | Demo and evidence package | `scripts/evidence.sh`: build, twigbench, EMA vs Kalman A/B, calibrated particle-filter overrun, on-target rollback, latch refusal, ledger verify plus anchor, report | linux-sim | `scripts/evidence.sh` | pass (`docs/evidence/sim/demo-linux-sim/`) |
 | Demo, **on QNX** | the same, over ssh | QNX 8.0 (QEMU/KVM virtual machine) | `TARGET=root@<ip> scripts/evidence.sh` | **pass** (`docs/evidence/qnx/`): guardrail rejection and latch, `handler_prio` 50, ledger verified; not run on hardware |
 | Scenario A in the test suite | full pipeline smoke test (build output → run → judge) | linux-sim | `pytest host/tests/test_bench.py` | pass |
@@ -52,9 +52,9 @@ programs and 12 scenarios.
 - **QNX behaviour is verified only by the demo, in a virtual machine.** The
   QNX run (QEMU/KVM, `docs/evidence/qnx/`) shows the `qcc` build, pulse
   priority inheritance (`handler_prio` 50), `ClockCycles()` timing and the
-  on-target guardrail. Pulse-pool limits, `ConnectClientInfo()` with another
-  uid and SCHED_FIFO interference are scenario checks (A–K) that have not been
-  run on QNX, and nothing has run on QNX hardware
+  on-target guardrail. Scenarios A–K also ran there (10 PASS, 2
+  INCONCLUSIVE); `ConnectClientInfo()` refusing another uid (K) has not been
+  exercised on QNX, and nothing has run on QNX hardware
   (QNX_TARGET_VERIFICATION.md).
 - Scenario timing in linux-sim depends on the host. On shared CI runners,
   isolated deadline misses from preemption occur, so the CI TwigBench job is

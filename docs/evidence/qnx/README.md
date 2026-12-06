@@ -18,6 +18,7 @@ from commit `321e461` with 0 modified files (`provenance.txt`).
 | Folder | What it is |
 |---|---|
 | [`demo-qnx-x86_64-qemu/`](demo-qnx-x86_64-qemu/) | the evidence package `scripts/evidence.sh` fetched back from the QNX target, unchanged except as noted below |
+| [`twigbench-qnx-x86_64-qemu/`](twigbench-qnx-x86_64-qemu/) | scenarios A–K on the same VM: **10 PASS, 0 FAIL, 2 INCONCLUSIVE** (E: heavy tail stayed inside the miss budget; K: could not switch uid) |
 | [`scorecard/`](scorecard/) | `scripts/judge.sh`'s scorecard for that run (**15 PASS, 0 FAIL, 1 SKIPPED (browser, by `--no-browser`), 0 BLOCKED**) and its logs |
 
 ## What only QNX could show, and what it shows
@@ -44,7 +45,7 @@ from commit `321e461` with 0 modified files (`provenance.txt`).
 ## Not shown by this run
 
 - **Hardware.** No board was used; a Raspberry Pi or other target is the next step.
-- **Scenarios A–K on QNX** (`python3 -m twig bench run all --target ...`) were not run.
+- **Scenarios A–K** were run separately: see [`twigbench-qnx-x86_64-qemu/`](twigbench-qnx-x86_64-qemu/).
 - **aarch64**: only x86_64 was built and run.
 - **A/A calibration** runs were not part of this package.
 

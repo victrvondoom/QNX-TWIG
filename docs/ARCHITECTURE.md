@@ -189,10 +189,9 @@ These are deliberate choices for now. Each pair works, and each is tested.
 
 ## Honest limits
 
-- The target C has run on QNX only once, the demo on QNX 8.0 in a QEMU/KVM
-  virtual machine (`docs/evidence/qnx/`). Scenarios A–K and every workflow
-  test still run under linux-sim or against `sim.py`, and no QNX hardware
-  has been used (QNX_TARGET_VERIFICATION.md).
+- The target C has run on QNX only in a QEMU/KVM virtual machine (QNX 8.0):
+  the demo and scenarios A–K (`docs/evidence/qnx/`). Every workflow test still
+  runs against `sim.py`, and no QNX hardware has been used (QNX_TARGET_VERIFICATION.md).
 - Voice relies on the browser's speech engine (Chrome/Edge). Hindi and Tamil
   quality depends on the voices installed.
 - Intent classification is keyword-based, so it is deterministic and testable

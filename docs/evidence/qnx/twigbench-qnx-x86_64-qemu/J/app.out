@@ -1,0 +1,1 @@
+ecu_thermal: qnx, 100 Hz, budget 2000 us, prio 40

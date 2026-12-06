@@ -1,0 +1,100 @@
+{
+  "scenario": "B",
+  "title": "Feature enablement at a cycle boundary",
+  "verdict": "PASS",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "set accepted",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "gen": 2,
+        "exp": {
+          "id": "",
+          "state": "idle",
+          "block": 0,
+          "blocks": 0,
+          "trips": 0
+        },
+        "ledger": {
+          "seq": 15,
+          "head": "0539eb0225b0dd5b669fe3d8e54f65c29391143a0ccd9690b2270822b33e97e0"
+        }
+      }
+    },
+    {
+      "criterion": "picked up within two periods",
+      "ok": true,
+      "evidence": "first cycle at gen 2 began 6.5 ms after the set (period 10 ms)"
+    },
+    {
+      "criterion": "feature ran",
+      "ok": true,
+      "evidence": "598 cycles ran the mpc feature"
+    },
+    {
+      "criterion": "view never changed mid-cycle",
+      "ok": true,
+      "evidence": {
+        "view_changed_mid_cycle": 0,
+        "published_mid_cycle": 0,
+        "safe_point_changes": 2
+      }
+    },
+    {
+      "criterion": "no rollback",
+      "ok": true,
+      "evidence": "0 rollback events"
+    },
+    {
+      "criterion": "feature still enabled at the end",
+      "ok": true,
+      "evidence": "ctl = 1, want 1"
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 52,
+        "chains": 1,
+        "head": "32650fc9ae4ec24abd7525d54816504d313478d783c19933ba90a9ed739c56b1",
+        "seq": 51,
+        "anchor": {
+          "seq": 50,
+          "head": "0d1f51314afbd89b076724feebaa134e9e2f7b2ef05e6bcc31141eaf06423249"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 42,
+    "cycles": 800,
+    "deadline_misses": 0,
+    "max_cycle_us": 392.164,
+    "p99_window_p99_us": 393.216,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 52,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 800,
+      "mpc_cycles": 598,
+      "safe_point_changes": 2,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 2.30522,
+      "final_temp_c": 30.942
+    }
+  },
+  "seconds": 9.0
+}

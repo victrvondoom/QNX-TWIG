@@ -1,0 +1,125 @@
+{
+  "scenario": "H",
+  "title": "Automatic rollback with no host in the loop",
+  "verdict": "PASS",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "experiment admitted",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "gen": 2,
+        "exp": {
+          "id": "h1",
+          "state": "running",
+          "block": 0,
+          "blocks": 8,
+          "trips": 0
+        },
+        "ledger": {
+          "seq": 12,
+          "head": "7675ea171d06e6c9ef6d0e99d6a753e29b94a004579b0fc3c833f3d0851fd104"
+        }
+      }
+    },
+    {
+      "criterion": "no host command before the rollback",
+      "ok": true,
+      "evidence": "0 host commands between experiment start and rollback"
+    },
+    {
+      "criterion": "rolled back, experiment aborted",
+      "ok": true,
+      "evidence": {
+        "exp_end": {
+          "t": 4399510588555,
+          "seq": 25,
+          "ev": "exp_end",
+          "id": "h1",
+          "state": "aborted",
+          "reason": "guardrail: deadline miss while the treatment was in warm-up",
+          "trips": 1,
+          "h": "7402feae7c1a64e416f67b60d56c1d51738a18cae6af5b7c373a4a5c978ca933"
+        },
+        "rollback_latency_us": 6688.1
+      }
+    },
+    {
+      "criterion": "pid restored",
+      "ok": true,
+      "evidence": "ctl = 0, want 0"
+    },
+    {
+      "criterion": "tripped treatment refused afterwards",
+      "ok": true,
+      "evidence": [
+        "no live application declares 'ctl'",
+        "treatment previously tripped the guardrail (twigctl clear ctl)"
+      ]
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 74,
+        "chains": 1,
+        "head": "9449c4b0ea0717e41adc96d3cfa118f374da1f4497c773f594db7fd41c4cb808",
+        "seq": 73,
+        "anchor": {
+          "seq": 72,
+          "head": "dcb5b4d85c24fecfcded0dfcb812ec30aea5d4e873a848550a24cf8ae3cee2ff"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 53,
+    "cycles": 1000,
+    "deadline_misses": 1,
+    "max_cycle_us": 3308.461,
+    "p99_window_p99_us": 3670.016,
+    "rollbacks": [
+      {
+        "key": "ctl",
+        "from": 1,
+        "to": 0,
+        "mode": "warmup"
+      },
+      {
+        "key": "mpc_horizon",
+        "from": 12876,
+        "to": 32,
+        "mode": "warmup"
+      }
+    ],
+    "rollback_applied": [
+      {
+        "latency_us": 6688.1,
+        "detect_us": 73.0,
+        "before_first_miss": 0
+      }
+    ],
+    "ledger_events": 74,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 1000,
+      "mpc_cycles": 1,
+      "safe_point_changes": 4,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 1.9692,
+      "final_temp_c": 30.571
+    }
+  },
+  "seconds": 11.0
+}

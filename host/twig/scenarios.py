@@ -456,7 +456,7 @@ _add(Scenario("J", "Application exits during an experiment",
 def _k_result(name: str, want_ok: bool):
     def f(e: Evidence):
         if "skipped" in (e.files.get("k.out") or ""):
-            return None, "cannot switch to another uid here (needs root and setpriv): not reproduced"
+            return None, "cannot switch to another uid here (needs root, and setpriv on Linux or on -u on QNX): not reproduced"
         r = e.ctl.get(name) or {}
         if not r:
             return False, f"no reply recorded for {name}"
@@ -477,8 +477,13 @@ _add(Scenario("K", "Command authorisation by sender credentials",
               "the simulation): state-changing commands from other users are refused with EPERM and logged, "
               "read-only STATUS stays available, and the owner's commands still work.",
               f'{ECU} -d 5 > "$O/app.out" 2>&1 & APP=$!\n"$B/twigctl" wait 600\n'
+              'AS=""\n'
               'if [ "$(id -u)" = 0 ] && command -v setpriv >/dev/null 2>&1; then\n'
               '  AS="setpriv --reuid=65534 --regid=65534 --clear-groups"\n'
+              'elif [ "$(id -u)" = 0 ] && [ "$(uname -s)" = QNX ] && command -v on >/dev/null 2>&1; then\n'
+              '  AS="on -u 65534:65534"\n'
+              'fi\n'
+              'if [ -n "$AS" ]; then\n'
               '  $AS "$B/twigctl" set fan_curve eco > "$O/ctl-other-set.json" 2>&1\n'
               '  $AS "$B/twigctl" clear fan_curve > "$O/ctl-other-clear.json" 2>&1\n'
               '  $AS "$B/twigctl" status > "$O/ctl-other-status.json" 2>&1\n'

@@ -55,7 +55,7 @@ show QNX timing or QNX kernel behaviour.
 | Root cause | The predictive layer needs `tail_min_windows` (12) windows before it can fit. Until then, a new configuration was only covered by the per-window guard (≥ 3 misses in one window). |
 | Fix | Warm-up guard: while a non-default configuration has fewer than `tail_min` full windows, one miss in a window rolls back (`mode: "warmup"`, `warmup_guard` configurable). Guards are published per client in shared memory (`clients[slot].guard_misses`) so the client's breach pulse uses the same threshold. |
 | Test | Scenarios **C**, **D** and **H** roll back via `warmup`. Study rows `risky` and `very_risky`. |
-| Status | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): in the demo, the first `guard-pf` window with one miss rolled back with `mode: "warmup"` (`docs/evidence/qnx/demo-qnx-x86_64-qemu/events.jsonl`, seq 1855). Scenarios C, D and H were not run on QNX. |
+| Status | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): in the demo, the first `guard-pf` window with one miss rolled back with `mode: "warmup"` (`docs/evidence/qnx/demo-qnx-x86_64-qemu/events.jsonl`, seq 1855); scenarios C, D and H rolled back via `warmup` there too. |
 
 ### T4 The predictive layer acted on models whose assumptions failed
 
@@ -116,7 +116,7 @@ show QNX timing or QNX kernel behaviour.
 | Severity | Medium |
 | Fix | `client_down()` aborts the experiment when its flag has no remaining owner (`reason: "application exited during the experiment"`). |
 | Test | Scenario **J**. |
-| Status | **FIXED BUT NOT TARGET-VERIFIED** |
+| Status | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): scenario J passed there |
 
 ### T10 A full pulse queue was treated as twigd being dead
 
@@ -137,7 +137,7 @@ show QNX timing or QNX kernel behaviour.
 | Root cause | Each pulse with a wrong slot or scoid wrote one `pulse_rejected` line. |
 | Fix | Rejected pulses are counted and logged once per tick (`count`, `last_scoid`). Commands refused for credentials (T12) use the same rule. |
 | Test | Scenario **G** floods pulses (`twigload -m pulse`) and checks that the log stays bounded. |
-| Status | **FIXED BUT NOT TARGET-VERIFIED** |
+| Status | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): scenario G, 400 000 forged pulses, 401 ledger lines |
 
 ### T12 Any local process could change flags or release a latch
 
@@ -282,6 +282,7 @@ machine (`docs/evidence/qnx/`).
 | Q2 | QNX's `_msg_info.msglen` is signed (`_Ssize64t`) and was compared with `sizeof`, a `-Wsign-compare` warning. The simulation's `_msg_info` now uses `ssize_t` like QNX, so the `-Werror` sim build would catch it, and twigd compares with a signed size. | **FIXED AND VERIFIED ON QNX** (0 warnings) |
 | Q3 | The scorecard explained `BETTER_BUT_LATENCY_UNPROVEN` as "not proven on a simulation" even for a package from QNX. The wording now depends on the platform. | **FIXED AND VERIFIED ON HOST** |
 | Q4 | `provenance.txt` recorded the first line of `qcc -V` ("targets available in …") instead of the compiler used. It now records the selected variant, for example `qcc 12.2.0,gcc_ntox86_64`. | **FIXED BUT NOT TARGET-VERIFIED** (checked against the real `qcc -V` output, not yet in a run) |
+| Q5 | Scenario K switched to another uid only with Linux's `setpriv`, so on QNX it was INCONCLUSIVE and the refusal of another user's commands was not exercised. On QNX it now uses `on -u 65534:65534`. | **FIXED BUT NOT TARGET-VERIFIED** (the Linux path still passes; the QNX path has not been run) |
 
 ## Test and demo infrastructure
 

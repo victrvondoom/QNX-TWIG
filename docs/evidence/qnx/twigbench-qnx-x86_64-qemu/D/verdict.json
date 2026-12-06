@@ -1,0 +1,86 @@
+{
+  "scenario": "D",
+  "title": "Burst interference",
+  "verdict": "PASS",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "interference reproduced",
+      "ok": true,
+      "evidence": "1 deadline misses under burst interference"
+    },
+    {
+      "criterion": "feature protected",
+      "ok": true,
+      "evidence": "rolled back by the warmup layer"
+    },
+    {
+      "criterion": "no telemetry loss",
+      "ok": true,
+      "evidence": "0 drop/torn/invalid events"
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 72,
+        "chains": 1,
+        "head": "caaaf1c47048a63c1f0a9e9ec79afc2c5e6c7da245df754a42e9b9c9871fe2d0",
+        "seq": 71,
+        "anchor": {
+          "seq": 70,
+          "head": "c61881efd7a2dccb44d29711c8d0449db3e84e85827487bb28ec162a8334af5d"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 58,
+    "cycles": 1100,
+    "deadline_misses": 1,
+    "max_cycle_us": 2154.534,
+    "p99_window_p99_us": 2621.44,
+    "rollbacks": [
+      {
+        "key": "ctl",
+        "from": 1,
+        "to": 0,
+        "mode": "warmup"
+      },
+      {
+        "key": "mpc_horizon",
+        "from": 4294,
+        "to": 32,
+        "mode": "warmup"
+      }
+    ],
+    "rollback_applied": [
+      {
+        "latency_us": 7659.2,
+        "detect_us": 42.4,
+        "before_first_miss": 0
+      }
+    ],
+    "ledger_events": 72,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 1100,
+      "mpc_cycles": 206,
+      "safe_point_changes": 3,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 1.81847,
+      "final_temp_c": 30.448
+    }
+  },
+  "seconds": 9.8
+}

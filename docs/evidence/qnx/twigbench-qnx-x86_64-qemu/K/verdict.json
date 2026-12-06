@@ -1,0 +1,91 @@
+{
+  "scenario": "K",
+  "title": "Command authorisation by sender credentials",
+  "verdict": "INCONCLUSIVE",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "other user's set refused",
+      "ok": null,
+      "evidence": "cannot switch to another uid here (needs root and setpriv): not reproduced"
+    },
+    {
+      "criterion": "other user's clear refused",
+      "ok": null,
+      "evidence": "cannot switch to another uid here (needs root and setpriv): not reproduced"
+    },
+    {
+      "criterion": "other user's status allowed",
+      "ok": null,
+      "evidence": "cannot switch to another uid here (needs root and setpriv): not reproduced"
+    },
+    {
+      "criterion": "refusal logged with the sender's uid",
+      "ok": null,
+      "evidence": "not reproduced"
+    },
+    {
+      "criterion": "owner's set accepted",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "gen": 1,
+        "exp": {
+          "id": "",
+          "state": "idle",
+          "block": 0,
+          "blocks": 0,
+          "trips": 0
+        },
+        "ledger": {
+          "seq": 6,
+          "head": "84f274b93ead39d3956edb92a51d33b36abed1e7aa025b3fca4c90c795c11131"
+        }
+      }
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 34,
+        "chains": 1,
+        "head": "705645b4fc51772be89efc10be1a4addaa9a57f134b14b42db6692bc61eea249",
+        "seq": 33,
+        "anchor": {
+          "seq": 32,
+          "head": "861309b95ea0f59b21d174e1175ca60091c1984cf5ca156e41f2246209b08b5a"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 26,
+    "cycles": 500,
+    "deadline_misses": 0,
+    "max_cycle_us": 23.231,
+    "p99_window_p99_us": 24.576,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 34,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 500,
+      "mpc_cycles": 0,
+      "safe_point_changes": 1,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 2.90428,
+      "final_temp_c": 31.643
+    }
+  },
+  "seconds": 5.9
+}

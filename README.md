@@ -24,7 +24,8 @@ colleague can check it, and reproduce it under their own guardrail.
 > Every other number in this repository comes from the **Linux simulation
 > build** (`linux-sim`, the real target C code over an emulation of QNX
 > message passing) or from **Monte-Carlo simulation**, and is labelled
-> SIMULATION. Scenarios A–K have not been run on QNX.
+> SIMULATION. Scenarios A–K have also run on the QNX VM: 10 PASS, 0 FAIL,
+> 2 INCONCLUSIVE ([details](docs/evidence/qnx/twigbench-qnx-x86_64-qemu/)).
 
 <table><tr>
 <td width="50%"><a href="docs/SCREENSHOTS.md"><img src="docs/screenshots/02-landing-loop.jpg" alt="The public landing page walking through the experiment procedure in swimlanes: agents, a person, the target and the statistics"></a></td>
@@ -104,8 +105,8 @@ its evidence in [`docs/evidence/qnx/`](docs/evidence/qnx/).
 | **What is new** | Feature flags that change only at a cycle boundary. Switchback experiments driven by a QNX timer pulse. A guardrail designed to run at the real-time loop's own priority through pulse priority inheritance (on QNX 8.0 the rollback ran at priority 50: [evidence](docs/evidence/qnx/)). A predictive tail-risk early warning that can act before the first missed deadline. A hash-chained, host-anchored evidence ledger. |
 | **New: TWIG Exchange** | Share an experiment as an **evidence-carrying capsule**. It carries a selectively disclosed slice of the target's hash-chained ledger, so the recipient recomputes the verdict and reads where it ran (QNX or simulation) from the evidence, not from the sender's word. Edited numbers, resealed forgeries and simulations relabelled as QNX are refused. Someone else's result never becomes local evidence: reproducing it is a normal run that waits for an approver and the recipient's own guardrail. File or GitHub Gist transport; a voice or typed assistant in English, Hindi and Tamil. [Details below](#twig-exchange-share-an-experiment-with-its-evidence). |
 | **What is shown in the simulation** | In the Linux simulation build, the full demo runs end to end: an EMA vs Kalman experiment gives a statistical verdict, and an unsafe treatment is rolled back by the target and latched. The ledger verifies. The scenarios pass 12/12 on linux-sim, the host has 206 tests, and CI is green. |
-| **What is shown on QNX** | Built with `qcc` (0 warnings) and run on **QNX 8.0 in a QEMU/KVM virtual machine**: the unsafe treatment is rejected by the target's guardrail and latched, 50/50 timed rollbacks succeed, every rollback runs at the loop's priority **50** through pulse priority inheritance, timing comes from `ClockCycles()`, and the ledger verifies. [`docs/evidence/qnx/`](docs/evidence/qnx/) |
-| **What is not shown** | QNX on **hardware** (the QNX run is a virtual machine, so its timings are indicative only); scenarios A–K on QNX; aarch64. A real GitHub Gist publish: that transport is tested against a mock only. |
+| **What is shown on QNX** | Built with `qcc` (0 warnings) and run on **QNX 8.0 in a QEMU/KVM virtual machine**: the unsafe treatment is rejected by the target's guardrail and latched, 50/50 timed rollbacks succeed, every rollback runs at the application's own priority through pulse priority inheritance (50 in the demo, 40 in scenario H), timing comes from `ClockCycles()`, and the ledgers verify. Scenarios A–K: **10 PASS, 0 FAIL, 2 INCONCLUSIVE**. [`docs/evidence/qnx/`](docs/evidence/qnx/) |
+| **What is not shown** | QNX on **hardware** (the QNX runs are on a virtual machine, so their timings are indicative only); scenario K's refusal of another user on QNX; aarch64. A real GitHub Gist publish: that transport is tested against a mock only. |
 | **Check everything in one command** | `scripts/judge.sh` writes `results/judge/SCORECARD.md`: every claim, PASS / FAIL / SKIPPED / BLOCKED, next to its evidence. [Three ways in](#judge-it-yourself-three-ways-in), including Docker on any OS. |
 | **Check the evidence package (5 min, Linux)** | `scripts/evidence.sh`, then open `results/evidence-linux-sim-*/report.html` |
 | **Use the console (1 min)** | `scripts/console-demo.sh`: sign in with a printed token; an experiment is waiting for your approval |
@@ -447,7 +448,7 @@ and details: [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md). Design:
 | Target C builds `-Werror` with gcc and clang; tests pass under ASan/UBSan | **verified on host** (CI) |
 | Target C builds with `qcc` | **verified on QNX SDP 8.0.6** (x86_64, 0 warnings); aarch64 not built |
 | Demo and evidence package | **verified on QNX 8.0 in a QEMU/KVM virtual machine** ([`docs/evidence/qnx/`](docs/evidence/qnx/)), not on hardware; also verified on linux-sim |
-| Scenarios A–K | **12/12 PASS on linux-sim** in the committed run (`docs/evidence/sim/twigbench-linux-sim/`); not run on QNX. On shared CI runners K is INCONCLUSIVE (switching uid needs root) and D can be (no real-time preemption, so the interference may cause no misses); that job reports but does not gate |
+| Scenarios A–K | **on QNX 8.0 (VM): 10 PASS, 0 FAIL, 2 INCONCLUSIVE** (`docs/evidence/qnx/twigbench-qnx-x86_64-qemu/`): E's heavy tail stayed inside the miss budget, and K could not switch uid on QNX (since fixed, not re-run). **12/12 PASS on linux-sim** in the committed run (`docs/evidence/sim/twigbench-linux-sim/`). On shared CI runners K is INCONCLUSIVE (switching uid needs root) and D can be (no real-time preemption, so the interference may cause no misses); that job reports but does not gate |
 | Guardrail and analyser statistics | validated by Monte-Carlo against ground truth (SIMULATION) |
 | Host tests | 206/206 pass (91 core tests, including 5 for the Cast, 2 for the pages and 1 that keeps these counts true, plus 115 Exchange tests), with resource warnings as errors |
 | TWIG Exchange: capsules, import, trust lifecycle, reproduction, assistant, console | **verified on host** with linux-sim evidence and simulated targets; browser-checked in Chromium |

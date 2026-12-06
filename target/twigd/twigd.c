@@ -1024,7 +1024,7 @@ typedef union {
     twig_hdr_t           hdr;
     twig_msg_register_t  reg;
     twig_msg_cmd_t       cmd;
-} msg_t;
+} twig_rxmsg_t;
 
 int main(int argc, char **argv)
 {
@@ -1092,7 +1092,7 @@ int main(int argc, char **argv)
        TWIG_VERSION, TWIG_PROTO, TWIG_PLATFORM, S.name, getpid(), S.cps, S.default_guard, tick_ms,
        S.tail_risk_ppm, S.tail_min, S.tail_k_milli, S.warmup_guard, S.miss_budget, (long)geteuid(), S.ctl_gid);
 
-    msg_t msg;
+    twig_rxmsg_t msg;
     struct _msg_info info;
     while (!S.stop) {
         rcvid_t rcvid = MsgReceive(S.att->chid, &msg, sizeof msg, &info);

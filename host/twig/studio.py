@@ -2,10 +2,10 @@
 from __future__ import annotations
 import argparse, gzip, json, os, pathlib, sys
 
-from . import deck, portability, ipc, contract as ctr, schedmodel, faults, vehicle, provenance, kev
+from . import deck, portability, ipc, contract as ctr, schedmodel, faults, vehicle, provenance, kev, build as bld, buildfile, spine, investigate
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-COMMANDS = ("deck", "port", "ipc", "contract", "sched", "faults", "prov", "check-supervisor")
+COMMANDS = ("deck", "port", "ipc", "contract", "sched", "faults", "prov", "check-supervisor", "build", "image", "run")
 
 
 def evidence_sources() -> list[dict]:
@@ -150,5 +150,62 @@ def main(c: str, rest: list[str]) -> int:
             return 1 if bad else 0
         m = provenance.manifest(str(ROOT), o.artifacts, {"platform": o.platform})
         _out(provenance.spdx(m) if o.spdx else m)
+        return 0
+    if c == "build":
+        p = _p("build")
+        p.add_argument("op", choices=["detect", "plan", "run"])
+        p.add_argument("root", nargs="?", default=str(ROOT / "target"))
+        p.add_argument("--arch", default="x86_64")
+        o = p.parse_args(rest)
+        if o.op == "detect":
+            r = bld.detect_sdp()
+            r["build_system"] = bld.detect_build_system(o.root)
+            _out(r)
+            return 0 if r["ready_to_build"] else 2
+        pl = bld.plan(o.root, o.arch)
+        if o.op == "plan":
+            _out(pl)
+            return 0
+        r = bld.run(pl)
+        _out({k: v for k, v in r.items() if k != "log"} | {"log_tail": r["log"][-1500:]})
+        return 0 if r["status"] == "BUILT_QNX" else 2 if r["status"] == "BLOCKED" else 1
+    if c == "image":
+        p = _p("image")
+        p.add_argument("buildfile")
+        p.add_argument("--search", action="append", default=[])
+        p.add_argument("--budget", type=int)
+        o = p.parse_args(rest)
+        r = buildfile.audit(open(o.buildfile).read(), o.search, o.budget)
+        _out(r)
+        return {"PASS": 0, "FAIL": 1}.get(r["verdict"], 2)
+    if c == "run":
+        p = _p("run")
+        p.add_argument("op", choices=["register", "verify", "events", "investigate", "list", "manifest"])
+        p.add_argument("path", nargs="?")
+        o = p.parse_args(rest)
+        if o.op == "list":
+            _out([r["manifest"] for r in spine.runs()])
+            return 0
+        if not o.path:
+            raise SystemExit(f"twig run {o.op} needs an evidence directory")
+        if o.op == "register":
+            _out(spine.register(o.path))
+        elif o.op == "manifest":
+            _out(spine.manifest(o.path))
+        elif o.op == "events":
+            e = spine.events(o.path)
+            e["events"] = e["events"][:500]
+            _out(e)
+        elif o.op == "investigate":
+            r = investigate.investigate(o.path)
+            _out(r)
+            return {"DIAGNOSED": 0, "NO_MISSES": 0}.get(r["verdict"], 2)
+        else:
+            reg = [r for r in spine.runs() if r["path"] == str(pathlib.Path(o.path).resolve())]
+            if not reg:
+                raise SystemExit("not registered: run `twig run register PATH` first")
+            bad = spine.verify(o.path, reg[-1]["manifest"])
+            _out({"ok": not bad, "problems": bad})
+            return 1 if bad else 0
         return 0
     raise SystemExit(f"unknown command {c}")

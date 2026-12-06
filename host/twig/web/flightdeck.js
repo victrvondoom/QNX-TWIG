@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 const tok = token();
 if (!tok) toLogin('/flightdeck');
 const api = async (p) => { const r = await fetch(p, { headers: { Authorization: `Bearer ${tok}` } }); if (!r.ok) { if (r.status === 401) toLogin('/flightdeck'); throw new Error((await r.json().catch(() => ({}))).error || r.status); } return r.json(); };
-const PROV = { 'qnx-target': 'QNX TARGET DATA', 'linux-sim': 'LINUX-SIM (not QNX)', model: 'MODEL (simulation, not target)', unknown: 'UNKNOWN SOURCE' };
+const PROV = { 'qnx-qemu': 'QNX 8.0 IN QEMU (not hardware)', 'qnx-target': 'QNX TARGET DATA', 'linux-sim': 'LINUX-SIM (not QNX)', model: 'MODEL (simulation, not target)', unknown: 'UNKNOWN SOURCE' };
 const css = (n) => { const v = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return parseInt(v.replace('#', ''), 16); };
 let T = {};   // theme colours, read from app.css so the scene matches the console
 const themeColours = () => { T = { ok: css('--ok'), warn: css('--warn'), bad: css('--qnx-purple'), coral: css('--qnx-coral'), ember: css('--qnx-ember'), s1: css('--s1'), s3: css('--s3'), grey: css('--qnx-grey-2'), line: css('--line-2'), bg: css('--bg') };
@@ -98,7 +98,7 @@ function buildArch() {
     for (let i = 0; i < n; i++) { const pt = new THREE.Mesh(new THREE.SphereGeometry(.1), new THREE.MeshBasicMaterial({ color: slow ? T.bad : T.ember })); groups.D.add(pt); particles.push({ pt, a, b, o: i / n, s: .25 + .1 * i }); }
   }
   // C: CPU slabs (model docs carry a per-thread trace; evidence docs carry per-app window data)
-  const ncpu = Math.max(1, ...((S.doc.threads || []).map((x) => (x.cpu ?? 0) + 1)), 1);
+  const ncpu = Math.max(1, ...((S.doc.threads || []).map((x) => (x.cpu ?? 0) + 1)), (S.doc.lanes?.cpus || []).length, 1);
   cpuRows = {};
   for (let c = 0; c < ncpu; c++) { const s = box(7, .2, 2, 0x1d2a3a, c * 8 - (ncpu - 1) * 4, 0.1, 0); groups.C.add(s); const l = sprite(`CPU ${c}`, 1.2); l.position.set(c * 8 - (ncpu - 1) * 4, 2.2, 1.6); groups.C.add(l); }
   bars = {}; const apps = Object.keys(S.doc.budget || {}); apps.forEach((a, i) => { const b = box(1, 1, 1, T.s3, i * 2.5 - apps.length * 1.25, .5, -5); groups.C.add(b); bars[a] = b; const l = sprite(a, 1); l.position.set(b.position.x, 3.5, -5); groups.C.add(l); });
@@ -127,7 +127,7 @@ function frame(dt) {
   for (const p of particles) { const u = (p.o + performance.now() / 1000 * p.s) % 1; p.pt.position.lerpVectors(p.a, p.b, u); }
   const sel = S.sel?.p?.name; for (const [n, m] of Object.entries(nodes)) m.material.emissive.setHex(n === sel ? 0x444444 : 0);
   const lg = { A: 'Wheels/road motion is illustrative (not telemetry). Truck colour = TWIG guardrail state from the ledger/markers.', B: 'Blue = critical · purple = advisory (untrusted) · teal = observed from the trace · purple wall = trust boundary.',
-    C: S.doc.threads ? 'MODEL thread trace: cubes on CPU slabs are RUNNING threads at the playhead.' : 'Columns: last window max ÷ budget per app (ledger). Purple > 1.', D: 'Particle rate ∝ log(real transaction count). Purple = reply latency over budget.',
+    C: S.doc.lanes?.available ? `Kernel-trace lanes: the thread RUNNING on each CPU at the playhead (trace covers ±${S.doc.lanes.window_ms} ms around each miss; READY/blocked states are not shown). Columns: window max ÷ budget (ledger).` : S.doc.threads ? 'MODEL thread trace: cubes on CPU slabs are RUNNING threads at the playhead.' : 'Columns: last window max ÷ budget per app (ledger). Purple > 1.', D: 'Particle rate ∝ log(real transaction count). Purple = reply latency over budget.',
     E: 'Budget vs last measured window; platform colour shows guardrail state.' };
   $('legend').textContent = lg[S.view]; const b = $('banner'); b.textContent = txt; b.className = 'banner ' + cls;
   const w = $('stage').clientWidth, h = $('stage').clientHeight; if (renderer.domElement.width !== w * devicePixelRatio) { renderer.setPixelRatio(devicePixelRatio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
@@ -138,6 +138,13 @@ function frame(dt) {
 let thr = [];
 function cpuThreads(t) {
   groups.C.children.filter((c) => c.userData.th).forEach((c) => groups.C.remove(c));
+  if (S.doc.lanes?.available) {
+    const L = S.doc.lanes, n = Math.max(1, L.cpus.length);
+    for (const c of L.cpus) { const sg = L.segments.find((x) => x.cpu === c && x.t0 <= t && t <= x.t1); if (!sg) continue;
+      const x = L.cpus.indexOf(c) * 8 - (n - 1) * 4, m = box(1.4, .6 + (sg.prio || 0) / 100, 1.1, sg.prio >= 100 ? T.ember : T.ok, x, .5, 0); m.userData = { th: true, kind: 'thread', n: sg.name, e: sg }; groups.C.add(m);
+      const l = sprite(`${sg.name} p${sg.prio}`, .9); l.position.set(x, 1.7, 0); l.userData = { th: true }; groups.C.add(l); }
+    return;
+  }
   if (!S.doc.threads) return; const cur = {}; for (const e of S.doc.threads) { if (e.t_us / 1000 > t) break; cur[e.thread] = e; }
   const ncpu = Math.max(1, ...S.doc.threads.map((x) => (x.cpu ?? 0) + 1)); let ready = 0, blocked = 0;
   for (const [n, e] of Object.entries(cur)) {
@@ -166,8 +173,12 @@ function chain(m) {
   const ol = $('chain'); ol.textContent = ''; const add = (txt, ref) => { const li = document.createElement('li'); li.textContent = txt; if (ref) { const s = document.createElement('div'); s.className = 'ref'; s.textContent = ref; li.append(s); } ol.append(li); };
   const D = S.doc, idx = missMarks().indexOf(m), w = D.why?.misses?.[idx];
   add(`Deadline miss: ${m.app} at ${m.t_ms} ms ${JSON.stringify(m.detail)}`, m.ref);
-  if (w) { const c = w.cause || {}; add(`Kernel trace: ${c.kind || c.summary || JSON.stringify(c).slice(0, 160)}`, `${D.why.file} miss #${idx + 1} (cycle ${w.cyc})`); for (const o of (w.others || []).slice(0, 2)) add(`${o.name} (prio ${o.prio}) ran ${(o.ran_ns / 1e6).toFixed(2)} ms while the loop was READY`, `${D.why.file}`); }
-  else if (D.provenance !== 'model') add('No kernel-trace explanation attached for this miss: INCONCLUSIVE (no evidence, no guess).', '');
+  const iv = D.investigation?.misses?.[idx];
+  if (iv) { add(`Investigator verdict: ${iv.verdict}${iv.primary ? ' · ' + iv.primary : ''}`, `${D.investigation.analysis_version} · deterministic, no language model`);
+    for (const c of iv.causes) { add(`${c.kind} (${Math.round(c.share * 100)} % of the excess): ${c.text}`, (c.evidence || []).join(' · ')); if (c.config_hint) add(`Configuration question: ${c.config_hint}`, ''); }
+    if (iv.reason) add(`INCONCLUSIVE: ${iv.reason}`, ''); }
+  else if (w) { const c = w.cause || {}; add(`Kernel trace: ${c.kind || c.summary || JSON.stringify(c).slice(0, 160)}`, `${D.why.file} miss #${idx + 1} (cycle ${w.cyc})`); for (const o of (w.others || []).slice(0, 2)) add(`${o.name} (prio ${o.prio}) ran ${(o.ran_ns / 1e6).toFixed(2)} ms while the loop was READY`, `${D.why.file}`); }
+  if (!iv && !w && D.provenance !== 'model') add('No kernel-trace explanation attached for this miss: INCONCLUSIVE (no evidence, no guess).', '');
   const slow = D.architecture.edges.filter((e) => e.max_us != null).sort((a, b) => b.max_us - a.max_us)[0]; if (slow) add(`Slowest IPC path in trace: ${slow.from} → ${slow.to}, max ${slow.max_us} us over ${slow.n} transactions`, D.ipc?.trace_file);
   if (D.audit) for (const f of D.audit.findings) add(`Model audit: ${f.rule} ${f.thread || ''}`, 'schedmodel (not target)');
   const rb = D.markers.find((x) => x.t_ms >= m.t_ms && (x.kind === 'rollback' || x.kind === 'rollback_requested')); if (rb) add(`TWIG rollback: ${JSON.stringify(rb.detail).slice(0, 140)}`, rb.ref || 'model');
@@ -204,7 +215,11 @@ async function load(id) {
   const p = $('prov'); p.textContent = PROV[d.provenance] || d.provenance; p.className = 'prov ' + d.provenance; p.title = d.disclaimer || d.source;
   $('ledger').textContent = d.ledger ? `ledger ${d.ledger.ok ? '✓ chain verified' : '✗ CHAIN BROKEN'} · ${d.ledger.events} events` : 'no ledger (model)';
   document.body.dataset.provenance = d.provenance; document.body.dataset.frames = d.frames.length; document.body.dataset.misses = missMarks().length;
-  if (glOK) buildArch(); $('chain').innerHTML = '<li class="muted">Select a deadline miss (“miss ▶”).</li>';
+  runInfo(); if (glOK) buildArch(); $('chain').innerHTML = '<li class="muted">Select a deadline miss (“miss ▶”).</li>';
+}
+function runInfo() {
+  const m = S.doc.manifest, d = $('detail'); d.textContent = ''; if (!m) { d.textContent = S.doc.disclaimer || 'Click a process, thread or marker.'; return; }
+  const pre = document.createElement('pre'); pre.textContent = [`run ${m.run_id}`, `class ${m.provenance_class} · QNX ${m.target.qnx_release || '?'} ${m.target.arch || ''} · ${m.target.execution}`, `commit ${(m.source.commit || '').slice(0, 10) || 'n/a'}${m.source.dirty_files ? ' (dirty)' : ''}`, `compiler ${m.toolchain.compiler || 'n/a'}`, ...m.limitations.map((x) => `! ${x}`)].join('\n'); d.append(pre);
 }
 function tick(now) {
   const dt = Math.min(.1, (now - (tick.l || now)) / 1000); tick.l = now;

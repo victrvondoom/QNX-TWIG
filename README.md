@@ -668,7 +668,7 @@ says `platform=qnx`.
 |---|---|
 | **Category** | **Developer Tooling & Host Tools** (primary). Bonus target: **Best Use of QNX-Specific Technologies**. |
 | **What is shown on QNX** | Built with `qcc` (0 warnings) for x86_64 and aarch64le, run on **QNX 8.0 virtual machines**: the unsafe treatment is rejected by the target's guardrail and latched, 50/50 timed rollbacks succeed, every rollback runs at the application's own priority through pulse priority inheritance (50 in the demo, 40 in scenario H), timing comes from `ClockCycles()`, the ledgers verify, scenarios A–K give 11 PASS, 0 FAIL, 1 INCONCLUSIVE, and the kernel trace names the cause of a miss (T). [`docs/evidence/qnx/`](docs/evidence/qnx/) |
-| **What is shown in the simulation** | In the Linux simulation build the full demo runs end to end, the scenarios pass 12/12 on linux-sim, the host has 251 tests, and CI is green. |
+| **What is shown in the simulation** | In the Linux simulation build the full demo runs end to end, the scenarios pass 12/12 on linux-sim, the host has 264 tests, and CI is green. |
 | **What is not shown** | QNX on **hardware**: the timings are a VM's, and the ARM ones are emulated. A real GitHub Gist publish: that transport is tested against a mock only. |
 | **Committed QNX runs** | [`docs/evidence/qnx/`](docs/evidence/qnx/): the packages fetched back from QNX 8.0, their scorecards, scenarios A–K and T |
 | **Committed rehearsal** | [`docs/evidence/sim/demo-linux-sim/`](docs/evidence/sim/demo-linux-sim/), every file, labelled SIMULATION |
@@ -692,7 +692,7 @@ scripts/evidence.sh
 
 This runs the full demo and evidence package, as SIMULATION. For the rest:
 - `make -C target PLATFORM=linux-sim check` runs the C unit tests;
-- `python3 -m pytest -q host/tests` runs the 251 host tests;
+- `python3 -m pytest -q host/tests` runs the 264 host tests;
 - `cd host && python3 -m twig bench run all --platform linux-sim` runs
   scenarios A–K;
 - `scripts/exchange-demo.sh` runs the TWIG Exchange walkthrough (about a
@@ -832,7 +832,7 @@ Sarvam and Flagsmith paths were not re-checked in the latest pass. Commands:
 | Scenarios A–K | **on QNX 8.0 (VM): 11 PASS, 0 FAIL, 1 INCONCLUSIVE** (E: the heavy tail stayed inside the miss budget; K passed on re-run after the fix). **12/12 PASS on linux-sim** in the committed run |
 | Scenario T (kernel-trace root cause) | **on QNX 8.0 (VM): PASS**, re-judged on the host after a parser fix (FAIL as run); confirmed by an independent count. Not run on aarch64le or hardware. INCONCLUSIVE on linux-sim by design |
 | Guardrail and analyser statistics | validated by Monte-Carlo against ground truth (SIMULATION) |
-| Host tests | 251/251 pass (136 core tests, including 10 for the CI gate, 13 for the kernel-trace parser, 5 for the Cast, 2 for the pages and 1 that keeps these counts true, plus 115 Exchange tests), with resource warnings as errors |
+| Host tests | 264/264 pass (149 core tests, including 10 for the CI gate, 13 for the kernel-trace parser, 5 for the Cast, 2 for the pages and 1 that keeps these counts true, plus 115 Exchange tests), with resource warnings as errors |
 | CI gate and GitHub Action | **verified in CI**: committed QNX evidence passes `--require-platform qnx`, linux-sim evidence fails it. Upload of the SARIF to GitHub code scanning not tested |
 | TWIG Exchange | **verified on host** with linux-sim evidence; browser-checked; Gist transport against a mock only |
 | Live Sarvam and Flagsmith | not re-checked in the latest pass |

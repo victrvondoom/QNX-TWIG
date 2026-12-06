@@ -3,7 +3,7 @@ body.deck{height:100vh;padding-bottom:0;display:grid;grid-template-rows:auto aut
 .deckbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
 .deckbar select{min-width:260px;max-width:46vw}
 .prov{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:5px 10px;border-radius:99px;border:1px solid var(--line-2);color:var(--muted)}
-.prov.qnx-target{color:var(--ok);border-color:var(--ok)}.prov.linux-sim,.prov.model{color:var(--warn);border-color:var(--warn)}
+.prov.qnx-target,.prov.qnx-qemu{color:var(--ok);border-color:var(--ok)}.prov.linux-sim,.prov.model{color:var(--warn);border-color:var(--warn)}
 .views{display:flex;gap:2px;margin-left:auto}
 .views button{background:none;border:0;color:var(--muted);padding:8px 10px;border-radius:6px;font:500 11px var(--mono);letter-spacing:.1em;position:relative}
 .views button::before{display:none}.views button:hover{color:var(--text);background:var(--panel-2);box-shadow:none}

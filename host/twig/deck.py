@@ -8,7 +8,7 @@ Frames hold only fields that exist in the source; a missing measurement is null,
 """
 from __future__ import annotations
 import gzip, json, pathlib
-from . import ledger, ipc, vehicle, contract as ctr, kev, schedmodel
+from . import ledger, ipc, vehicle, contract as ctr, kev, schedmodel, spine, investigate
 
 
 def _read(p: pathlib.Path):
@@ -72,11 +72,36 @@ def from_evidence(path: str) -> dict:
         out["architecture"]["edges"] = [{"from": names.get(e["client_pid"], f"pid:{e['client_pid']}"), "to": names.get(e["server_pid"], f"pid:{e['server_pid']}"),
                                          "n": e["n"], "max_us": round(e["max_latency"] / 1000, 1)} for e in rec["edges"]]
         out["ipc"] = {"stats": rec["stats"], "unanswered": len(rec["unanswered"]), "trace_file": tr.name}
+    out["manifest"] = spine.manifest(str(d))
+    out["provenance"] = out["manifest"]["provenance_class"]           # qnx-qemu stays distinct from qnx-target
+    out["execution"] = out["manifest"]["target"]["execution"]
+    if tr:
+        out["investigation"] = investigate.investigate(str(d))
+        out["lanes"] = _lanes(tp, [e for e in evs], t0)
     why = _find(d, "why.json")
     if why:
         w = json.loads(why.read_text())
         out["why"] = {"misses": w.get("misses", []), "trace": w.get("trace"), "file": why.name}
     return out
+
+
+def _lanes(tp, led, t0_ns, near_ms=40.0, cap=8000):
+    """Real per-CPU scheduling segments from the kernel trace, on the deck clock (ms since the first ledger event).
+    Only segments within near_ms of a TWIG deadline-miss marker are kept (the full trace has ~10^5); if the markers do
+    not align the trace to the ledger the lanes are withheld rather than placed by guess."""
+    al = spine.align(tp, led)
+    if not al["aligned"] or not tp.cps:
+        return {"available": False, "reason": "trace could not be aligned to the ledger clock (no matching TWIG markers)", "alignment": al}
+    to_ms = lambda c: (c * 1e9 / tp.cps + al["offset_ns"] - t0_ns) / 1e6
+    miss = [to_ms(m["t"]) for m in kev.markers(tp) if m["kind"] == "miss"]
+    segs = []
+    for cpu, ss in tp.segments.items():
+        for s0, s1, pid, tid, prio in ss:
+            a_, b_ = to_ms(s0), to_ms(s1)
+            if any(a_ <= m + near_ms and b_ >= m - near_ms for m in miss):
+                segs.append({"cpu": cpu, "t0": round(a_, 4), "t1": round(b_, 4), "pid": pid, "tid": tid, "prio": prio, "name": tp.names.get(pid, f"pid:{pid}")})
+    segs.sort(key=lambda x: x["t0"])
+    return {"available": True, "alignment": al, "window_ms": near_ms, "cpus": sorted(tp.segments), "segments": segs[:cap], "truncated": len(segs) > cap}
 
 
 def from_model(fault: str | None = "fusion_overrun", duration_ms: int = 200) -> dict:

@@ -249,6 +249,16 @@ class Api:
                 return 200, studio.load_source(query.get("source", "model:fusion_overrun"))
             except (KeyError, FileNotFoundError, ValueError) as e:
                 return 404, {"error": str(e)}
+        if sub in ("manifest", "investigate", "events") and query.get("source", "").startswith("ev:"):
+            from . import investigate, spine
+            sid = query["source"]
+            if sid not in {x["id"] for x in studio.evidence_sources()}:
+                return 404, {"error": "unknown source"}
+            path = str(studio.ROOT / sid[3:])
+            try:
+                return 200, {"manifest": spine.manifest, "investigate": investigate.investigate, "events": lambda p: {**spine.events(p), "events": spine.events(p)["events"][:2000]}}[sub](path)
+            except FileNotFoundError as e:
+                return 404, {"error": str(e)}
         return 404, {"error": "no such endpoint"}
 
     def _exchange(self, method, sub, query, body, user, can):

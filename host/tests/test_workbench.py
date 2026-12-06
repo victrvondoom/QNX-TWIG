@@ -195,7 +195,7 @@ def test_provenance_manifest_detects_modification(tmp_path):
 
 def test_deck_from_qnx_evidence_keeps_provenance_and_budget():
     d = deck.from_evidence(str(QNX_T))
-    assert d["provenance"] == "qnx-target" and d["ledger"]["ok"] and d["budget"]["ecu_thermal"]["budget_ns"] == 2000000
+    assert d["provenance"] == "qnx-qemu" and d["ledger"]["ok"] and d["budget"]["ecu_thermal"]["budget_ns"] == 2000000
     kinds = [m["kind"] for m in d["markers"]]
     assert "deadline_miss" in kinds and "rollback" in kinds and "rollback_applied" in kinds
     assert d["why"]["misses"] and d["ipc"]["stats"]["transactions"] > 1000
@@ -261,3 +261,163 @@ def test_deck_api_requires_a_token_and_serves_replays(tmp_path):
             assert b"<li><b>Ask" not in x.read()                              # the landing list is not typed into the page
     finally:
         srv.shutdown()
+        S.engine.stop()
+        S.store.close()
+
+
+# ------------------------------------------------------------ Evidence Spine ---
+import shutil  # noqa: E402
+from twig import build as B, buildfile as BF, investigate as INV, spine as SP  # noqa: E402
+
+
+def test_manifest_classifies_qemu_runs_and_limits_claims():
+    m = SP.manifest(str(QNX_T))
+    assert m["schema"] == "twig.run/1" and m["provenance_class"] == "qnx-qemu" and m["target"]["execution"] == "qemu"
+    assert m["target"]["qnx_release"] == "8.0.0" and m["target"]["address"] is None and m["ledger"]["ok"]
+    assert any("QEMU" in x for x in m["limitations"]) and "trace.txt.gz" in m["files"]
+    assert SP.manifest(str(ROOT / "docs/evidence/sim/demo-linux-sim"))["provenance_class"] == "linux-sim"
+
+
+def test_manifest_verify_detects_every_kind_of_tampering(tmp_path):
+    d = tmp_path / "qemu-run"
+    shutil.copytree(QNX_T / "T", d)
+    m = SP.manifest(str(d))
+    assert SP.verify(str(d), m) == []
+    ev = (d / "events.jsonl")
+    lines = ev.read_text().splitlines()
+    lines[5] = lines[5].replace('"misses":0', '"misses":9')
+    ev.write_text("\n".join(lines) + "\n")
+    bad = SP.verify(str(d), m)
+    assert any("sha256 differs" in x for x in bad) and any("hash chain" in x for x in bad)
+    (d / "trace.txt.gz").write_bytes(b"x")
+    assert any("trace.txt.gz" in x for x in SP.verify(str(d), m))
+
+
+def test_run_registry_round_trip(tmp_path, monkeypatch):
+    monkeypatch.setenv("TWIG_HOME", str(tmp_path))
+    m = SP.register(str(QNX_T))
+    assert [r["manifest"]["run_id"] for r in SP.runs()] == [m["run_id"]]
+
+
+def test_events_put_trace_items_on_the_ledger_clock_with_provenance():
+    e = SP.events(str(QNX_T))
+    assert e["alignment"]["aligned"] and e["alignment"]["spread_ns"] < 1_000_000      # < 1 ms between three marker pairs
+    kinds = {x["kind"] for x in e["events"]}
+    assert {"ledger", "ipc", "trace_marker:miss"} <= kinds or {"window", "ipc"} <= kinds
+    assert all(x["provenance"] == "qnx-qemu" and x["ref"] for x in e["events"])
+    ts = [x["t_ns"] for x in e["events"] if x["t_ns"] is not None]
+    assert ts == sorted(ts)
+
+
+def test_investigator_names_the_cause_with_evidence_and_never_guesses(tmp_path):
+    r = INV.investigate(str(QNX_T))
+    mi = r["misses"][0]
+    assert r["verdict"] == "DIAGNOSED" and mi["primary"] == "preemption"
+    c = mi["causes"][0]
+    assert c["thread"]["name"] == "twigload" and c["share"] >= 0.9 and "above the loop" in c["config_hint"] and c["evidence"]
+    # no trace at all: INCONCLUSIVE, with the reason
+    d = tmp_path / "ledger-only"
+    d.mkdir()
+    shutil.copy(QNX_T / "T/events.jsonl", d)
+    r2 = INV.investigate(str(d))
+    assert r2["verdict"] == "INCONCLUSIVE" and "not WHY" in r2["reason"]
+
+
+def test_deck_lanes_are_aligned_real_segments_or_withheld(tmp_path):
+    d = deck.from_evidence(str(QNX_T))
+    L = d["lanes"]
+    assert L["available"] and L["segments"] and all(s["t1"] >= s["t0"] for s in L["segments"])
+    miss = next(m["t_ms"] for m in d["markers"] if m["kind"] == "deadline_miss")
+    assert any(s["t0"] <= miss <= s["t1"] for s in L["segments"] if s["cpu"] == 0)
+    assert d["investigation"]["verdict"] == "DIAGNOSED" and d["manifest"]["run_id"].startswith("run-")
+
+
+def test_build_plan_and_honest_status_without_a_qnx_toolchain(monkeypatch):
+    monkeypatch.setattr(B.shutil, "which", lambda n: None)
+    sdp = B.detect_sdp({})
+    assert not sdp["ready_to_build"] and "qcc" in sdp["problems"][0]
+    p = B.plan(str(ROOT / "target"), "aarch64le")
+    assert p["commands"][0][:2] == ["make", "-C"] and "ARCH=aarch64le" in p["commands"][0] and p["qcc_target"] == "gcc_ntoaarch64le"
+    r = B.run(p)
+    assert r["status"] == "BLOCKED" and r["artifacts"] == []
+    with pytest.raises(ValueError):
+        B.plan(str(ROOT / "target"), "mips")
+
+
+def test_cmake_plan_generates_a_qnx_toolchain_file(tmp_path):
+    (tmp_path / "CMakeLists.txt").write_text("project(x C)\n")
+    p = B.plan(str(tmp_path), "x86_64")
+    tc = next(iter(p["files"].values()))
+    assert "CMAKE_SYSTEM_NAME QNX" in tc and "gcc_ntox86_64" in tc and p["build_system"] == "cmake"
+
+
+def test_host_compiler_build_is_never_labelled_qnx(tmp_path, monkeypatch):
+    (tmp_path / "Makefile").write_text("all:\n\tgcc -o hello hello.c\n")
+    (tmp_path / "hello.c").write_text("int main(void){return 0;}\n")
+    p = B.plan(str(tmp_path), "x86_64")
+    r = B.run(p, {"allow_host": True})
+    assert r["status"] == "BUILT_HOST_NOT_QNX" and "NOT a QNX build" in r["note"]
+    assert r["artifacts"] and r["artifacts"][0]["elf_machine"] == "x86_64"
+
+
+def test_diagnostics_parser_on_real_gcc_output_adds_qnx_hints(tmp_path):
+    import subprocess
+    c = tmp_path / "a.c"
+    c.write_text("#include <nothere.h>\nint main(void){ return undefined_fn(); }\n")
+    o = subprocess.run(["gcc", str(c), "-o", str(tmp_path / "a")], capture_output=True, text=True)
+    ds = B.parse_diagnostics(o.stderr)
+    assert any(d["kind"] == "compiler" and d["severity"] == "error" and d["line"] == 1 for d in ds)
+    h = B.parse_diagnostics("main.c:3:10: fatal error: sys/epoll.h: No such file or directory\n/usr/bin/ld: cannot find -lrt\n")
+    assert h[0]["rule"] == "QP001" and h[1]["kind"] == "linker" and h[1]["rule"] == "QP014"
+
+
+GOOD_BF = "[virtual=x86_64,bios +compress] .bootstrap = {\n  startup-x86 -v\n  PATH=/proc/boot procnto\n}\n[+script] .script = {\n  ls\n}\n/bin/ls = /bin/ls\n"
+
+
+def test_buildfile_audit_findings_and_fail_closed():
+    ok = BF.audit(GOOD_BF, ["/bin"])
+    assert ok["verdict"] == "PASS" and ok["arch"] == "x86_64" and ok["bytes"] > 0
+    bad = BF.audit(GOOD_BF + "[perms=0777] /bin/x = /bin/ls\n/bin/ls = /bin/cat\n[virtual=aarch64le] /bin/y = /bin/ls\n", ["/bin"], budget_bytes=10)
+    assert {"BF003", "BF005", "BF006"} <= {f["rule"] for f in bad["findings"]} and bad["verdict"] == "FAIL"
+    weird = BF.audit(GOOD_BF + "frobnicate ?? now\n", ["/bin"])
+    assert weird["verdict"] == "INCONCLUSIVE" and weird["unsupported"][0]["line"] == 9
+    assert "BF001" in [f["rule"] for f in BF.audit("/bin/ls = /bin/ls\n", ["/bin"])["findings"]]
+    assert "BF007" in [f["rule"] for f in BF.audit(".script = {\n ls\n")["findings"]]
+
+
+def test_elf_arch_check_flags_mismatch(tmp_path):
+    ls = shutil.which("ls")
+    bf = f"[virtual=aarch64le,bios] .bootstrap = {{\n startup\n}}\n/bin/ls = {ls}\n"
+    r = BF.audit(bf)
+    assert any(f["rule"] == "BF004" for f in r["findings"]) or BF_elf(ls) is None
+
+
+def BF_elf(p):
+    return B.elf_machine(p)
+
+
+def test_spine_api_endpoints(tmp_path):
+    from twig.server import serve
+    from twig.system import System
+    os.environ["TWIG_HOME"], os.environ["TWIG_DB"] = str(tmp_path), str(tmp_path / "t.db")
+    S = System()
+    tok = S.identity.add_user("ana", ["approver"])
+    srv = serve(S, port=0)
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    sid = "ev:docs/evidence/qnx/twigbench-qnx-x86_64-qemu-T/T"
+    try:
+        def get(p, t=tok):
+            req = urllib.request.Request(base + p, headers={"Authorization": "Bearer " + t})
+            try:
+                with urllib.request.urlopen(req) as x:
+                    return x.status, json.loads(x.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+        st, inv = get("/api/deck/investigate?source=" + sid)
+        assert st == 200 and inv["verdict"] == "DIAGNOSED"
+        assert get("/api/deck/manifest?source=" + sid)[1]["provenance_class"] == "qnx-qemu"
+        assert get("/api/deck/manifest?source=ev:../../..")[0] == 404
+    finally:
+        srv.shutdown()
+        S.engine.stop()
+        S.store.close()

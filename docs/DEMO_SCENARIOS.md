@@ -286,3 +286,22 @@ QNX results: 11 PASS, 0 FAIL, 1 INCONCLUSIVE on QNX 8.0 x86_64 in a QEMU/KVM vir
 **linux-sim result: PASS.** 26 windows, 0 misses, max cycle 8 µs, rollbacks: none. Evidence: [`K/`](evidence/sim/twigbench-linux-sim/K/verdict.json)
 
 **QNX 8.0 (x86_64 VM) result: PASS.** 26 windows, 0 misses, max cycle 50 µs, rollbacks: none. Commit `d03a994`. Evidence: [`K/`](evidence/qnx/twigbench-qnx-x86_64-qemu-K-rerun/K/verdict.json)
+
+## T. Kernel-trace root cause of a deadline miss
+
+**Configuration and stimulus.** On QNX, record a kernel trace (tracelogger) while the MPC feature computes about half the budget and a priority-60 load pinned to the loop's CPU runs 3 ms bursts, as in D. libtwig and twigd mark each deadline miss and rollback in the trace.
+
+**Expected behaviour.** The guardrail rolls the feature back on the target. From traceprinter's text, each missed cycle is attributed to the threads that ran on the loop's CPU instead of the loop (priority, time), and the trace's rollback markers name the same ledger lines (seq and hash). Elsewhere it is INCONCLUSIVE: there is no kernel trace to read.
+
+**Pass/fail criteria**
+
+- feature protected
+- kernel trace captured
+- misses attributed from the trace
+- the interference process is named as the cause
+- trace markers match the ledger
+- ledger verifies
+
+**Command.** `python3 -m twig bench run T [--target HOST]`
+
+**QNX result:** not run.

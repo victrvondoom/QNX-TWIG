@@ -26,7 +26,6 @@
  * Parameters can be changed while running: twigctl config KEY VALUE.
  */
 #include <twig/twig.h>
-#include <twig/trace.h>
 
 #include <ctype.h>
 #include <errno.h>
@@ -45,6 +44,7 @@
 #include <sys/neutrino.h>
 #include <sys/syspage.h>
 #include <sys/trace.h>
+#include <twig/trace.h>   /* after <sys/trace.h>: TWIG_HAVE_KTRACE */
 #include <time.h>
 #include <unistd.h>
 
@@ -188,22 +188,32 @@ static void ev(const char *fmt, ...)
  * written: its seq and the first 16 hex digits of its h, so a trace event
  * names exactly one ledger line. Only on the rollback paths. TraceEvent()
  * does not block; with no tracelogger running nothing is recorded. */
+#if TWIG_HAVE_KTRACE
 static unsigned long long last_seq(void) { return ev_seq ? (unsigned long long)(ev_seq - 1) : 0ull; }
+#endif
 
 static void trace_rollback(const char *app, const char *key, int64_t from, int64_t to,
                            const char *mode, const twig_window_t *w)
 {
+#if TWIG_HAVE_KTRACE
     char s[TWIG_TRACE_STR_MAX];
     snprintf(s, sizeof s, TWIG_TRACE_FMT_ROLLBACK, app, key, (long long)from, (long long)to, mode,
              w->id, w->gen, last_seq(), ev_prev);
     (void)TraceEvent(_NTO_TRACE_INSERTUSRSTREVENT, TWIG_TRACE_ROLLBACK, s);
+#else
+    (void)app; (void)key; (void)from; (void)to; (void)mode; (void)w;
+#endif
 }
 
 static void trace_applied(const char *app, uint32_t gen, uint64_t latency_us)
 {
+#if TWIG_HAVE_KTRACE
     char s[TWIG_TRACE_STR_MAX];
     snprintf(s, sizeof s, TWIG_TRACE_FMT_APPLIED, app, gen, (unsigned long long)latency_us, last_seq(), ev_prev);
     (void)TraceEvent(_NTO_TRACE_INSERTUSRSTREVENT, TWIG_TRACE_APPLIED, s);
+#else
+    (void)app; (void)gen; (void)latency_us;
+#endif
 }
 
 /* Current (possibly inherited) priority of the handling thread: evidence

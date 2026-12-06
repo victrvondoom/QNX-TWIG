@@ -17,14 +17,15 @@ target/twigd/twigd.c         supervisor: admission, switchback, guardrail, ledge
 target/twigd/evt.c           predictive tail-risk early warning (Gumbel fit + model checks)
 target/twigctl/twigctl.c     on-target CLI (JSON replies carrying {seq, head})
 target/demo/sensorfuse.c     500 Hz radar fusion: ema | kalman | particle (-H calibration)
-target/demo/ecu_thermal.c    simulated vehicle ECU for scenarios A–K; twigload.c interference
+target/demo/ecu_thermal.c    simulated vehicle ECU for scenarios A–K and T; twigload.c interference
 target/bench/twigbench.c     overhead, MsgSend round trip, on-target rollback benchmark
 target/sim/                  Linux emulation of QNX IPC (linux-sim; never QNX evidence)
 target/tests/                C unit tests: SHA-256, histogram, schema, EVT fit
 scripts/evidence.sh          one command: build, deploy, demo, collect, verify, report
 host/twig/gate.py, action.yml, scripts/ci-gate.sh   the CI gate: evidence -> pass/fail, SARIF, JUnit (docs/CI_GATE.md)
 scripts/demo.sh              the three-minute demo, run on the target
-host/twig/bench.py, scenarios.py   TwigBench and scenarios A–K
+host/twig/bench.py, scenarios.py   TwigBench and scenarios A–K, T
+host/twig/kev.py, target/include/twig/trace.h   kernel-trace markers and `twig why` (docs/KERNEL_TRACE.md)
 host/twig_analyze.py         block-level statistics and verdicts
 host/twig/                   verify, report, evt twin, studies, plus the supporting host tools
 host/twig/capsule.py, exchange.py, share.py, assistant.py   TWIG Exchange (docs/EXCHANGE.md)
@@ -117,6 +118,7 @@ host can bypass them.
 | `share.py` | Transports: file, and GitHub Gist over stdlib `urllib` (allowlisted hosts, explicit visibility, read-back verification, `TWIG_GITHUB_TOKEN` only). |
 | `assistant.py` | Deterministic EN/HI/TA dialogue manager for Exchange: read-only intents answer, consequential ones become person-bound, single-use, expiring pending actions. |
 | `gate.py` | CI gate (`twig gate`): re-verifies ledgers and anchors, reads the platform from the ledger, recomputes experiment and scenario verdicts with `twig_analyze` and TwigBench's criteria, applies a JSON policy; exit 0/1/2, SARIF 2.1.0, JUnit, JSON (docs/CI_GATE.md). |
+| `kev.py` | `twig why`: parses traceprinter text of a QNX kernel trace, rebuilds each CPU's run timeline, and attributes every missed cycle (marked by libtwig with a user string event) to the threads that ran instead of the loop; ties twigd's rollback markers to their ledger lines by seq and hash (docs/KERNEL_TRACE.md). Tested on synthetic traces only. |
 | `ledger.py` | The one hash-chain rule, shared by twigd's ledger checks, the journal and `AuditLog` files; `verify`, `contains`. |
 
 ## Supporting capabilities
@@ -176,7 +178,7 @@ approval gate is untouched. High contrast is a token override on
 share runs · 11 gated, reversible rollouts · 12 collaboration conflicts, scopes,
 four-eyes · 13 traces and journal · 14 retries, dead letters, visible failures ·
 15 the earlier host tests still pass. Since then: `test_hardening.py`, `test_bench.py`,
-`test_evt_c.py`, `test_exchange.py`, `test_cast.py`, `test_pages.py`, `test_gate.py`, `test_docs.py` (216 tests in total, TEST_MATRIX.md).
+`test_evt_c.py`, `test_exchange.py`, `test_cast.py`, `test_pages.py`, `test_gate.py`, `test_kev.py`, `test_docs.py` (228 tests in total, TEST_MATRIX.md).
 
 ## Known duplication (not consolidated)
 

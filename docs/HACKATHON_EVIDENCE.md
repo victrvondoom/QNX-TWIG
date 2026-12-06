@@ -107,7 +107,7 @@ simulation.
 | Target code builds with qcc | **verified**: QNX SDP 8.0.6, x86_64 and aarch64le, 0 warnings each |
 | Demo and evidence package (`scripts/evidence.sh`) | **verified on QNX 8.0 virtual machines**, x86_64 (QEMU/KVM) and aarch64le (emulated ARM) (`docs/evidence/qnx/`), not on hardware; also on linux-sim |
 | Scenarios A–K | **QNX 8.0 (VM): 11 PASS, 0 FAIL, 1 INCONCLUSIVE** (K after a re-run); 12/12 PASS on linux-sim |
-| Host tests | 216/216 pass |
+| Host tests | 228/228 pass |
 | One-command scorecard (`scripts/judge.sh`, Docker image) | on QNX 8.0 (VM), x86_64 and emulated aarch64le alike: 15 PASS, 0 FAIL, 0 BLOCKED, browser row skipped; on linux-sim: 15 PASS, 1 BLOCKED (QNX); in Docker the browser row is SKIPPED |
 | TWIG Exchange (capsules, trust lifecycle, assistant) | verified on host; Gist transport mock-tested only |
 | CI | GitHub Actions: build matrix, sanitizers, pytest, non-gating TwigBench |

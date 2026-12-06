@@ -9,7 +9,6 @@
  * (one TraceEvent() user string event for the QNX kernel trace, twig/trace.h).
  */
 #include <twig/twig.h>
-#include <twig/trace.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -24,6 +23,7 @@
 #include <sys/neutrino.h>
 #include <sys/syspage.h>
 #include <sys/trace.h>
+#include <twig/trace.h>   /* after <sys/trace.h>: TWIG_HAVE_KTRACE */
 #include <time.h>
 #include <unistd.h>
 
@@ -38,8 +38,10 @@ static uint64_t stale_ns(const twig_table_t *tab)
 
 /* The marker codes must be QNX user event codes. The range comes from the
  * SDP's own <sys/trace.h> (its values are not stated in the QNX docs). */
+#if TWIG_HAVE_KTRACE
 _Static_assert(TWIG_TRACE_FIRST >= _NTO_TRACE_USERFIRST && TWIG_TRACE_LAST <= _NTO_TRACE_USERLAST,
                "twig trace event codes must be in the QNX user event range");
+#endif
 
 struct twig {
     int                 coid;
@@ -230,10 +232,14 @@ static void publish(twig_t *t, int code)
  * its result is ignored: with no tracelogger running nothing is recorded. */
 static void trace_miss(const twig_t *t, uint64_t ns)
 {
+#if TWIG_HAVE_KTRACE
     char s[TWIG_TRACE_STR_MAX];
     snprintf(s, sizeof s, TWIG_TRACE_FMT_MISS, t->app, t->next_id, t->w.cycles, t->w.gen,
              (unsigned long long)ns, (unsigned long long)t->budget_ns, current_priority());
     (void)TraceEvent(_NTO_TRACE_INSERTUSRSTREVENT, TWIG_TRACE_MISS, s);
+#else
+    (void)t; (void)ns;
+#endif
 }
 
 /* ------------------------------------------------------------ per-cycle -- */

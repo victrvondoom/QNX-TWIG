@@ -32,8 +32,12 @@ which is IPC). The explanation is tied to the ledger line by `seq` and hash.
    `snprintf` and one non-blocking kernel call per missed cycle until the
    guardrail rolls it back.) The codes are checked against the SDP's own
    `_NTO_TRACE_USERFIRST`/`_NTO_TRACE_USERLAST` with a `_Static_assert` in
-   `libtwig/twig.c`, because the docs do not state those values.
-   `target/tests/unit_test.c` checks the exact strings.
+   `libtwig/twig.c`, because the docs do not state those values. If the
+   SDP's `<sys/trace.h>` lacks `_NTO_TRACE_INSERTUSRSTREVENT` or the range
+   names, the markers compile away (`TWIG_HAVE_KTRACE` 0) rather than break
+   the build, so the verified QNX demo cannot be lost to this feature; scenario
+   T then reports that no markers were found. Both builds are checked on
+   linux-sim. `target/tests/unit_test.c` checks the exact strings.
 
 2. **Capture (scenario T, `host/twig/scenarios.py`).** On QNX the script
    starts `tracelogger` in the background, runs `ecu_thermal` with the MPC

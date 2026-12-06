@@ -49,6 +49,16 @@
 
 #define TWIG_TRACE_STR_MAX   256
 
+/* The markers are compiled in only when <sys/trace.h> provides the names they
+ * need. If an SDP lacks one, the markers compile away (TWIG_HAVE_KTRACE 0)
+ * instead of breaking the target build: TWIG then runs exactly as before,
+ * without kernel-trace markers. Include <sys/trace.h> before this test. */
+#if defined(_NTO_TRACE_INSERTUSRSTREVENT) && defined(_NTO_TRACE_USERFIRST) && defined(_NTO_TRACE_USERLAST)
+#define TWIG_HAVE_KTRACE 1
+#else
+#define TWIG_HAVE_KTRACE 0
+#endif
+
 /* Emitted by the real-time thread itself, right after twig_cycle_end()
  * measured the overrun, so the trace's current thread on that CPU is the
  * loop. The missed cycle ran over [t - dur_ns, t] (t = this event's time,

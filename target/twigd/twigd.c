@@ -1146,13 +1146,13 @@ int main(int argc, char **argv)
         if (msg.hdr.type > _IO_BASE && msg.hdr.type <= _IO_MAX) { MsgError(rcvid, ENOSYS); continue; }
         switch (msg.hdr.type) {
         case TWIG_MSG_REGISTER:
-            if (info.msglen < sizeof msg.reg) { MsgError(rcvid, EBADMSG); break; }
+            if (info.msglen < (ssize_t)sizeof msg.reg) { MsgError(rcvid, EBADMSG); break; }
             do_register(rcvid, &msg.reg, &info);
             break;
         case TWIG_MSG_SET: case TWIG_MSG_VALIDATE: case TWIG_MSG_START:
         case TWIG_MSG_ABORT: case TWIG_MSG_CLEAR: case TWIG_MSG_STATUS:
         case TWIG_MSG_CONFIG:
-            if (info.msglen < sizeof msg.cmd) { MsgError(rcvid, EBADMSG); break; }
+            if (info.msglen < (ssize_t)sizeof msg.cmd) { MsgError(rcvid, EBADMSG); break; }
             do_command(rcvid, &msg.cmd, &info);
             break;
         default:

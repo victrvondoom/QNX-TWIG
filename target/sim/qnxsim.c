@@ -232,9 +232,9 @@ rcvid_t MsgReceive(int chid, void *msg, size_t bytes, struct _msg_info *info)
                     info->chid = chid;
                     info->scoid = SCOID_BASE + i;
                     info->priority = (int16_t)f.a;
-                    info->msglen = m;
-                    info->srcmsglen = len;
-                    info->dstmsglen = (size_t)f.b;
+                    info->msglen = (ssize_t)m;
+                    info->srcmsglen = (ssize_t)len;
+                    info->dstmsglen = (ssize_t)f.b;
                 }
                 return SCOID_BASE + i;
             }

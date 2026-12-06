@@ -62,9 +62,9 @@ struct _msg_info {
     int32_t  coid;
     int16_t  priority;
     int16_t  flags;
-    size_t   msglen;
-    size_t   srcmsglen;
-    size_t   dstmsglen;
+    ssize_t  msglen;      /* signed, as QNX's _Ssize64t: the -Wsign-compare */
+    ssize_t  srcmsglen;   /* qcc reports in twigd shows up on the sim too  */
+    ssize_t  dstmsglen;
 };
 
 /* QNX: ConnectClientInfo() fills the sender's credentials for a scoid. The

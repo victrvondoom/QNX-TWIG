@@ -1,0 +1,14 @@
+make: Entering directory '$HOME/QNX-TWIG/target'
+mkdir -p build/aarch64le
+qcc -Vgcc_ntoaarch64le -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -c -o build/aarch64le/libtwig.o libtwig/twig.c
+rm -f build/aarch64le/libtwig.a
+qcc -Vgcc_ntoaarch64le -A build/aarch64le/libtwig.a build/aarch64le/libtwig.o
+$HOME/qnx800/host/linux/x86_64/usr/bin/aarch64-unknown-nto-qnx8.0.0-ar: creating build/aarch64le/libtwig.a
+qcc -Vgcc_ntoaarch64le -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/aarch64le/twigd twigd/twigd.c twigd/evt.c twigd/sha256.c build/aarch64le/libtwig.a -lm 
+qcc -Vgcc_ntoaarch64le -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/aarch64le/twigctl twigctl/twigctl.c build/aarch64le/libtwig.a 
+qcc -Vgcc_ntoaarch64le -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/aarch64le/sensorfuse demo/sensorfuse.c build/aarch64le/libtwig.a -lm 
+qcc -Vgcc_ntoaarch64le -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/aarch64le/ecu_thermal demo/ecu_thermal.c build/aarch64le/libtwig.a -lm 
+qcc -Vgcc_ntoaarch64le -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/aarch64le/twigload demo/twigload.c build/aarch64le/libtwig.a 
+qcc -Vgcc_ntoaarch64le -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/aarch64le/twigbench bench/twigbench.c build/aarch64le/libtwig.a 
+qcc -Vgcc_ntoaarch64le -Iinclude -D_QNX_SOURCE -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes  -o build/aarch64le/evt_test tests/evt_test.c twigd/evt.c -lm
+make: Leaving directory '$HOME/QNX-TWIG/target'

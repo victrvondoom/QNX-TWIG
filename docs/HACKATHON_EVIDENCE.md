@@ -104,10 +104,10 @@ simulation.
 | Area | Status |
 |---|---|
 | Target code builds and passes its tests (linux-sim, gcc and clang, ASan/UBSan) | verified on host |
-| Target code builds with qcc | **verified**: QNX SDP 8.0.6, x86_64, 0 warnings; aarch64 not built |
-| Demo and evidence package (`scripts/evidence.sh`) | **verified on QNX 8.0 in a QEMU/KVM virtual machine** (`docs/evidence/qnx/`), not on hardware; also on linux-sim |
+| Target code builds with qcc | **verified**: QNX SDP 8.0.6, x86_64 and aarch64le, 0 warnings each |
+| Demo and evidence package (`scripts/evidence.sh`) | **verified on QNX 8.0 virtual machines**, x86_64 (QEMU/KVM) and aarch64le (emulated ARM) (`docs/evidence/qnx/`), not on hardware; also on linux-sim |
 | Scenarios A–K | **QNX 8.0 (VM): 11 PASS, 0 FAIL, 1 INCONCLUSIVE** (K after a re-run); 12/12 PASS on linux-sim |
 | Host tests | 206/206 pass |
-| One-command scorecard (`scripts/judge.sh`, Docker image) | on QNX 8.0 (VM): 15 PASS, 0 FAIL, 0 BLOCKED, browser row skipped; on linux-sim: 15 PASS, 1 BLOCKED (QNX); in Docker the browser row is SKIPPED |
+| One-command scorecard (`scripts/judge.sh`, Docker image) | on QNX 8.0 (VM), x86_64 and emulated aarch64le alike: 15 PASS, 0 FAIL, 0 BLOCKED, browser row skipped; on linux-sim: 15 PASS, 1 BLOCKED (QNX); in Docker the browser row is SKIPPED |
 | TWIG Exchange (capsules, trust lifecycle, assistant) | verified on host; Gist transport mock-tested only |
 | CI | GitHub Actions: build matrix, sanitizers, pytest, non-gating TwigBench |

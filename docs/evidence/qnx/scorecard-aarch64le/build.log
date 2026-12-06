@@ -1,0 +1,16 @@
+$ make -C target PLATFORM=linux-sim -j12
+
+make: Entering directory '$HOME/QNX-TWIG/target'
+mkdir -p build/linux-sim
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread -c -o build/linux-sim/libtwig.o libtwig/twig.c
+cc -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread -c -o build/linux-sim/qnxsim.o sim/qnxsim.c
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread  -o build/linux-sim/evt_test tests/evt_test.c twigd/evt.c -lm
+rm -f build/linux-sim/libtwig.a
+ar rcs build/linux-sim/libtwig.a build/linux-sim/libtwig.o build/linux-sim/qnxsim.o
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread  -o build/linux-sim/twigd twigd/twigd.c twigd/evt.c twigd/sha256.c build/linux-sim/libtwig.a -lm -pthread -lrt
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread  -o build/linux-sim/twigctl twigctl/twigctl.c build/linux-sim/libtwig.a -pthread -lrt
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread  -o build/linux-sim/sensorfuse demo/sensorfuse.c build/linux-sim/libtwig.a -lm -pthread -lrt
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread  -o build/linux-sim/ecu_thermal demo/ecu_thermal.c build/linux-sim/libtwig.a -lm -pthread -lrt
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread  -o build/linux-sim/twigload demo/twigload.c build/linux-sim/libtwig.a -pthread -lrt
+cc -Iinclude -Isim/include -D_GNU_SOURCE -DTWIG_LINUX_SIM=1 -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter -Wformat=2 -Wstrict-prototypes -Werror -pthread  -o build/linux-sim/twigbench bench/twigbench.c build/linux-sim/libtwig.a -pthread -lrt
+make: Leaving directory '$HOME/QNX-TWIG/target'

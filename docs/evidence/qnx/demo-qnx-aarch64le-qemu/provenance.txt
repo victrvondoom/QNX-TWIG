@@ -1,0 +1,12 @@
+platform=qnx
+run_id=qnx-20261206-141340
+target=root@172.31.1.2
+arch=aarch64le
+git_commit=5fb819ab17521c170ce45957135b7c4a8a2ef80d
+git_dirty_files=0
+build_command=make -C target ARCH=aarch64le
+compiler=qcc 12.2.0,gcc_ntoaarch64le
+sha256_twigd=527c098f6715e0691caffc86eb31b3c35a55ee63a9096116bf123eeca32d3c79
+sha256_twigctl=107a4495bcfe0a625d4ae22964140eeefd52979b14f5630db595533a84b7a95b
+sha256_sensorfuse=27768dd2a5f6f5104e0802e90137d9a1c6d844f2e8aa104cd9163839991c823f
+sha256_twigbench=53766f006ec3c818a4e30185c4d9305891638a09b37bcd3bc5ed08031e7ccde4

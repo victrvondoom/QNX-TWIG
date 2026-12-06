@@ -1,0 +1,30 @@
+$ bash scripts/exchange-demo.sh
+
+
+[1m1. alice: preview exactly what would be shared[0m
+  SIMULATION: the Linux emulation of QNX IPC (target/sim), not QNX
+  51 of 5220 ledger lines disclosed; raw telemetry not included
+
+[1m2. alice: create the capsule (one JSON file; nothing is sent anywhere)[0m
+  tc1-97e721ab14af2886281ec2ff  ->  /tmp/tmp.WctIhdRKyJ/kalman.twig-capsule.json
+
+[1m3. anyone: verify it without importing (digest, hash chain, verdict recomputed from the evidence)[0m
+  ok=True  integrity=ok  chain=verified  recomputed=match  ran on=linux_sim
+
+[1m4. bob: import it on his own installation, then ask what it says[0m
+  state: IMPORTED
+  ema versus kalman for flag 'filter' on sensorfuse (period 2000 µs, budget 1500 µs). 10 paired 
+  blocks: metric change -50.0 %, p = 0.0043, always-valid p = 0.00489. Verdict: SHIP_TREATMENT. 
+  Platform per the ledger: SIMULATION: the Linux emulation of QNX IPC (target/sim), not QNX. Trust 
+  here: imported. This is someone else's result: it is not local evidence until you reproduce it.
+
+[1m5. three forgeries, all refused[0m
+  REFUSED (verdict edited): integrity digest does not match the content: the capsule was modified after it was sealed
+  REFUSED (verdict edited AND digest resealed): statistical_result.verdict disagrees with a recomputation from the evidence (claimed KEEP_CONTROL, recomputed SHIP_TREATMENT)
+  REFUSED (simulation relabelled as QNX): capsule says source 'qnx_target' but its ledger says 'linux_sim'
+
+[1mNext: reproduce it in the console (bob's installation, one simulated target)[0m
+  cd host
+  TWIG_HOME=/tmp/tmp.WctIhdRKyJ/bob python3 -m twig user add bob --role approver     # prints a sign-in token
+  TWIG_HOME=/tmp/tmp.WctIhdRKyJ/bob python3 -m twig serve --sim 1                    # http://127.0.0.1:8765 -> Exchange
+  Open the received capsule -> Check compatibility -> Reproduce: the run waits for an approver.

@@ -10,12 +10,12 @@ emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
 | Target C, EVT fit | Gumbel fit, runs test, r1, PWM ξ, model status on 5 golden series (`target/tests/evt_test.c`) | Linux | same | pass |
 | Target C, memory safety | both of the above under ASan and UBSan | Linux | `make -C target PLATFORM=linux-sim SAN=1 OUT=build/linux-sim-san check` | pass |
 | Target C, compile hygiene | `-Wall -Wextra -Wshadow -Wformat=2 -Werror`, printf attributes, gcc and clang | Linux | CI matrix | clean |
-| Target C, **QNX build** | `qcc` for x86_64 and aarch64le | QNX SDP 8.0 host | `make -C target ARCH=x86_64` | **pass** for x86_64 (SDP 8.0.6, 0 warnings, `docs/evidence/qnx/`); aarch64le not built |
+| Target C, **QNX build** | `qcc` for x86_64 and aarch64le | QNX SDP 8.0 host | `make -C target ARCH=x86_64` | **pass** for x86_64 and aarch64le (SDP 8.0.6, 0 warnings each, `docs/evidence/qnx/`) |
 | C ↔ Python twin | the C fit and `host/twig/evt.py` agree on every golden series | Linux | `pytest host/tests/test_evt_c.py` | pass |
 | Scenarios A–K, end to end | twigd, twigctl, ecu_thermal and twigload processes; criteria read the ledger | linux-sim | `cd host && python3 -m twig bench run all --platform linux-sim` | **12/12 PASS** (`docs/evidence/sim/twigbench-linux-sim/`) |
 | Scenarios A–K, **on QNX** | same scripts, run on the target over ssh | QNX 8.0 | `... bench run all --target root@<ip>` | QNX 8.0 in a VM: **11 PASS, 1 INCONCLUSIVE** (E: heavy tail inside the miss budget; K passed on a re-run after its QNX fix), `docs/evidence/qnx/twigbench-qnx-x86_64-qemu/` and `...-K-rerun/` |
 | Demo and evidence package | `scripts/evidence.sh`: build, twigbench, EMA vs Kalman A/B, calibrated particle-filter overrun, on-target rollback, latch refusal, ledger verify plus anchor, report | linux-sim | `scripts/evidence.sh` | pass (`docs/evidence/sim/demo-linux-sim/`) |
-| Demo, **on QNX** | the same, over ssh | QNX 8.0 (QEMU/KVM virtual machine) | `TARGET=root@<ip> scripts/evidence.sh` | **pass** (`docs/evidence/qnx/`): guardrail rejection and latch, `handler_prio` 50, ledger verified; not run on hardware |
+| Demo, **on QNX** | the same, over ssh | QNX 8.0 virtual machines: x86_64 (QEMU/KVM) and aarch64le (QEMU, emulated ARM) | `TARGET=root@<ip> scripts/evidence.sh` | **pass** on both (`docs/evidence/qnx/`): guardrail rejection and latch, `handler_prio` 50, ledger verified; not run on hardware |
 | Scenario A in the test suite | full pipeline smoke test (build output → run → judge) | linux-sim | `pytest host/tests/test_bench.py` | pass |
 | Scenario definitions | every script parses (`sh -n`); judge verdict logic; anchor and tamper detection on synthetic ledgers | Linux | `pytest host/tests/test_bench.py` | pass |
 | Guardrail decision rules | Monte-Carlo with ground truth: 7 scenarios × 400 runs × 300 windows; k = 1, k = 2, deterministic only | Linux | `python3 -m twig.evt_study ...` (STATISTICAL_VALIDATION.md) | reproduced byte-identical |
@@ -54,7 +54,8 @@ programs and 12 scenarios.
   priority inheritance (`handler_prio` 50), `ClockCycles()` timing and the
   on-target guardrail. Scenarios A–K also ran there (11 PASS, 1
   INCONCLUSIVE), including `ConnectClientInfo()` refusing another uid (K).
-  Nothing has run on QNX hardware
+  The demo also ran on an aarch64le QNX VM whose ARM CPU is emulated, so
+  its timings say nothing about ARM hardware. Nothing has run on QNX hardware
   (QNX_TARGET_VERIFICATION.md).
 - Scenario timing in linux-sim depends on the host. On shared CI runners,
   isolated deadline misses from preemption occur, so the CI TwigBench job is

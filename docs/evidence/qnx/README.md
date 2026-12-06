@@ -20,6 +20,8 @@ from commit `321e461` with 0 modified files (`provenance.txt`).
 | [`demo-qnx-x86_64-qemu/`](demo-qnx-x86_64-qemu/) | the evidence package `scripts/evidence.sh` fetched back from the QNX target, unchanged except as noted below |
 | [`twigbench-qnx-x86_64-qemu/`](twigbench-qnx-x86_64-qemu/) | scenarios A–K on the same VM: **10 PASS, 0 FAIL, 2 INCONCLUSIVE** (E: heavy tail stayed inside the miss budget; K: could not switch uid) |
 | [`twigbench-qnx-x86_64-qemu-K-rerun/`](twigbench-qnx-x86_64-qemu-K-rerun/) | scenario K re-run after its QNX fix: **PASS** (another uid's commands refused, as reported by `ConnectClientInfo()`) |
+| [`demo-qnx-aarch64le-qemu/`](demo-qnx-aarch64le-qemu/) | **the same demo built for ARM** (`qcc` `gcc_ntoaarch64le`, 0 warnings) and run on QNX 8.0 aarch64le in QEMU's `virt` board with an **emulated** Cortex-A57: all checks pass, `handler_prio` 50 on all 52 rollbacks. Emulated CPU, so its timings mean nothing for hardware |
+| [`scorecard-aarch64le/`](scorecard-aarch64le/) | the scorecard for the ARM run: **15 PASS, 0 FAIL, 1 SKIPPED (browser), 0 BLOCKED** |
 | [`scorecard/`](scorecard/) | `scripts/judge.sh`'s scorecard for that run (**15 PASS, 0 FAIL, 1 SKIPPED (browser, by `--no-browser`), 0 BLOCKED**) and its logs |
 
 ## What only QNX could show, and what it shows
@@ -47,7 +49,7 @@ from commit `321e461` with 0 modified files (`provenance.txt`).
 
 - **Hardware.** No board was used; a Raspberry Pi or other target is the next step.
 - **Scenarios A–K** were run separately: see [`twigbench-qnx-x86_64-qemu/`](twigbench-qnx-x86_64-qemu/).
-- **aarch64**: only x86_64 was built and run.
+- **aarch64**: built and run later the same day on an emulated ARM VM: see [`demo-qnx-aarch64le-qemu/`](demo-qnx-aarch64le-qemu/).
 - **A/A calibration** runs were not part of this package.
 
 ## Redaction

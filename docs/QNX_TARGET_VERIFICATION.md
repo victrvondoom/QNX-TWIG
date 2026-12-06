@@ -3,7 +3,9 @@
 **Status: steps 1–4 done on a QNX 8.0 virtual machine; no hardware.** On 2026-12-06 the target code was built with `qcc` (SDP 8.0.6,
 x86_64, 0 warnings) and the demo ran on QNX 8.0 in a QEMU/KVM virtual machine.
 Every check in step 3 passed, and scenarios A–K (step 4) gave 11 PASS,
-0 FAIL, 1 INCONCLUSIVE (K after a re-run). The evidence is committed in
+0 FAIL, 1 INCONCLUSIVE (K after a re-run). The same day the code was built for
+aarch64le (0 warnings) and the demo passed every step-3 check on an emulated
+ARM QNX VM. The evidence is committed in
 [`docs/evidence/qnx/`](evidence/qnx/) and logged in section 7. Nothing has run
 on a hardware board.
 Every other target-side result comes from the Linux simulation build and is
@@ -49,6 +51,16 @@ compiled as written. Record any further change as a finding.
 
   ```bash
   ifconfig vtnet0 172.31.1.2 netmask 255.255.255.0
+  ```
+- **QEMU/aarch64le (emulated ARM)**: the same with `--arch=aarch64le`. It
+  needs two more SDP packages from the QNX Software Center:
+  `com.qnx.qnx800.target.qemuvirt` (for `startup-qemu-virt`) and
+  `com.qnx.qnx800.target.driver.virtio.devb` (for `devb-virtio`; without it
+  the image boots but cannot mount `/dev/hd0`). The ARM CPU is emulated, so
+  this shows the ARM build working on QNX, not ARM timings.
+
+  ```bash
+  mkdir -p ~/qnxvm-arm && cd ~/qnxvm-arm && mkqnximage --type=qemu --arch=aarch64le --ssh-ident=$HOME/.ssh/id_ed25519.pub --run
   ```
 - **Raspberry Pi 4**: use the QNX Everywhere image with ssh enabled.
 
@@ -134,3 +146,4 @@ TARGET=root@<ip> ARCH=x86_64 scripts/target-run.sh
 | Date | Target | SDP | Build | Scenarios | Evidence |
 |---|---|---|---|---|---|
 | 2026-12-06 | QNX 8.0.0 (`2026/10/30` build), x86_64, QEMU/KVM virtual machine made with `mkqnximage`, 2 vCPUs, 1 GB; host WSL2 on Windows, AMD CPU at 3.41 GHz | 8.0.6 (qcc `gcc_ntox86_64` 12.2.0) | pass, 0 warnings, after fixes Q1 and Q2 (commit `321e461`) | demo: all step-3 checks pass (`handler_prio` 50 on all 52 rollbacks; `guard-pf` REJECT_TREATMENT_GUARDRAIL and latched; ledger ok and anchored); scorecard 15 PASS, 0 FAIL, 0 BLOCKED. Scenarios A–K (commit `a017b5e`): 10 PASS, 0 FAIL, 2 INCONCLUSIVE (E: 1 miss in 64 windows, inside the budget; K: no uid switch on QNX). K re-run after the fix (commit `d03a994`): PASS, another uid refused (`last_uid` 65534). Scenario H: `handler_prio` 40 = the ECU's priority | [`docs/evidence/qnx/`](evidence/qnx/) |
+| 2026-12-06 | QNX 8.0.0 (`2026/10/30` build), **aarch64le**, QEMU `virt` board with an emulated Cortex-A57 (TCG, no KVM) made with `mkqnximage --arch=aarch64le`, 2 CPUs, 1 GB; same host | 8.0.6 (qcc `gcc_ntoaarch64le` 12.2.0) | pass, 0 warnings, no changes (commit `5fb819a`) | demo: all step-3 checks pass (`handler_prio` 50 on all 52 rollbacks; `guard-pf` REJECT_TREATMENT_GUARDRAIL and latched; ledger ok and anchored, 1 362 events); scorecard 15 PASS, 0 FAIL, 0 BLOCKED. Emulated CPU: timings not meaningful. Scenarios not run on this VM | [`docs/evidence/qnx/demo-qnx-aarch64le-qemu/`](evidence/qnx/demo-qnx-aarch64le-qemu/) |

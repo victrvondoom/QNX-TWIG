@@ -67,7 +67,7 @@ docs/evidence/sim/           committed SIMULATION evidence
 
 | `PLATFORM` | Build | Purpose |
 |---|---|---|
-| `qnx` (default) | `qcc -Vgcc_nto$(ARCH)` | the product. Built with SDP 8.0.6 for x86_64 and run on QNX 8.0 in a virtual machine (`docs/evidence/qnx/`); aarch64le not yet built. |
+| `qnx` (default) | `qcc -Vgcc_nto$(ARCH)` | the product. Built with SDP 8.0.6 for x86_64 and aarch64le and run on QNX 8.0 virtual machines (`docs/evidence/qnx/`); the aarch64le one is emulated, not hardware. |
 | `linux-sim` | gcc/clang + `target/sim/qnxsim.c` | development, CI and scenario logic tests. Emulates name_attach/MsgSend/MsgReceive/MsgReply/MsgError/pulses/disconnect/timer pulses/ConnectClientInfo with AF_UNIX SOCK_SEQPACKET sockets. No priority inheritance, Linux scheduling, `CLOCK_MONOTONIC` for `ClockCycles()`. Every event says `platform: "linux-sim"`. |
 
 The same source files build for both. The simulation is reached only through

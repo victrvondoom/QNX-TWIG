@@ -1,0 +1,147 @@
+{
+ "meta": {
+  "when": "2026-12-06 14:14 UTC",
+  "commit": "5fb819a",
+  "dirty": false,
+  "host": "Linux x86_64",
+  "python": "3.12.3",
+  "seconds": 87,
+  "in_docker": false,
+  "counts": {
+   "PASS": 15,
+   "FAIL": 0,
+   "SKIPPED": 1,
+   "BLOCKED": 0
+  }
+ },
+ "rows": [
+  {
+   "group": "target",
+   "claim": "Target builds with -Werror (twigd, twigctl, sensorfuse, twigbench)",
+   "status": "PASS",
+   "detail": "clean build in 1s, exit 0, 0 warnings",
+   "evidence": "results/judge/build.log",
+   "how": ""
+  },
+  {
+   "group": "target",
+   "claim": "C unit tests and EVT golden vectors pass",
+   "status": "PASS",
+   "detail": "exit 0: EVT golden vectors 5 cases, fails 0; unit_test ok, fails 0",
+   "evidence": "results/judge/ctests.log",
+   "how": ""
+  },
+  {
+   "group": "host",
+   "claim": "Host test suite passes (agents, gateway, workflow, exchange, pages)",
+   "status": "PASS",
+   "detail": "55s: 206 passed in 51.57s",
+   "evidence": "results/judge/pytest.log",
+   "how": ""
+  },
+  {
+   "group": "evidence",
+   "claim": "Evidence package is produced (qnx)",
+   "status": "PASS",
+   "detail": "28s -> results/evidence-qnx-20261206-141340",
+   "evidence": "results/evidence-qnx-20261206-141340",
+   "how": ""
+  },
+  {
+   "group": "ledger",
+   "claim": "The target's ledger is an intact hash chain, ending at the head twigd reported",
+   "status": "PASS",
+   "detail": "1362 events, 1 chain, anchored=True, head 8b58eaa84aefd2ce\u2026",
+   "evidence": "results/evidence-qnx-20261206-141340/ledger.json",
+   "how": ""
+  },
+  {
+   "group": "ledger",
+   "claim": "Re-verified here, independently of the demo",
+   "status": "PASS",
+   "detail": "twig.ledger.verify: ok=True, 1362 events, head matches",
+   "evidence": "results/evidence-qnx-20261206-141340/events.jsonl",
+   "how": ""
+  },
+  {
+   "group": "ledger",
+   "claim": "Editing one number in the ledger is detected",
+   "status": "PASS",
+   "detail": "line 682: t 381764754640 -> 381764754641: verify ok=False (hash mismatch: line edited, inserted, reordered, or a predecessor removed)",
+   "evidence": "results/judge/tampered-events.jsonl",
+   "how": ""
+  },
+  {
+   "group": "guardrail",
+   "claim": "On-target rollback: the guardrail puts the safe variant back every time",
+   "status": "PASS",
+   "detail": "50/50 rollbacks succeeded, 0 failed",
+   "evidence": "results/evidence-qnx-20261206-141340/twigbench.json",
+   "how": ""
+  },
+  {
+   "group": "guardrail",
+   "claim": "A treatment that blows the deadline is rejected by the guardrail, not by an agent",
+   "status": "PASS",
+   "detail": "guard-pf verdict: REJECT_TREATMENT_GUARDRAIL",
+   "evidence": "results/evidence-qnx-20261206-141340/report.md",
+   "how": ""
+  },
+  {
+   "group": "guardrail",
+   "claim": "The tripped treatment stays latched: the target refuses to run it again",
+   "status": "PASS",
+   "detail": "twigctl answered ok=False: treatment previously tripped the guardrail (twigctl clear filter)",
+   "evidence": "results/evidence-qnx-20261206-141340/console.txt",
+   "how": ""
+  },
+  {
+   "group": "statistics",
+   "claim": "Paired switchback blocks give a verdict from the ledger",
+   "status": "PASS",
+   "detail": "ab-kalman verdict: BETTER_BUT_LATENCY_UNPROVEN (better metric, but its p99 latency is not proven within the margin: not shipped)",
+   "evidence": "results/evidence-qnx-20261206-141340/report.md",
+   "how": ""
+  },
+  {
+   "group": "honesty",
+   "claim": "The package says where it ran",
+   "status": "PASS",
+   "detail": "provenance.txt: platform=qnx",
+   "evidence": "results/evidence-qnx-20261206-141340/provenance.txt",
+   "how": ""
+  },
+  {
+   "group": "exchange",
+   "claim": "A capsule verifies anywhere: digest, hash chain, verdict recomputed from its evidence",
+   "status": "PASS",
+   "detail": "1s, exit 0",
+   "evidence": "results/judge/exchange.log",
+   "how": ""
+  },
+  {
+   "group": "exchange",
+   "claim": "Forgeries are refused: edited verdict, resealed digest, simulation relabelled as QNX",
+   "status": "PASS",
+   "detail": "3/3 refused: verdict edited; verdict edited AND digest resealed; simulation relabelled as QNX",
+   "evidence": "results/judge/exchange.log",
+   "how": ""
+  },
+  {
+   "group": "browser",
+   "claim": "Landing, sign-in gate, approvals, Cast, Exchange in a browser",
+   "status": "SKIPPED",
+   "detail": "--no-browser",
+   "evidence": "",
+   "how": "install node and playwright (npm i playwright && npx playwright install chromium), then rerun"
+  },
+  {
+   "group": "qnx",
+   "claim": "The same demo, built with qcc, runs on a QNX 8.0 target",
+   "status": "PASS",
+   "detail": "the evidence package above came from the target (platform=qnx)",
+   "evidence": "results/evidence-qnx-20261206-141340",
+   "how": ""
+  }
+ ]
+}

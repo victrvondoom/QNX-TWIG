@@ -18,9 +18,23 @@ TARGET=root@<ip> ARCH=x86_64 scripts/evidence.sh
 
 You can also run the steps of `demo.sh` by hand on the target.
 
+## Recording checklist (QNX virtual machine on a Windows PC)
+
+This is the setup that produced the committed QNX evidence
+([codelab step 0](codelab.md#0-get-a-qnx-80-target-in-15-minutes-no-board-needed)).
+
+1. Boot the x86_64 VM (KVM, so the timings are sensible) and set its address
+   on the QNX console: `ifconfig vtnet0 172.31.1.2 netmask 255.255.255.0`.
+2. Open three windows side by side: the QNX console, an ssh session to the
+   target for the watch pane, and the Ubuntu host for `scripts/evidence.sh`.
+3. Say once, on screen or aloud: "QNX 8.0 in a virtual machine, not a hardware
+   board". The video must not suggest a board.
+4. Keep it under 3 minutes and upload it to YouTube as public or unlisted,
+   as the Devpost rules require.
+
 | Time | Screen | Say |
 |---|---|---|
-| 0:00–0:15 | `uname -a` and `pidin info` on the target | "QNX-Twig measures competing configurations inside a live real-time workload, and rejects any change that threatens its timing. Everything here runs on QNX 8.0." |
+| 0:00–0:15 | `uname -a` and `pidin info` on the target | "A new algorithm is pushed into a running real-time loop on QNX 8.0. It will blow its deadline. Watch the QNX target take it back out by itself, and prove it." |
 | 0:15–0:40 | Step 1: twigd starts, then `sensorfuse -p 50 -P 2000 -b 1500`, `twigctl clients`, `twigctl flags`, and the twigbench summary | "This is a 500 Hz SCHED_FIFO radar-fusion loop with a 1.5 ms budget. It declares its own flags and safe values. twigd is a single-threaded MsgReceive server, found with name_attach. The safe-point check costs this much per cycle: here are twigbench's numbers on this board." |
 | 0:40–1:20 | Step 2: `twigctl start filter ema kalman id=ab-kalman blocks=20 block_ms=500 washout=50`, with the watch pane showing the block switches | "EMA against Kalman, in randomised paired switchback blocks. A QNX timer pulse drives the block boundaries, and a flag only changes between two cycles." Then show the `ab-kalman` row of `report.md`: "The tracking error, the p-value, the always-valid p-value, and p99 latency for both arms. The verdict comes from statistics, not from a person." |
 | 1:20–1:50 | Step 3: `sensorfuse -b 1500 -H 200` prints a particle count; `twigctl set pf_particles N`; `twigctl start filter ema particle id=guard-pf ...` | "A particle filter, sized on this board to need twice the cycle budget. From now on the script sends no command." |

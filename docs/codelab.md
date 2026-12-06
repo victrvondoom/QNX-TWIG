@@ -1,20 +1,67 @@
 # Codelab: add live, guarded A/B experiments to a QNX 8.0 control loop
 
-**Time:** about 30 minutes. **You need:** QNX SDP 8.0 (free non-commercial licence),
-a QNX 8.0 target (QEMU image made with `mkqnximage`, or a Raspberry Pi), and
-ssh access to it. **You will build:** a 500 Hz loop whose filter you can switch
+**Time:** about 30 minutes, plus 15 for a QNX virtual machine if you have no
+board. **You need:** QNX SDP 8.0 (free non-commercial licence), a QNX 8.0
+target (a QEMU image made with `mkqnximage`, as in step 0, or a Raspberry Pi),
+and ssh access to it. **You will build:** a 500 Hz loop whose filter you can switch
 live, A/B test with valid statistics, and that rolls itself back when a
 variant overruns its deadline.
 
-**Grounding.** Every step is meant to be run on QNX. The project has not
-yet been run on QNX (README, "Evidence status"). Where this codelab shows
-output, it comes from the Linux simulation rehearsal in
-`docs/evidence/sim/demo-linux-sim/` and is marked **SIMULATION**. Replace it
-with your QNX output when you have it.
+**Grounding.** Every step runs on QNX. The outputs quoted below come from
+real runs on QNX 8.0 virtual machines, x86_64 under QEMU/KVM and aarch64le
+under QEMU (emulated ARM), committed in [`evidence/qnx/`](evidence/qnx/) and
+marked **QNX VM**. A virtual machine is a real QNX system but not hardware, so
+your timings will differ. Outputs from the Linux simulation are marked
+**SIMULATION**.
+
+## 0. Get a QNX 8.0 target in 15 minutes (no board needed)
+
+These are the steps that produced the committed QNX evidence, on Ubuntu 24.04
+under WSL2 on Windows. Any Linux host with SDP 8.0 works the same way.
+
+1. Install SDP 8.0 with the QNX Software Center. For an ARM virtual machine,
+   also install `com.qnx.qnx800.target.qemuvirt` (it provides
+   `startup-qemu-virt`) and `com.qnx.qnx800.target.driver.virtio.devb`
+   (it provides `devb-virtio`; without it the image boots but cannot mount its
+   disk). In the Software Center, filter the **Available** tab by
+   `Virtualization Drivers` to find the second one.
+2. Install QEMU on the host:
+
+   ```bash
+   sudo apt install -y qemu-system-x86 qemu-system-arm qemu-utils bridge-utils net-tools
+   ```
+
+3. Build and boot the image. x86_64 uses KVM when `/dev/kvm` exists, so it is
+   fast; aarch64le is fully emulated, so it is slow but shows the ARM build:
+
+   ```bash
+   source ~/qnx800/qnxsdp-env.sh && mkdir -p ~/qnxvm && cd ~/qnxvm && mkqnximage --type=qemu --arch=x86_64 --ssh-ident=$HOME/.ssh/id_ed25519.pub --run
+   ```
+
+   For ARM use `~/qnxvm-arm` and `--arch=aarch64le`.
+4. If the VM gets a `169.254.x.x` address, the host has no DHCP server on the
+   bridge (`dnsmasq` is not installed). Give it a fixed address on the QNX
+   console, in the bridge's subnet (here `br0` was `172.31.1.1/24`):
+
+   ```bash
+   ifconfig vtnet0 172.31.1.2 netmask 255.255.255.0
+   ```
+
+5. From the host, check that ssh works with your key:
+
+   ```bash
+   ssh root@172.31.1.2 uname -a
+   ```
+
+   **QNX VM:** `QNX noname 8.0.0 2026/10/30-09:09:47EDT x86pc x86_64`, and
+   for ARM `... QEMU_virt aarch64le`.
+
+To stop a VM, run `pkill -f qemu-system-x86_64` (or `qemu-system-aarch64`) on
+the host.
 
 ---
 
-## 0. Fast path: the whole codelab in one command
+## 0b. Fast path: the whole codelab in one command
 
 If you only want the result, this builds, deploys, runs steps 3, 7, 8 and 11
 on the target and collects the evidence:
@@ -196,8 +243,17 @@ grep -E '"ev":"rollback(_applied)?"' /tmp/twig-events.jsonl
 - `rollback_applied` has `latency_us`, from the first missed deadline until
   the loop runs the safe variant again.
 
-**SIMULATION** rehearsal: 47 580 particles, `mode: warmup`, `latency_us`
-2396.9. `handler_prio` was 0, because linux-sim has no priority inheritance.
+**QNX VM (x86_64):** `guard-pf` was rejected by the guardrail with a rollback
+latency of 3 679 µs, and `handler_prio` was **50** in all 52 rollback events:
+pulse priority inheritance at work. **QNX VM (aarch64le, emulated):** the same
+verdict, `handler_prio` 50, latency 4 500.7 µs (an emulated CPU, so the
+number says nothing about ARM hardware). Files:
+[`demo-qnx-x86_64-qemu/`](evidence/qnx/demo-qnx-x86_64-qemu/) and
+[`demo-qnx-aarch64le-qemu/`](evidence/qnx/demo-qnx-aarch64le-qemu/).
+
+**SIMULATION** rehearsal, for comparison: 47 580 particles, `mode: warmup`,
+`latency_us` 2396.9. `handler_prio` was 0, because linux-sim has no priority
+inheritance.
 
 Try to re-run it:
 

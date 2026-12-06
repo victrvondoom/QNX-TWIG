@@ -270,11 +270,16 @@ def check_browser(card: Card, skip: bool) -> None:
 
 
 def check_qnx(card: Card, qnx_dir: str | None) -> None:
-    step("6. Real QNX hardware")
+    step("6. A real QNX target")
     cmd = "source ~/qnx800/qnxsdp-env.sh && TARGET=root@<board-ip> scripts/judge.sh"
     if qnx_dir:
+        try:
+            with open(os.path.join(qnx_dir, "uname.txt"), encoding="utf-8") as f:
+                where = f.read().strip()
+        except OSError:
+            where = "uname.txt missing"
         card.add("qnx", "The same demo, built with qcc, runs on a QNX 8.0 target", "PASS",
-                 "the evidence package above came from the target (platform=qnx)", rel(qnx_dir))
+                 f"the evidence package above came from the target (platform=qnx); uname: {where}", rel(qnx_dir))
         return
     have = shutil.which("qcc") is not None
     card.add("qnx", "The same demo, built with qcc, runs on a QNX 8.0 target", "BLOCKED",
@@ -294,22 +299,27 @@ def write(card: Card, started: float) -> None:
     with open(os.path.join(OUT, "scorecard.json"), "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "rows": card.rows}, f, indent=1)
     esc = lambda s: str(s).replace("|", "\\|")  # noqa: E731
+    qnx_ran = any(r["group"] == "qnx" and r["status"] == "PASS" for r in card.rows)
     md = [
         "# TWIG judge scorecard", "",
         f"Run {meta['when']} on {meta['host']}{' (Docker)' if meta['in_docker'] else ''}, commit `{meta['commit']}`"
         f"{' with local changes' if meta['dirty'] else ''}, in {meta['seconds']} s, by `scripts/judge.sh`.", "",
         f"**{counts['PASS']} PASS · {counts['FAIL']} FAIL · {counts['SKIPPED']} SKIPPED · {counts['BLOCKED']} BLOCKED**", "",
         "Every row was produced by running the thing it describes on this machine and reading the files it wrote; "
-        "the evidence column points at them (paths relative to the repository). On Linux the target runs on "
-        "`target/sim`, a Linux emulation of QNX message passing: a **SIMULATION**, labelled as such in its own "
-        "provenance. The QNX row stays BLOCKED until the same command runs against a real QNX target.", "",
+        "the evidence column points at them (paths relative to the repository). " + (
+            "**The evidence package in this run came from a QNX target** (`platform=qnx`, built with `qcc`); its "
+            "`uname` is in the QNX row. A QNX virtual machine is a real QNX system but not hardware: its timings are "
+            "indicative only." if qnx_ran else
+            "On Linux the target runs on `target/sim`, a Linux emulation of QNX message passing: a **SIMULATION**, "
+            "labelled as such in its own provenance. The QNX row stays BLOCKED until the same command runs against "
+            "a QNX target (`TARGET=root@<ip>`)."), "",
         "| | Claim | Result | Evidence |", "|---|---|---|---|",
     ]
     for r in card.rows:
         res = esc(r["detail"]) + (f"<br>**To run it:** `{esc(r['how'])}`" if r["how"] else "")
         md.append(f"| {MARK[r['status']]} **{r['status']}** | {esc(r['claim'])} | {res} | {('`' + esc(r['evidence']) + '`') if r['evidence'] else ''} |")
     md += ["", "Status: PASS ran here and the evidence agrees · FAIL ran here and it did not · "
-           "SKIPPED a tool is missing here (the row says which) · BLOCKED needs real QNX hardware and the licensed SDP.", ""]
+           "SKIPPED a tool is missing here (the row says which) · BLOCKED needs a QNX target (board or VM) and the licensed SDP.", ""]
     with open(os.path.join(OUT, "SCORECARD.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md))
     line = "  ".join(paint(f"{counts[s]} {s}", s) for s in counts)

@@ -49,7 +49,9 @@ cd host && python3 -m twig bench run all --target root@<qnx-ip>
 
 Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigbench-linux-sim/summary.md), from commit
 `f451fa8` with 0 dirty files. They are
-**SIMULATION, not QNX evidence**. QNX results: *none yet* (QNX_TARGET_VERIFICATION.md).
+**SIMULATION, not QNX evidence**.
+
+QNX results: 11 PASS, 0 FAIL, 1 INCONCLUSIVE on QNX 8.0 x86_64 in a QEMU/KVM virtual machine (not hardware), from [`twigbench-qnx-x86_64-qemu/`](evidence/qnx/twigbench-qnx-x86_64-qemu/summary.md), [`twigbench-qnx-x86_64-qemu-K-rerun/`](evidence/qnx/twigbench-qnx-x86_64-qemu-K-rerun/summary.md). Each scenario below shows the latest QNX run that contains it.
 
 ## A. Normal operation
 
@@ -69,7 +71,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 30 windows, 0 misses, max cycle 49 µs, rollbacks: none. Evidence: [`A/`](evidence/sim/twigbench-linux-sim/A/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 30 windows, 0 misses, max cycle 13 µs, rollbacks: none. Commit `a017b5e`. Evidence: [`A/`](evidence/qnx/twigbench-qnx-x86_64-qemu/A/verdict.json)
 
 ## B. Feature enablement at a cycle boundary
 
@@ -91,7 +93,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 41 windows, 1 misses, max cycle 2234 µs, rollbacks: none. Evidence: [`B/`](evidence/sim/twigbench-linux-sim/B/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 42 windows, 0 misses, max cycle 392 µs, rollbacks: none. Commit `a017b5e`. Evidence: [`B/`](evidence/qnx/twigbench-qnx-x86_64-qemu/B/verdict.json)
 
 ## C. Gradual performance degradation
 
@@ -111,7 +113,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 86 windows, 1 misses, max cycle 3176 µs, rollbacks: ctl by warmup, mpc_horizon by warmup. Evidence: [`C/`](evidence/sim/twigbench-linux-sim/C/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 94 windows, 1 misses, max cycle 2504 µs, rollbacks: ctl by warmup, mpc_horizon by warmup. Commit `a017b5e`. Evidence: [`C/`](evidence/qnx/twigbench-qnx-x86_64-qemu/C/verdict.json)
 
 ## D. Burst interference
 
@@ -130,7 +132,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 58 windows, 2 misses, max cycle 3065 µs, rollbacks: ctl by warmup, mpc_horizon by warmup. Evidence: [`D/`](evidence/sim/twigbench-linux-sim/D/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 58 windows, 1 misses, max cycle 2155 µs, rollbacks: ctl by warmup, mpc_horizon by warmup. Commit `a017b5e`. Evidence: [`D/`](evidence/qnx/twigbench-qnx-x86_64-qemu/D/verdict.json)
 
 ## E. Heavy-tail stress
 
@@ -148,7 +150,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 77 windows, 1 misses, max cycle 2922 µs, rollbacks: ctl by warmup, mpc_horizon by warmup. Evidence: [`E/`](evidence/sim/twigbench-linux-sim/E/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: INCONCLUSIVE.** 77 windows, 1 misses, max cycle 3193 µs, rollbacks: none. Not PASS because: feature protected: 1 misses in any 64 windows: below the miss budget, no rollback required. Commit `a017b5e`. Evidence: [`E/`](evidence/qnx/twigbench-qnx-x86_64-qemu/E/verdict.json)
 
 ## F. Supervisor failure (twigd killed)
 
@@ -165,7 +167,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 13 windows, 0 misses, max cycle 58 µs, rollbacks: none. Evidence: [`F/`](evidence/sim/twigbench-linux-sim/F/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 14 windows, 0 misses, max cycle 17 µs, rollbacks: none. Commit `a017b5e`. Evidence: [`F/`](evidence/qnx/twigbench-qnx-x86_64-qemu/F/verdict.json)
 
 ## F2. Supervisor hang (twigd stopped)
 
@@ -182,7 +184,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 17 windows, 0 misses, max cycle 149 µs, rollbacks: none. Evidence: [`F2/`](evidence/sim/twigbench-linux-sim/F2/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 17 windows, 0 misses, max cycle 127 µs, rollbacks: none. Commit `a017b5e`. Evidence: [`F2/`](evidence/qnx/twigbench-qnx-x86_64-qemu/F2/verdict.json)
 
 ## G. IPC pressure
 
@@ -203,7 +205,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 40 windows, 0 misses, max cycle 11 µs, rollbacks: none. Evidence: [`G/`](evidence/sim/twigbench-linux-sim/G/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 40 windows, 0 misses, max cycle 28 µs, rollbacks: none. Commit `a017b5e`. Evidence: [`G/`](evidence/qnx/twigbench-qnx-x86_64-qemu/G/verdict.json)
 
 ## H. Automatic rollback with no host in the loop
 
@@ -224,7 +226,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 
 **linux-sim result: PASS.** 53 windows, 1 misses, max cycle 3058 µs, rollbacks: ctl by warmup, mpc_horizon by warmup. Evidence: [`H/`](evidence/sim/twigbench-linux-sim/H/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 53 windows, 1 misses, max cycle 3308 µs, rollbacks: ctl by warmup, mpc_horizon by warmup. Commit `a017b5e`. Evidence: [`H/`](evidence/qnx/twigbench-qnx-x86_64-qemu/H/verdict.json)
 
 ## I. Cycle-boundary correctness
 
@@ -240,18 +242,11 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 - no rollback ✅
 - ledger verifies ✅
 
-"Picked up" means: changes reached the application during the run, and every
-cycle that began after the last flip ran the final generation. Flips published
-within one cycle are merged into one change at the next `twig_cycle_begin`, so
-the number of safe-point changes depends on how fast the machine runs twigctl.
-An earlier version required at least 20; a fast CI runner (300 flips in
-174 ms, 19 changes) failed it while behaving correctly.
-
 **Command.** `python3 -m twig bench run I [--target HOST]`
 
 **linux-sim result: PASS.** 83 windows, 0 misses, max cycle 1963 µs, rollbacks: none. Evidence: [`I/`](evidence/sim/twigbench-linux-sim/I/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 153 windows, 0 misses, max cycle 1446 µs, rollbacks: none. Commit `a017b5e`. Evidence: [`I/`](evidence/qnx/twigbench-qnx-x86_64-qemu/I/verdict.json)
 
 ## J. Application exits during an experiment
 
@@ -269,7 +264,7 @@ An earlier version required at least 20; a fast CI runner (300 flips in
 
 **linux-sim result: PASS.** 10 windows, 0 misses, max cycle 10 µs, rollbacks: none. Evidence: [`J/`](evidence/sim/twigbench-linux-sim/J/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 10 windows, 0 misses, max cycle 21 µs, rollbacks: none. Commit `a017b5e`. Evidence: [`J/`](evidence/qnx/twigbench-qnx-x86_64-qemu/J/verdict.json)
 
 ## K. Command authorisation by sender credentials
 
@@ -290,4 +285,4 @@ An earlier version required at least 20; a fast CI runner (300 flips in
 
 **linux-sim result: PASS.** 26 windows, 0 misses, max cycle 8 µs, rollbacks: none. Evidence: [`K/`](evidence/sim/twigbench-linux-sim/K/verdict.json)
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 26 windows, 0 misses, max cycle 50 µs, rollbacks: none. Commit `d03a994`. Evidence: [`K/`](evidence/qnx/twigbench-qnx-x86_64-qemu-K-rerun/K/verdict.json)

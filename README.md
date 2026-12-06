@@ -6,26 +6,51 @@
 &nbsp;·&nbsp;[Docker, any OS](#judge-it-yourself-three-ways-in)
 &nbsp;·&nbsp;[screenshots](docs/SCREENSHOTS.md)
 
-**QNX-Twig is a runtime experimentation and safety-guardrail platform for
-QNX. It measures competing application configurations inside a live
-real-time workload and automatically rejects changes that threaten timing
-guarantees.** With **TWIG Exchange**, an engineer can send that result to a
-colleague anywhere as one file that carries its own on-target evidence. The
-colleague can check it, and reproduce it under their own guardrail.
+**A new control law is pushed into a running battery-thermal ECU loop on
+QNX 8.0. It blows its deadline. The QNX target itself takes it back out, at
+the loop's own priority, with no host, network or AI in the loop, and a
+hash-chained ledger proves every step.** That is TWIG: live, guarded A/B
+experiments for real-time QNX software.
 
-> **Evidence status, read this first.** The target code has been compiled
-> with `qcc` (QNX SDP 8.0.6) and the demo has run on **QNX 8.0 in a QEMU/KVM
-> virtual machine**: the guardrail rejected the unsafe treatment on the target,
-> the rollback ran at the loop's priority 50 through pulse priority
-> inheritance, and the scorecard reads 15 PASS, 0 FAIL, 0 BLOCKED. That run is
-> committed in [`docs/evidence/qnx/`](docs/evidence/qnx/). It is a virtual
-> machine, **not a hardware board**, so its timings are indicative only.
+### The 60-second story (scenario H, on QNX 8.0)
+
+| | What happens | Proof from the QNX run |
+|---|---|---|
+| 1 | A live real-time workload: `ecu_thermal`, a 100 Hz SCHED_FIFO battery-thermal loop, 2 ms budget per cycle | [`H/events.jsonl`](docs/evidence/qnx/twigbench-qnx-x86_64-qemu/H/events.jsonl): 53 telemetry windows |
+| 2 | Two configurations: the PID law in service, an MPC law under test, switched only at cycle boundaries | `exp_start` (seq 11): `pid` vs `mpc`, 8 randomised blocks |
+| 3 | The MPC law is unsafe: its horizon overruns the budget | `rollback` (seq 21–22): `mpc_horizon` 12 876, first deadline miss |
+| 4 | **The target detects it**: twigd handles the breach pulse at the loop's priority (pulse priority inheritance) | `detect_us` **73**, `handler_prio` **40** = the ECU's own priority |
+| 5 | **The target rolls back with no host command** and latches the bad value | 0 host commands between start and rollback; PID running again **6.7 ms** after the miss, inside one 10 ms period; a retry is refused |
+| 6 | **Independent proof**: anyone re-verifies the ledger and recomputes the verdict | hash chain intact and anchored; [scenario H: PASS](docs/evidence/qnx/twigbench-qnx-x86_64-qemu/summary.md#h-automatic-rollback-with-no-host-in-the-loop--pass) |
+
+Run on QNX 8.0 in a QEMU/KVM virtual machine (not a hardware board, so the
+timings are indicative). Reproduce it with `python3 -m twig bench run H
+--target root@<qnx-ip>`, or every claim at once with
+[`scripts/judge.sh`](#judge-it-yourself-three-ways-in).
+
+**What it adds around that core:** A/B verdicts with valid statistics (paired
+switchback blocks, always-valid p-values, p99 non-inferiority), sender
+authorisation with `ConnectClientInfo()`, an AI planner whose proposals the
+target accepts or refuses like anyone else's, and **TWIG Exchange**: an
+experiment shared as one file that carries its own on-target evidence, so a
+colleague can check it and reproduce it under their own guardrail.
+
+> **Evidence status, read this first.** The target code builds with `qcc`
+> (QNX SDP 8.0.6) for **x86_64 and aarch64le**, 0 warnings each. The demo has
+> run on **QNX 8.0 virtual machines**: x86_64 under QEMU/KVM and aarch64le
+> under QEMU with an emulated ARM CPU. On both, the guardrail rejected the
+> unsafe treatment on the target, every rollback ran at the loop's priority
+> (50) through pulse priority inheritance, and the scorecard reads 15 PASS,
+> 0 FAIL, 0 BLOCKED. Scenarios A–K on the x86_64 VM: **11 PASS, 0 FAIL,
+> 1 INCONCLUSIVE** ([scenario page](docs/DEMO_SCENARIOS.md)). All of it is
+> committed in [`docs/evidence/qnx/`](docs/evidence/qnx/). These are virtual
+> machines, **not hardware boards**: timings are indicative on x86_64 and
+> meaningless on the emulated ARM.
 >
 > Every other number in this repository comes from the **Linux simulation
 > build** (`linux-sim`, the real target C code over an emulation of QNX
 > message passing) or from **Monte-Carlo simulation**, and is labelled
-> SIMULATION. Scenarios A–K have also run on the QNX VM: 11 PASS, 0 FAIL,
-> 1 INCONCLUSIVE ([details](docs/evidence/qnx/twigbench-qnx-x86_64-qemu/)).
+> SIMULATION.
 
 <table><tr>
 <td width="50%"><a href="docs/SCREENSHOTS.md"><img src="docs/screenshots/02-landing-loop.jpg" alt="The public landing page walking through the experiment procedure in swimlanes: agents, a person, the target and the statistics"></a></td>
@@ -96,7 +121,7 @@ its evidence in [`docs/evidence/qnx/`](docs/evidence/qnx/).
 
 ---
 
-## For judges: the 60-second version
+## For judges: where to look
 
 | | |
 |---|---|

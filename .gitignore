@@ -8,3 +8,4 @@ rollout-audit.jsonl
 *.db-journal
 *.db-wal
 grant.key
+.claude/worktrees/

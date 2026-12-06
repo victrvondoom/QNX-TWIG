@@ -26,7 +26,7 @@ WEB = os.path.join(os.path.dirname(__file__), "web")
 # (.js, .css). The console page is static and holds no data: the API is the
 # gate (every /api/ route but health and procedures needs a valid token), and
 # the page sends a visitor without one to /login.
-PAGES = {"/": "landing.html", "/login": "login.html", "/console": "console.html"}
+PAGES = {"/": "landing.html", "/login": "login.html", "/console": "console.html", "/flightdeck": "flightdeck.html"}
 MOVED = {"/index.html": "/console"}     # the console used to live at / and /index.html
 PII = [(re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "[email]"), (re.compile(r"(?<!\d)(?:\+?\d[\d\s-]{8,}\d)(?!\d)"), "[phone]")]
 
@@ -60,6 +60,8 @@ class Api:
             return 401, {"error": "sign in with a token from `twig user add`"}
         self.presence[user["name"]] = time.time()
         can = lambda p: S.identity.can(user, p)  # noqa: E731
+        if path.startswith("/api/deck/") and method == "GET":
+            return self._deck(path[len("/api/deck/"):], query)
         if path in ("/api/geo", "/api/geo/here"):
             return self._geo(method, path, query, body, user, can)
         if path.startswith("/api/exchange/"):
@@ -209,6 +211,18 @@ class Api:
             except GeoError as e:
                 return 422, {"error": str(e)}
         return 405 if path == "/api/geo" else 404, {"error": "no such endpoint"}
+
+    def _deck(self, sub, query):
+        """Flight Deck (read-only). Sources are chosen by id from a server-built list, never by path."""
+        from . import studio
+        if sub == "sources":
+            return 200, studio.evidence_sources()
+        if sub == "replay":
+            try:
+                return 200, studio.load_source(query.get("source", "model:fusion_overrun"))
+            except (KeyError, FileNotFoundError, ValueError) as e:
+                return 404, {"error": str(e)}
+        return 404, {"error": "no such endpoint"}
 
     def _exchange(self, method, sub, query, body, user, can):
         """TWIG Exchange. Reads need 'read'; creating, importing, publishing and

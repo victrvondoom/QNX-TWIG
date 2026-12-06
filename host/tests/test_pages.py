@@ -66,7 +66,7 @@ def test_pages_routes_and_the_api_gate():
     httpd = serve(S, port=0)
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
-        marks = {"/": b'id="loop"', "/login": b'id="login-form"', "/console": b'id="topnav"'}
+        marks = {"/": b'id="loop"', "/login": b'id="login-form"', "/console": b'id="topnav"', "/flightdeck": b'id="views"'}
         for path, name in PAGES.items():
             code, h, body = get(base, path)
             assert code == 200 and h["Content-Type"].startswith("text/html"), path

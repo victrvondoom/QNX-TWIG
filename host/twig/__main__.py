@@ -466,6 +466,9 @@ def main(argv=None) -> int:
             return _exchange_cmd(a, rest)
         if c == "geo":
             return _geo_cmd(a, rest)
+        from . import studio
+        if c in studio.COMMANDS:
+            return studio.main(c, rest)
         if c == "bench":
             from . import bench
             return bench.main(rest)

@@ -1,0 +1,32 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const [SP, B] = [process.argv[2], process.argv[3]];
+const tok = fs.readFileSync(SP + '/token.txt', 'utf8').trim();
+const bad = (m) => { console.error('ASSERT FAILED:', m); process.exitCode = 1; };
+const ok = (c, m) => (c ? console.log('ok  ', m) : bad(m));
+(async () => {
+  const br = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await (await br.newContext({ viewport: { width: 1500, height: 900 } })).newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+  await page.addInitScript((t) => localStorage.setItem('twig.token', t), tok);
+  const go = async (src) => { await page.goto(B + 'flightdeck?source=' + encodeURIComponent(src)); await page.waitForFunction(() => document.body.dataset.frames, null, { timeout: 15000 }); await page.waitForTimeout(500); };
+  await go('ev:docs/evidence/qnx/twigbench-qnx-x86_64-qemu-T/T');
+  const d = await page.evaluate(() => ({ p: document.body.dataset.provenance, m: +document.body.dataset.misses, prov: document.getElementById('prov').textContent, led: document.getElementById('ledger').textContent }));
+  ok(d.p === 'qnx-target' && /QNX TARGET/.test(d.prov), 'QNX evidence is labelled QNX TARGET DATA: ' + d.prov);
+  ok(/verified/.test(d.led), 'ledger chain verified in UI: ' + d.led);
+  ok(d.m >= 1, 'deadline miss present in QNX replay: ' + d.m);
+  await page.click('#nmiss'); await page.waitForTimeout(300);
+  ok((await page.textContent('#banner')).includes('MISS'), 'banner after jumping to miss: ' + (await page.textContent('#banner')));
+  ok((await page.locator('#chain li').count()) >= 3, 'causal chain populated');
+  ok(/twigload/.test(await page.textContent('#chain')), 'chain names the kernel-trace culprit (twigload)');
+  await page.click('#nroll'); await page.waitForTimeout(300);
+  ok(/ROLLBACK|RESTORED/.test(await page.textContent('#banner')), 'banner after rollback jump');
+  for (const v of 'ABCDE') { await page.click(`#views button[data-v=${v}]`); await page.waitForTimeout(250); await page.screenshot({ path: `${SP}/qnx-view-${v}.png` }); }
+  await page.click('#cmp'); ok(/before_rollback/.test(await page.textContent('#detail')), 'compare before/after');
+  await page.click('#mode2d'); await page.waitForTimeout(300); await page.screenshot({ path: `${SP}/qnx-2d.png` });
+  await go('model:fusion_overrun');
+  ok((await page.textContent('#prov')).includes('MODEL'), 'model replay labelled MODEL');
+  await page.click('#nmiss'); await page.waitForTimeout(200); await page.click('#views button[data-v=C]'); await page.waitForTimeout(400); await page.screenshot({ path: `${SP}/model-C.png` });
+  ok(errs.length === 0, 'no console errors ' + errs.join(' | '));
+  await br.close();
+})();

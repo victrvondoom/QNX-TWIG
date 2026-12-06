@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="robots" content="noindex">
+<title>TWIG Flight Deck · QNX real-time digital twin</title>
+<link rel="stylesheet" href="flightdeck.css"></head>
+<body>
+<header class="bar">
+  <a class="brand" href="/console"><strong>TWIG</strong> FLIGHT DECK <span class="sub">real-time system digital twin</span></a>
+  <select id="source" aria-label="Replay source"></select>
+  <span id="prov" class="prov" role="status">no data</span>
+  <span id="ledger" class="chip"></span>
+  <nav id="views" aria-label="Views">
+    <button data-v="A" aria-pressed="true">A Physical</button><button data-v="B">B Architecture</button>
+    <button data-v="C">C CPU / sched</button><button data-v="D">D IPC</button><button data-v="E">E Safety / rollback</button>
+    <button id="mode2d" title="2D topology fallback">2D</button>
+  </nav>
+</header>
+<main>
+  <section id="stage"><canvas id="gl" aria-label="3D scene"></canvas><canvas id="flat" hidden aria-label="2D topology"></canvas>
+    <div id="label" class="label" hidden></div><div id="banner" class="banner"></div><div id="legend" class="legend"></div></section>
+  <aside id="side"><h2>Detail</h2><div id="detail">Click a process, thread or marker.</div><h2>Causal chain</h2><ol id="chain"><li class="muted">Select a deadline miss (J key / “next miss”).</li></ol>
+    <input id="filter" placeholder="filter processes / IPC (name)" aria-label="Filter"></aside>
+</main>
+<footer>
+  <div class="ctl"><button id="back" title="step back">⏮</button><button id="play">▶</button><button id="fwd" title="step forward">⏭</button>
+    <select id="speed" aria-label="Speed"><option>0.25</option><option selected>1</option><option>4</option><option>16</option></select>
+    <button id="pmiss">◀ miss</button><button id="nmiss">miss ▶</button><button id="nroll">rollback ▶</button><button id="cmp" aria-pressed="false">compare before/after</button>
+    <span id="clock">0.0 ms</span></div>
+  <canvas id="tl" aria-label="Timeline"></canvas>
+</footer>
+<script type="module" src="flightdeck.js"></script>
+</body></html>

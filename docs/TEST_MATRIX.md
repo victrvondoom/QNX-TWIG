@@ -47,7 +47,7 @@ emulation of QNX IPC (`target/sim/`). It is never QNX evidence.
 | Documented test counts (`test_docs.py`) | every test count in README, TEST_MATRIX, ARCHITECTURE, HACKATHON_EVIDENCE and EXCHANGE equals what the suite collects; skips on a partial run | Linux | `pytest host/tests` | pass (1) |
 | Older run views in a browser | layout, EventSource reconnect with tickets | browser | manual | `node --check` only; not browser-tested |
 
-Totals: 229 pytest tests (`python3 -m pytest -q host/tests`), 2 C test
+Totals: 251 pytest tests (`python3 -m pytest -q host/tests`), 2 C test
 programs and 12 scenarios.
 
 ## What a pass does not prove

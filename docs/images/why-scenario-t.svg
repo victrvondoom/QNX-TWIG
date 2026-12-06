@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="250" viewBox="0 0 980 250" role="img" aria-label="Kernel-trace attribution of the missed cycle in scenario T">
+<title>Kernel-trace attribution of the missed cycle in scenario T</title>
+<style>
+.surf{fill:#ffffff}.ink{fill:#191919}.ink2{fill:#666666}
+.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}.ref{stroke:#191919}
+.s1{fill:#257de0}.s2{fill:#f47230}.s3{fill:#00b894}
+.l1{stroke:#257de0}.ring{stroke:#ffffff}
+text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-color-scheme:dark){
+.surf{fill:#191919}.ink{fill:#efefef}.ink2{fill:#9c9c9c}
+.grid{stroke:#303030}.axis{stroke:#474747}.ref{stroke:#efefef}
+.s1{fill:#338ced}.s2{fill:#e76624}.s3{fill:#00a888}
+.l1{stroke:#338ced}.ring{stroke:#191919}}
+</style>
+<rect class="surf" width="980" height="250" rx="8"/>
+<text x="24.0" y="34.0" class="ink" font-size="17" text-anchor="start" font-weight="600">Why did cycle 6 miss? CPU 0 during the 4.31 ms cycle, from the QNX kernel trace</text>
+<text x="24.0" y="56.0" class="ink2" font-size="12" text-anchor="start" font-weight="400">Scenario T on QNX 8.0 (x86_64 VM). Time each thread ran inside the missed cycle; totals per thread, not in time order.</text>
+<rect class="s1" x="24.0" y="104" width="262.5" height="34" rx="0"><title>ecu_thermal (the loop, prio 40): 1.277 ms</title></rect>
+<rect class="s2" x="288.5" y="104" width="623.7" height="34" rx="0"><title>twigload (prio 60): 3.021 ms</title></rect>
+<rect class="s3" x="914.1" y="104" width="3.4" height="34" rx="4"><title>procnto-smp-instr (prio 254): 0.016 ms</title></rect>
+<text x="156.2" y="126.0" fill="#ffffff" font-size="12.5" text-anchor="middle" font-weight="600">loop ran 1.28 ms</text>
+<text x="601.3" y="126.0" fill="#ffffff" font-size="12.5" text-anchor="middle" font-weight="600">twigload ran 3.02 ms while the loop was READY</text>
+<line class="ref" x1="438.2" x2="438.2" y1="90" y2="152" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="438.2" y="84.0" class="ink" font-size="11.5" text-anchor="middle" font-weight="600">budget 2.00 ms</text>
+<text x="923.5" y="126.0" class="ink num" font-size="12" text-anchor="start" font-weight="600">4.31 ms</text>
+<text x="24.0" y="164.0" class="ink2 num" font-size="11" text-anchor="middle" font-weight="400">0 ms</text>
+<text x="231.1" y="164.0" class="ink2 num" font-size="11" text-anchor="middle" font-weight="400">1 ms</text>
+<text x="438.2" y="164.0" class="ink2 num" font-size="11" text-anchor="middle" font-weight="400">2 ms</text>
+<text x="645.3" y="164.0" class="ink2 num" font-size="11" text-anchor="middle" font-weight="400">3 ms</text>
+<text x="852.4" y="164.0" class="ink2 num" font-size="11" text-anchor="middle" font-weight="400">4 ms</text>
+<rect class="s1" x="24" y="188" width="12" height="12" rx="2"/><text x="42.0" y="198.0" class="ink2" font-size="12" text-anchor="start" font-weight="400">ecu_thermal (the loop, prio 40) · 1.277 ms</text>
+<rect class="s2" x="341.2" y="188" width="12" height="12" rx="2"/><text x="359.2" y="198.0" class="ink2" font-size="12" text-anchor="start" font-weight="400">twigload (prio 60) · 3.021 ms</text>
+<rect class="s3" x="572.5999999999999" y="188" width="12" height="12" rx="2"/><text x="590.6" y="198.0" class="ink2" font-size="12" text-anchor="start" font-weight="400">procnto-smp-instr (prio 254) · 0.016 ms</text>
+<text x="24.0" y="230.0" class="ink2" font-size="11" text-anchor="start" font-weight="400">twig why → "pid 757785 (twigload) tid 1 prio 60 ran 3.02 ms of the 4.31 ms cycle (budget 2.00 ms) while the loop (prio 40) was ready"</text>
+</svg>

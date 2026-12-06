@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="288" viewBox="0 0 980 288" role="img" aria-label="TWIG overhead and rollback latency by platform">
+<title>TWIG overhead and rollback latency by platform</title>
+<style>
+.surf{fill:#ffffff}.ink{fill:#191919}.ink2{fill:#666666}
+.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}.ref{stroke:#191919}
+.s1{fill:#257de0}.s2{fill:#f47230}.s3{fill:#00b894}
+.l1{stroke:#257de0}.ring{stroke:#ffffff}
+text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-color-scheme:dark){
+.surf{fill:#191919}.ink{fill:#efefef}.ink2{fill:#9c9c9c}
+.grid{stroke:#303030}.axis{stroke:#474747}.ref{stroke:#efefef}
+.s1{fill:#338ced}.s2{fill:#e76624}.s3{fill:#00a888}
+.l1{stroke:#338ced}.ring{stroke:#191919}}
+</style>
+<rect class="surf" width="980" height="288" rx="8"/>
+<text x="24.0" y="34.0" class="ink" font-size="17" text-anchor="start" font-weight="600">TWIG overhead and rollback latency, by platform</text>
+<text x="24.0" y="56.0" class="ink2" font-size="12" text-anchor="start" font-weight="400">twigbench on each platform (200 000 safe points, 10 000 MsgSend, 50 timed rollbacks). VM timings are indicative, not hardware.</text>
+<text x="238.0" y="116.0" class="ink" font-size="12" text-anchor="end" font-weight="400">QNX 8.0 · x86_64 VM (KVM)</text>
+<text x="238.0" y="160.0" class="ink" font-size="12" text-anchor="end" font-weight="400">QNX 8.0 · aarch64le VM (emulated)</text>
+<text x="238.0" y="204.0" class="ink" font-size="12" text-anchor="end" font-weight="400">linux-sim (simulation)</text>
+<text x="250.0" y="70.0" class="ink" font-size="13" text-anchor="start" font-weight="600">Safe-point overhead</text>
+<text x="250.0" y="86.0" class="ink2" font-size="10.5" text-anchor="start" font-weight="400">ns per cycle · p50 → p99 · log scale</text>
+<line class="grid" x1="250.0" x2="250.0" y1="92" y2="224" stroke-width="1"/>
+<text x="250.0" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">10</text>
+<line class="grid" x1="319.6" x2="319.6" y1="92" y2="224" stroke-width="1"/>
+<text x="319.6" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">100</text>
+<line class="grid" x1="389.1" x2="389.1" y1="92" y2="224" stroke-width="1"/>
+<text x="389.1" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">1,000</text>
+<line class="grid" x1="458.7" x2="458.7" y1="92" y2="224" stroke-width="1"/>
+<text x="458.7" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">10,000</text>
+<line class="axis" x1="250.0" x2="458.7" y1="224" y2="224" stroke-width="1"/>
+<line class="l1" x1="272.4" x2="365.9" y1="112" y2="112" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="272.4" cy="112" r="5.5" stroke-width="2"><title>QNX 8.0 · x86_64 VM (KVM): Safe-point overhead p50 21 ns</title></circle>
+<circle class="s2 ring" cx="365.9" cy="112" r="5.5" stroke-width="2"><title>QNX 8.0 · x86_64 VM (KVM): Safe-point overhead p99 464 ns</title></circle>
+<text x="263.4" y="103.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">21</text>
+<text x="374.9" y="103.0" class="ink num" font-size="10.5" text-anchor="start" font-weight="400">464</text>
+<line class="l1" x1="346.0" x2="443.7" y1="156" y2="156" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="346.0" cy="156" r="5.5" stroke-width="2"><title>QNX 8.0 · aarch64le VM (emulated): Safe-point overhead p50 240 ns</title></circle>
+<circle class="s2 ring" cx="443.7" cy="156" r="5.5" stroke-width="2"><title>QNX 8.0 · aarch64le VM (emulated): Safe-point overhead p99 6,096 ns</title></circle>
+<text x="337.0" y="147.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">240</text>
+<text x="452.7" y="147.0" class="ink num" font-size="10.5" text-anchor="end" font-weight="400">6,096</text>
+<line class="l1" x1="328.4" x2="403.1" y1="200" y2="200" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="328.4" cy="200" r="5.5" stroke-width="2"><title>linux-sim (simulation): Safe-point overhead p50 134 ns</title></circle>
+<circle class="s2 ring" cx="403.1" cy="200" r="5.5" stroke-width="2"><title>linux-sim (simulation): Safe-point overhead p99 1,587 ns</title></circle>
+<text x="319.4" y="191.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">134</text>
+<text x="412.1" y="191.0" class="ink num" font-size="10.5" text-anchor="start" font-weight="400">1,587</text>
+<text x="486.7" y="70.0" class="ink" font-size="13" text-anchor="start" font-weight="600">MsgSend round trip</text>
+<text x="486.7" y="86.0" class="ink2" font-size="10.5" text-anchor="start" font-weight="400">µs · p50 → p99 · log scale</text>
+<line class="grid" x1="486.7" x2="486.7" y1="92" y2="224" stroke-width="1"/>
+<text x="486.7" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">1</text>
+<line class="grid" x1="556.2" x2="556.2" y1="92" y2="224" stroke-width="1"/>
+<text x="556.2" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">10</text>
+<line class="grid" x1="625.8" x2="625.8" y1="92" y2="224" stroke-width="1"/>
+<text x="625.8" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">100</text>
+<line class="grid" x1="695.3" x2="695.3" y1="92" y2="224" stroke-width="1"/>
+<text x="695.3" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">1,000</text>
+<line class="axis" x1="486.66666666666663" x2="695.3" y1="224" y2="224" stroke-width="1"/>
+<line class="l1" x1="506.0" x2="600.1" y1="112" y2="112" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="506.0" cy="112" r="5.5" stroke-width="2"><title>QNX 8.0 · x86_64 VM (KVM): MsgSend round trip p50 1.9 µs</title></circle>
+<circle class="s2 ring" cx="600.1" cy="112" r="5.5" stroke-width="2"><title>QNX 8.0 · x86_64 VM (KVM): MsgSend round trip p99 42.8 µs</title></circle>
+<text x="497.0" y="103.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">1.9</text>
+<text x="609.1" y="103.0" class="ink num" font-size="10.5" text-anchor="start" font-weight="400">42.8</text>
+<line class="l1" x1="626.7" x2="663.0" y1="156" y2="156" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="626.7" cy="156" r="5.5" stroke-width="2"><title>QNX 8.0 · aarch64le VM (emulated): MsgSend round trip p50 103 µs</title></circle>
+<circle class="s2 ring" cx="663.0" cy="156" r="5.5" stroke-width="2"><title>QNX 8.0 · aarch64le VM (emulated): MsgSend round trip p99 342 µs</title></circle>
+<text x="617.7" y="160.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">103</text>
+<text x="672.0" y="147.0" class="ink num" font-size="10.5" text-anchor="end" font-weight="400">342</text>
+<line class="l1" x1="591.0" x2="617.0" y1="200" y2="200" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="591.0" cy="200" r="5.5" stroke-width="2"><title>linux-sim (simulation): MsgSend round trip p50 31.6 µs</title></circle>
+<circle class="s2 ring" cx="617.0" cy="200" r="5.5" stroke-width="2"><title>linux-sim (simulation): MsgSend round trip p99 74.7 µs</title></circle>
+<text x="582.0" y="204.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">31.6</text>
+<text x="626.0" y="191.0" class="ink num" font-size="10.5" text-anchor="start" font-weight="400">74.7</text>
+<text x="723.3" y="70.0" class="ink" font-size="13" text-anchor="start" font-weight="600">Rollback latency</text>
+<text x="723.3" y="86.0" class="ink2" font-size="10.5" text-anchor="start" font-weight="400">µs, first miss → safe variant running · p50 → max</text>
+<line class="grid" x1="723.3" x2="723.3" y1="92" y2="224" stroke-width="1"/>
+<text x="723.3" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">0</text>
+<line class="grid" x1="792.9" x2="792.9" y1="92" y2="224" stroke-width="1"/>
+<text x="792.9" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">1,000</text>
+<line class="grid" x1="862.4" x2="862.4" y1="92" y2="224" stroke-width="1"/>
+<text x="862.4" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">2,000</text>
+<line class="grid" x1="932.0" x2="932.0" y1="92" y2="224" stroke-width="1"/>
+<text x="932.0" y="240.0" class="ink2 num" font-size="10.5" text-anchor="middle" font-weight="400">3,000</text>
+<line class="axis" x1="723.3333333333333" x2="932.0" y1="224" y2="224" stroke-width="1"/>
+<line class="l1" x1="834.2" x2="839.8" y1="112" y2="112" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="834.2" cy="112" r="5.5" stroke-width="2"><title>QNX 8.0 · x86_64 VM (KVM): Rollback latency p50 1,594 µs</title></circle>
+<circle class="s2 ring" cx="839.8" cy="112" r="5.5" stroke-width="2"><title>QNX 8.0 · x86_64 VM (KVM): Rollback latency max 1,674 µs</title></circle>
+<text x="825.2" y="116.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">1,594</text>
+<text x="848.8" y="103.0" class="ink num" font-size="10.5" text-anchor="start" font-weight="400">1,674</text>
+<line class="l1" x1="898.5" x2="923.0" y1="156" y2="156" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="898.5" cy="156" r="5.5" stroke-width="2"><title>QNX 8.0 · aarch64le VM (emulated): Rollback latency p50 2,519 µs</title></circle>
+<circle class="s2 ring" cx="923.0" cy="156" r="5.5" stroke-width="2"><title>QNX 8.0 · aarch64le VM (emulated): Rollback latency max 2,871 µs</title></circle>
+<text x="889.5" y="160.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">2,519</text>
+<text x="932.0" y="147.0" class="ink num" font-size="10.5" text-anchor="end" font-weight="400">2,871</text>
+<line class="l1" x1="763.4" x2="833.1" y1="200" y2="200" stroke-width="2" opacity="0.45"/>
+<circle class="s1 ring" cx="763.4" cy="200" r="5.5" stroke-width="2"><title>linux-sim (simulation): Rollback latency p50 576 µs</title></circle>
+<circle class="s2 ring" cx="833.1" cy="200" r="5.5" stroke-width="2"><title>linux-sim (simulation): Rollback latency max 1,577 µs</title></circle>
+<text x="754.4" y="191.0" class="ink2 num" font-size="10.5" text-anchor="end" font-weight="400">576</text>
+<text x="842.1" y="191.0" class="ink num" font-size="10.5" text-anchor="start" font-weight="400">1,577</text>
+<circle class="s1" cx="30" cy="262" r="5.5"/><text x="40.0" y="266.0" class="ink2" font-size="12" text-anchor="start" font-weight="400">p50</text>
+<circle class="s2" cx="86" cy="262" r="5.5"/><text x="96.0" y="266.0" class="ink2" font-size="12" text-anchor="start" font-weight="400">tail: p99 (max for rollback)</text>
+<text x="956.0" y="266.0" class="ink2" font-size="10.5" text-anchor="end" font-weight="400">source: docs/evidence/{qnx,sim}/demo-*/twigbench.json, report.md</text>
+</svg>

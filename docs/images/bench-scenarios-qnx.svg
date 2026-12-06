@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="400" viewBox="0 0 980 400" role="img" aria-label="Longest control cycle per scenario on QNX 8.0">
+<title>Longest control cycle per scenario on QNX 8.0</title>
+<style>
+.surf{fill:#ffffff}.ink{fill:#191919}.ink2{fill:#666666}
+.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}.ref{stroke:#191919}
+.s1{fill:#257de0}.s2{fill:#f47230}.s3{fill:#00b894}
+.l1{stroke:#257de0}.ring{stroke:#ffffff}
+text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-color-scheme:dark){
+.surf{fill:#191919}.ink{fill:#efefef}.ink2{fill:#9c9c9c}
+.grid{stroke:#303030}.axis{stroke:#474747}.ref{stroke:#efefef}
+.s1{fill:#338ced}.s2{fill:#e76624}.s3{fill:#00a888}
+.l1{stroke:#338ced}.ring{stroke:#191919}}
+</style>
+<rect class="surf" width="980" height="400" rx="8"/>
+<text x="24.0" y="34.0" class="ink" font-size="17" text-anchor="start" font-weight="600">Longest control cycle per scenario on QNX 8.0 (x86_64 VM)</text>
+<text x="24.0" y="56.0" class="ink2" font-size="12" text-anchor="start" font-weight="400">ecu_thermal at 100 Hz, 2 ms compute budget. A cycle over the budget is a deadline miss; TWIG rolls the optional feature back on the target.</text>
+<line class="grid" x1="76" x2="956" y1="330.0" y2="330.0" stroke-width="1"/>
+<text x="68.0" y="334.0" class="ink2 num" font-size="11" text-anchor="end" font-weight="400">0</text>
+<line class="grid" x1="76" x2="956" y1="282.4" y2="282.4" stroke-width="1"/>
+<text x="68.0" y="286.4" class="ink2 num" font-size="11" text-anchor="end" font-weight="400">1,000</text>
+<line class="grid" x1="76" x2="956" y1="234.8" y2="234.8" stroke-width="1"/>
+<text x="68.0" y="238.8" class="ink2 num" font-size="11" text-anchor="end" font-weight="400">2,000</text>
+<line class="grid" x1="76" x2="956" y1="187.2" y2="187.2" stroke-width="1"/>
+<text x="68.0" y="191.2" class="ink2 num" font-size="11" text-anchor="end" font-weight="400">3,000</text>
+<line class="grid" x1="76" x2="956" y1="139.6" y2="139.6" stroke-width="1"/>
+<text x="68.0" y="143.6" class="ink2 num" font-size="11" text-anchor="end" font-weight="400">4,000</text>
+<line class="grid" x1="76" x2="956" y1="92.0" y2="92.0" stroke-width="1"/>
+<text x="68.0" y="96.0" class="ink2 num" font-size="11" text-anchor="end" font-weight="400">5,000</text>
+<text x="20.0" y="78.0" class="ink2" font-size="11" text-anchor="start" font-weight="400">µs</text>
+<path class="s1" d="M92.8,330 V330.0 Q92.8,329.4 93.5,329.4 H126.2 Q126.8,329.4 126.8,330.0 V330 Z"><title>A Normal operation: max cycle 13 µs, 0 miss(es), PASS</title></path>
+<text x="109.8" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">A</text>
+<text x="109.8" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<path class="s1" d="M160.5,330 V315.3 Q160.5,311.3 164.5,311.3 H190.5 Q194.5,311.3 194.5,315.3 V330 Z"><title>B Feature enablement at a cycle boundary: max cycle 392 µs, 0 miss(es), PASS</title></path>
+<text x="177.5" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">B</text>
+<text x="177.5" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<path class="s1" d="M228.2,330 V214.8 Q228.2,210.8 232.2,210.8 H258.2 Q262.2,210.8 262.2,214.8 V330 Z"><title>C Gradual performance degradation: max cycle 2,504 µs, 1 miss(es), PASS</title></path>
+<text x="245.2" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">C</text>
+<text x="245.2" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<text x="245.2" y="202.8" class="ink num" font-size="11" text-anchor="middle" font-weight="600">2,504</text>
+<path class="s1" d="M295.9,330 V231.4 Q295.9,227.4 299.9,227.4 H325.9 Q329.9,227.4 329.9,231.4 V330 Z"><title>D Burst interference: max cycle 2,155 µs, 1 miss(es), PASS</title></path>
+<text x="312.9" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">D</text>
+<text x="312.9" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<text x="312.9" y="219.4" class="ink num" font-size="11" text-anchor="middle" font-weight="600">2,155</text>
+<path class="s1" d="M363.6,330 V182.0 Q363.6,178.0 367.6,178.0 H393.6 Q397.6,178.0 397.6,182.0 V330 Z"><title>E Heavy-tail stress: max cycle 3,193 µs, 1 miss(es), INCONCLUSIVE</title></path>
+<text x="380.6" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">E</text>
+<text x="380.6" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">INCONCL.</text>
+<text x="380.6" y="170.0" class="ink num" font-size="11" text-anchor="middle" font-weight="600">3,193</text>
+<path class="s1" d="M431.3,330 V330.0 Q431.3,329.2 432.1,329.2 H464.5 Q465.3,329.2 465.3,330.0 V330 Z"><title>F Supervisor failure (twigd killed): max cycle 17 µs, 0 miss(es), PASS</title></path>
+<text x="448.3" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">F</text>
+<text x="448.3" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<path class="s1" d="M499.0,330 V327.9 Q499.0,323.9 503.0,323.9 H529.0 Q533.0,323.9 533.0,327.9 V330 Z"><title>F2 Supervisor hang (twigd stopped): max cycle 127 µs, 0 miss(es), PASS</title></path>
+<text x="516.0" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">F2</text>
+<text x="516.0" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<path class="s1" d="M566.7,330 V330.0 Q566.7,328.7 568.0,328.7 H599.4 Q600.7,328.7 600.7,330.0 V330 Z"><title>G IPC pressure: max cycle 28 µs, 0 miss(es), PASS</title></path>
+<text x="583.7" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">G</text>
+<text x="583.7" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<path class="s1" d="M634.4,330 V176.5 Q634.4,172.5 638.4,172.5 H664.4 Q668.4,172.5 668.4,176.5 V330 Z"><title>H Automatic rollback with no host in the loop: max cycle 3,308 µs, 1 miss(es), PASS</title></path>
+<text x="651.4" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">H</text>
+<text x="651.4" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<text x="651.4" y="164.5" class="ink num" font-size="11" text-anchor="middle" font-weight="600">3,308</text>
+<path class="s1" d="M702.1,330 V265.2 Q702.1,261.2 706.1,261.2 H732.1 Q736.1,261.2 736.1,265.2 V330 Z"><title>I Cycle-boundary correctness: max cycle 1,446 µs, 0 miss(es), PASS</title></path>
+<text x="719.1" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">I</text>
+<text x="719.1" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<path class="s1" d="M769.8,330 V330.0 Q769.8,329.0 770.8,329.0 H802.7 Q803.8,329.0 803.8,330.0 V330 Z"><title>J Application exits during an experiment: max cycle 21 µs, 0 miss(es), PASS</title></path>
+<text x="786.8" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">J</text>
+<text x="786.8" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<path class="s1" d="M837.5,330 V330.0 Q837.5,328.9 838.6,328.9 H870.4 Q871.5,328.9 871.5,330.0 V330 Z"><title>K Command authorisation by sender credentials: max cycle 23 µs, 0 miss(es), INCONCLUSIVE</title></path>
+<text x="854.5" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">K</text>
+<text x="854.5" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">INCONCL.</text>
+<path class="s1" d="M905.2,330 V128.7 Q905.2,124.7 909.2,124.7 H935.2 Q939.2,124.7 939.2,128.7 V330 Z"><title>T Kernel-trace root cause of a deadline miss: max cycle 4,314 µs, 1 miss(es), PASS</title></path>
+<text x="922.2" y="348.0" class="ink" font-size="13" text-anchor="middle" font-weight="600">T</text>
+<text x="922.2" y="364.0" class="ink2" font-size="9.5" text-anchor="middle" font-weight="400">PASS</text>
+<text x="922.2" y="116.7" class="ink num" font-size="11" text-anchor="middle" font-weight="600">4,314</text>
+<line class="ref" x1="76" x2="956" y1="234.8" y2="234.8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="82.0" y="228.8" class="ink" font-size="11.5" text-anchor="start" font-weight="600">budget 2 ms</text>
+<line class="axis" x1="76" x2="956" y1="330" y2="330" stroke-width="1"/>
+<text x="24.0" y="390.0" class="ink2" font-size="10.5" text-anchor="start" font-weight="400">Over budget: C, D, H, T missed and were rolled back by the target; E missed once in 64 windows, inside the miss budget, so no rollback was due (INCONCLUSIVE). K: PASS on re-run.</text>
+</svg>

@@ -40,14 +40,19 @@ SF=$!
 sleep 2
 ./twigctl clients
 
-wait_done() {
+wait_done() {   # $1 = experiment id: wait until twigd wrote its exp_end (see demo.sh)
     i=0
     while [ $i -lt 600 ]; do
         s=$(./twigctl status)
-        case "$s" in *'"state":"running"'*) ;; *) sleep 1; echo "$s"; return 0;; esac
+        case "$s" in
+            *'"state":"running"'*) ;;
+            *) if grep -q "\"ev\":\"exp_end\",\"id\":\"$1\"" "$EV" 2>/dev/null; then
+                   echo "$s"; return 0
+               fi ;;
+        esac
         sleep 1; i=$((i + 1))
     done
-    echo "timeout"; return 1
+    echo "timeout waiting for $1 to end"; return 1
 }
 
 echo "== A/A calibration ($AA_RUNS experiments)"
@@ -55,18 +60,18 @@ echo "== A/A calibration ($AA_RUNS experiments)"
 n=1
 while [ $n -le "$AA_RUNS" ]; do
     ./twigctl start gate false true id=aa$n block_ms=400 blocks=20 washout=25 guard=$GUARD seed=$n
-    wait_done
+    wait_done "aa$n"
     n=$((n + 1))
 done
 
 echo "== A/B: ema vs kalman"
 ./twigctl start filter ema kalman id=ab-kalman block_ms=500 blocks=$AB_BLOCKS washout=50 guard=$GUARD seed=42
-wait_done
+wait_done ab-kalman
 
 echo "== Guardrail: ema vs particle($PF_PARTICLES)"
 ./twigctl set pf_particles "$PF_PARTICLES"
 ./twigctl start filter ema particle id=guard-pf block_ms=500 blocks=10 washout=25 guard=$GUARD seed=7
-wait_done
+wait_done guard-pf
 ./twigctl flags
 
 echo "== Admission control (must be rejected)"

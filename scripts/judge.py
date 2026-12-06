@@ -218,7 +218,9 @@ def check_evidence(card: Card) -> str | None:
     known = {"SHIP_TREATMENT", "KEEP_CONTROL", "BETTER_BUT_LATENCY_UNPROVEN", "INCONCLUSIVE", "INSUFFICIENT_DATA"}
     card.add("statistics", "Paired switchback blocks give a verdict from the ledger",
              "PASS" if k in known else "FAIL",
-             f"ab-kalman verdict: {k}" + (" (better metric, but p99 latency not proven on a simulation: the honest answer)"
+             f"ab-kalman verdict: {k}" + ((" (better metric, but its p99 latency is not proven within the margin: not shipped)"
+                                          if platform == "qnx" else
+                                          " (better metric, but p99 latency not proven on a simulation: the honest answer)")
                                          if k == "BETTER_BUT_LATENCY_UNPROVEN" else ""), rel(os.path.join(d, "report.md")))
     sim = "NOTE=SIMULATION" in prov
     if platform == "qnx":

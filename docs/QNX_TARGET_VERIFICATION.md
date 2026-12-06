@@ -2,8 +2,8 @@
 
 **Status: steps 1–4 done on a QNX 8.0 virtual machine; no hardware.** On 2026-12-06 the target code was built with `qcc` (SDP 8.0.6,
 x86_64, 0 warnings) and the demo ran on QNX 8.0 in a QEMU/KVM virtual machine.
-Every check in step 3 passed, and scenarios A–K (step 4) gave 10 PASS,
-0 FAIL, 2 INCONCLUSIVE. The evidence is committed in
+Every check in step 3 passed, and scenarios A–K (step 4) gave 11 PASS,
+0 FAIL, 1 INCONCLUSIVE (K after a re-run). The evidence is committed in
 [`docs/evidence/qnx/`](evidence/qnx/) and logged in section 7. Nothing has run
 on a hardware board.
 Every other target-side result comes from the Linux simulation build and is
@@ -133,4 +133,4 @@ TARGET=root@<ip> ARCH=x86_64 scripts/target-run.sh
 
 | Date | Target | SDP | Build | Scenarios | Evidence |
 |---|---|---|---|---|---|
-| 2026-12-06 | QNX 8.0.0 (`2026/10/30` build), x86_64, QEMU/KVM virtual machine made with `mkqnximage`, 2 vCPUs, 1 GB; host WSL2 on Windows, AMD CPU at 3.41 GHz | 8.0.6 (qcc `gcc_ntox86_64` 12.2.0) | pass, 0 warnings, after fixes Q1 and Q2 (commit `321e461`) | demo: all step-3 checks pass (`handler_prio` 50 on all 52 rollbacks; `guard-pf` REJECT_TREATMENT_GUARDRAIL and latched; ledger ok and anchored); scorecard 15 PASS, 0 FAIL, 0 BLOCKED. Scenarios A–K (commit `a017b5e`): 10 PASS, 0 FAIL, 2 INCONCLUSIVE (E: 1 miss in 64 windows, inside the budget; K: no uid switch on QNX, since fixed). Scenario H: `handler_prio` 40 = the ECU's priority | [`docs/evidence/qnx/`](evidence/qnx/) |
+| 2026-12-06 | QNX 8.0.0 (`2026/10/30` build), x86_64, QEMU/KVM virtual machine made with `mkqnximage`, 2 vCPUs, 1 GB; host WSL2 on Windows, AMD CPU at 3.41 GHz | 8.0.6 (qcc `gcc_ntox86_64` 12.2.0) | pass, 0 warnings, after fixes Q1 and Q2 (commit `321e461`) | demo: all step-3 checks pass (`handler_prio` 50 on all 52 rollbacks; `guard-pf` REJECT_TREATMENT_GUARDRAIL and latched; ledger ok and anchored); scorecard 15 PASS, 0 FAIL, 0 BLOCKED. Scenarios A–K (commit `a017b5e`): 10 PASS, 0 FAIL, 2 INCONCLUSIVE (E: 1 miss in 64 windows, inside the budget; K: no uid switch on QNX). K re-run after the fix (commit `d03a994`): PASS, another uid refused (`last_uid` 65534). Scenario H: `handler_prio` 40 = the ECU's priority | [`docs/evidence/qnx/`](evidence/qnx/) |

@@ -1,0 +1,1 @@
+{"ok":false,"gen":0,"exp":{"id":"","state":"idle","block":0,"blocks":0,"trips":0},"ledger":{"seq":5,"head":"efd66e6829a4584a2d55e40dff3875ad27d4bed790c2cd4fea69177d082e4bc0"},"reasons":["not permitted: state-changing commands need root, twigd's uid or the -G group"]}

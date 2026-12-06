@@ -148,7 +148,7 @@ show QNX timing or QNX kernel behaviour.
 | Root cause | twigd accepted SET, START, ABORT, CLEAR and CONFIG from any process that could open the `twig` name. |
 | Fix | State-changing commands are allowed only for root, for twigd's own effective uid, or for the effective gid given with `twigd -G GID`. Credentials come from the kernel for the sender's connection (`ConnectClientInfo()` on the `scoid`; the simulation uses `SO_PEERCRED`), never from the message. STATUS and VALIDATE stay open. Refusals return `EPERM` and are logged once per tick as `command_denied` with the uid. Supplementary groups are deliberately not read. |
 | Test | Scenario **K** (another uid is refused, status is allowed, the owner succeeds, the refusal is logged with uid 65534). Without root and `setpriv` it reports INCONCLUSIVE. |
-| Status | **FIXED BUT NOT TARGET-VERIFIED**. `authorized()` compiles against the SDP 8.0.6 headers and root's commands were accepted on QNX, but the refusal of another uid (scenario K) has not been run on QNX. |
+| Status | **FIXED AND VERIFIED ON QNX** (QNX 8.0 VM): scenario K, re-run after Q5, refused uid 65534's set and clear, allowed its status, logged `command_denied` with `last_uid` 65534, and accepted root's set (`docs/evidence/qnx/twigbench-qnx-x86_64-qemu-K-rerun/`). |
 
 ### T13 printf format strings were not type-checked
 
@@ -281,8 +281,8 @@ machine (`docs/evidence/qnx/`).
 | Q1 | `twigd.c` named its receive union `msg_t`, which QNX's `sys/types.h` already defines (`typedef _Uint16t msg_t`), so twigd did not compile. The simulation's headers lack that type, so linux-sim could not catch it. Renamed `twig_rxmsg_t`. | **FIXED AND VERIFIED ON QNX** |
 | Q2 | QNX's `_msg_info.msglen` is signed (`_Ssize64t`) and was compared with `sizeof`, a `-Wsign-compare` warning. The simulation's `_msg_info` now uses `ssize_t` like QNX, so the `-Werror` sim build would catch it, and twigd compares with a signed size. | **FIXED AND VERIFIED ON QNX** (0 warnings) |
 | Q3 | The scorecard explained `BETTER_BUT_LATENCY_UNPROVEN` as "not proven on a simulation" even for a package from QNX. The wording now depends on the platform. | **FIXED AND VERIFIED ON HOST** |
-| Q4 | `provenance.txt` recorded the first line of `qcc -V` ("targets available in …") instead of the compiler used. It now records the selected variant, for example `qcc 12.2.0,gcc_ntox86_64`. | **FIXED BUT NOT TARGET-VERIFIED** (checked against the real `qcc -V` output, not yet in a run) |
-| Q5 | Scenario K switched to another uid only with Linux's `setpriv`, so on QNX it was INCONCLUSIVE and the refusal of another user's commands was not exercised. On QNX it now uses `on -u 65534:65534`. | **FIXED BUT NOT TARGET-VERIFIED** (the Linux path still passes; the QNX path has not been run) |
+| Q4 | `provenance.txt` recorded the first line of `qcc -V` ("targets available in …") instead of the compiler used. It now records the selected variant, for example `qcc 12.2.0,gcc_ntox86_64`. | **FIXED AND VERIFIED ON QNX**: the K re-run's `summary.md` records `qcc 12.2.0,gcc_ntox86_64 (default)` (the bench path; `evidence.sh` uses the same selection) |
+| Q5 | Scenario K switched to another uid only with Linux's `setpriv`, so on QNX it was INCONCLUSIVE and the refusal of another user's commands was not exercised. On QNX it now uses `on -u 65534:65534`. | **FIXED AND VERIFIED ON QNX**: K passed on QNX with `on -u` (`docs/evidence/qnx/twigbench-qnx-x86_64-qemu-K-rerun/`); the Linux path still passes |
 
 ## Test and demo infrastructure
 

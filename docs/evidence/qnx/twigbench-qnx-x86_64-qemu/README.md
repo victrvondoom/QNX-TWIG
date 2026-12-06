@@ -21,7 +21,7 @@ criterion with its evidence.
 | G: IPC pressure | **PASS** | 400 000 forged pulses rejected, coalesced into 401 ledger lines; twigd answered 5/5 status calls during the flood |
 | D: burst interference | **PASS** | the interference caused a deadline miss under SCHED_FIFO and the warm-up layer rolled back |
 | E: heavy-tail stress | **INCONCLUSIVE** | the heavy tail caused 1 miss in 64 windows, below the miss budget, so no rollback was required and none happened. The predictive layer saw `heavy_tail` (ξ up to 0.49) and correctly did not act on it. This is the documented limit of finding T2: rare misses inside the budget are allowed |
-| K: command authorisation | **INCONCLUSIVE** | the scenario could not switch to another uid on QNX (it only knew Linux's `setpriv`), so the refusals were not exercised; the owner's command was accepted. Since fixed: on QNX the scenario now uses `on -u`, not yet run |
+| K: command authorisation | **INCONCLUSIVE** here; **PASS** on re-run | the scenario could not switch to another uid on QNX (it only knew Linux's `setpriv`). After the fix (`on -u` on QNX) it was re-run alone and passed: [`../twigbench-qnx-x86_64-qemu-K-rerun/`](../twigbench-qnx-x86_64-qemu-K-rerun/) |
 
 The timings are those of a virtual machine and are indicative only.
 

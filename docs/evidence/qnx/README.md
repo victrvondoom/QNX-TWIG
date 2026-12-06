@@ -19,6 +19,7 @@ from commit `321e461` with 0 modified files (`provenance.txt`).
 |---|---|
 | [`demo-qnx-x86_64-qemu/`](demo-qnx-x86_64-qemu/) | the evidence package `scripts/evidence.sh` fetched back from the QNX target, unchanged except as noted below |
 | [`twigbench-qnx-x86_64-qemu/`](twigbench-qnx-x86_64-qemu/) | scenarios A–K on the same VM: **10 PASS, 0 FAIL, 2 INCONCLUSIVE** (E: heavy tail stayed inside the miss budget; K: could not switch uid) |
+| [`twigbench-qnx-x86_64-qemu-K-rerun/`](twigbench-qnx-x86_64-qemu-K-rerun/) | scenario K re-run after its QNX fix: **PASS** (another uid's commands refused, as reported by `ConnectClientInfo()`) |
 | [`scorecard/`](scorecard/) | `scripts/judge.sh`'s scorecard for that run (**15 PASS, 0 FAIL, 1 SKIPPED (browser, by `--no-browser`), 0 BLOCKED**) and its logs |
 
 ## What only QNX could show, and what it shows

@@ -74,8 +74,9 @@ cd host && python3 -m twig bench run all --platform linux-sim
   latency, MsgSend round trip) come from one run on QNX 8.0 in a QEMU/KVM
   virtual machine (`docs/evidence/qnx/`). They are the timings of a virtual
   machine, so they are indicative only. Scenarios A–K ran on the same VM:
-  10 PASS, 0 FAIL, 2 INCONCLUSIVE (E and K, explained in
-  `docs/evidence/qnx/twigbench-qnx-x86_64-qemu/`).
+  11 PASS, 0 FAIL, 1 INCONCLUSIVE (E: the heavy tail stayed inside the miss
+  budget; K passed on a re-run after its QNX fix), in
+  `docs/evidence/qnx/`.
 - **No certified timing bound.** The predictive layer is a tail-risk early
   warning. Its 1e-6/1e-9 quantiles are model extrapolations, not WCET bounds
   (STATISTICAL_VALIDATION.md).
@@ -105,7 +106,7 @@ simulation.
 | Target code builds and passes its tests (linux-sim, gcc and clang, ASan/UBSan) | verified on host |
 | Target code builds with qcc | **verified**: QNX SDP 8.0.6, x86_64, 0 warnings; aarch64 not built |
 | Demo and evidence package (`scripts/evidence.sh`) | **verified on QNX 8.0 in a QEMU/KVM virtual machine** (`docs/evidence/qnx/`), not on hardware; also on linux-sim |
-| Scenarios A–K | **QNX 8.0 (VM): 10 PASS, 0 FAIL, 2 INCONCLUSIVE**; 12/12 PASS on linux-sim |
+| Scenarios A–K | **QNX 8.0 (VM): 11 PASS, 0 FAIL, 1 INCONCLUSIVE** (K after a re-run); 12/12 PASS on linux-sim |
 | Host tests | 206/206 pass |
 | One-command scorecard (`scripts/judge.sh`, Docker image) | on QNX 8.0 (VM): 15 PASS, 0 FAIL, 0 BLOCKED, browser row skipped; on linux-sim: 15 PASS, 1 BLOCKED (QNX); in Docker the browser row is SKIPPED |
 | TWIG Exchange (capsules, trust lifecycle, assistant) | verified on host; Gist transport mock-tested only |

@@ -1,0 +1,107 @@
+{
+  "scenario": "K",
+  "title": "Command authorisation by sender credentials",
+  "verdict": "PASS",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "other user's set refused",
+      "ok": true,
+      "evidence": [
+        "not permitted: state-changing commands need root, twigd's uid or the -G group"
+      ]
+    },
+    {
+      "criterion": "other user's clear refused",
+      "ok": true,
+      "evidence": [
+        "not permitted: state-changing commands need root, twigd's uid or the -G group"
+      ]
+    },
+    {
+      "criterion": "other user's status allowed",
+      "ok": true,
+      "evidence": {
+        "ok": true
+      }
+    },
+    {
+      "criterion": "refusal logged with the sender's uid",
+      "ok": true,
+      "evidence": [
+        {
+          "t": 6312039243425,
+          "seq": 6,
+          "ev": "command_denied",
+          "count": 1,
+          "last_pid": 7708696,
+          "last_uid": 65534,
+          "h": "26cc61720504e2777a7d227ccf6f71e47c3953c90a1a8821d83fa889274873c8"
+        }
+      ]
+    },
+    {
+      "criterion": "owner's set accepted",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "gen": 1,
+        "exp": {
+          "id": "",
+          "state": "idle",
+          "block": 0,
+          "blocks": 0,
+          "trips": 0
+        },
+        "ledger": {
+          "seq": 8,
+          "head": "358fad123b35de4779e289126dccce2907745416b3e711abc97a4d208050c070"
+        }
+      }
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 36,
+        "chains": 1,
+        "head": "abaa528740b5503a607c9ac94a08cd9937896def696ecd8ae0b3911fe882e655",
+        "seq": 35,
+        "anchor": {
+          "seq": 34,
+          "head": "2d868793cc9661d8ebb635ccaac6c56add48d90c95425aad906e72c9faf9502e"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 26,
+    "cycles": 500,
+    "deadline_misses": 0,
+    "max_cycle_us": 50.135,
+    "p99_window_p99_us": 57.344,
+    "rollbacks": [],
+    "rollback_applied": [],
+    "ledger_events": 36,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 500,
+      "mpc_cycles": 0,
+      "safe_point_changes": 1,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 2.90148,
+      "final_temp_c": 31.643
+    }
+  },
+  "seconds": 6.0
+}

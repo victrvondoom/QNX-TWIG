@@ -22,11 +22,11 @@ export async function signIn(tok) {
   return res;
 }
 
-// Where to go after signing in: only the console, optionally one of its own
+// Where to go after signing in: only the console or the Flight Deck, optionally one of its own
 // views (#/cast, #/run/ID). Anything else (another site, a script URL, a
 // path elsewhere on this server) falls back to the console.
 export function safeNext(raw) {
-  return typeof raw === 'string' && /^\/console(#\/[\w/-]{0,120})?$/.test(raw) ? raw : '/console';
+  return typeof raw === 'string' && /^\/(console|flightdeck)(#\/[\w/-]{0,120})?$/.test(raw) ? raw : '/console';
 }
 export const toLogin = (next, why) => {
   const q = new URLSearchParams({ next: safeNext(next) }); if (why) q.set('why', why);

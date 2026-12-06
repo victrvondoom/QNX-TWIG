@@ -2,31 +2,37 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark"><meta name="robots" content="noindex">
 <title>TWIG Flight Deck · QNX real-time digital twin</title>
-<link rel="stylesheet" href="flightdeck.css"></head>
-<body>
-<header class="bar">
-  <a class="brand" href="/console"><strong>TWIG</strong> FLIGHT DECK <span class="sub">real-time system digital twin</span></a>
-  <select id="source" aria-label="Replay source"></select>
-  <span id="prov" class="prov" role="status">no data</span>
-  <span id="ledger" class="chip"></span>
-  <nav id="views" aria-label="Views">
-    <button data-v="A" aria-pressed="true">A Physical</button><button data-v="B">B Architecture</button>
-    <button data-v="C">C CPU / sched</button><button data-v="D">D IPC</button><button data-v="E">E Safety / rollback</button>
-    <button id="mode2d" title="2D topology fallback">2D</button>
-  </nav>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="flightdeck.css"></head>
+<body class="deck">
+<a class="skip" href="#stage">Skip to the scene</a>
+<header class="top">
+  <a class="brand" href="/" aria-label="TWIG for QNX, about"><svg class="mark" viewBox="0 0 64 40" aria-hidden="true"><defs><linearGradient id="qnx-grad-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a3d"/><stop offset=".45" stop-color="#ff443a"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient></defs><rect x="1" y="1" width="62" height="38" rx="9" fill="url(#qnx-grad-top)"/><text x="32" y="27.2" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="20" letter-spacing="-0.8" fill="#fff">QNX</text></svg><strong>TWIG</strong><span class="crumb">/ Flight Deck</span></a>
+  <nav class="topnav" id="topnav" aria-label="Console"></nav>
+  <span class="right">
+    <span id="health" class="pill" role="status" aria-live="polite">connecting…</span>
+    <button id="contrast" class="ghost kbd-btn" type="button" aria-pressed="false" title="High contrast">Contrast</button>
+  </span>
 </header>
-<main>
-  <section id="stage"><canvas id="gl" aria-label="3D scene"></canvas><canvas id="flat" hidden aria-label="2D topology"></canvas>
-    <div id="label" class="label" hidden></div><div id="banner" class="banner"></div><div id="legend" class="legend"></div></section>
-  <aside id="side"><h2>Detail</h2><div id="detail">Click a process, thread or marker.</div><h2>Causal chain</h2><ol id="chain"><li class="muted">Select a deadline miss (J key / “next miss”).</li></ol>
-    <input id="filter" placeholder="filter processes / IPC (name)" aria-label="Filter"></aside>
+<div class="deckbar">
+  <label class="sr" for="source">Replay source</label><select id="source"></select>
+  <span id="prov" class="prov" role="status">no data</span><span id="ledger" class="muted small"></span>
+  <nav id="views" class="views" aria-label="Views"></nav>
+</div>
+<main class="deckmain">
+  <section id="stage" aria-label="Scene"><canvas id="gl" aria-label="3D scene"></canvas><canvas id="flat" hidden aria-label="2D topology"></canvas>
+    <div id="banner" class="banner"></div><div id="legend" class="legend"></div></section>
+  <aside id="side" aria-label="Inspector"><h2>Detail</h2><div id="detail" class="muted">Click a process, thread or marker.</div>
+    <h2>Causal chain</h2><ol id="chain"><li class="muted">Pick a deadline miss on the timeline.</li></ol>
+    <label class="sr" for="filter">Filter</label><input id="filter" placeholder="filter processes / IPC by name"></aside>
 </main>
-<footer>
-  <div class="ctl"><button id="back" title="step back">⏮</button><button id="play">▶</button><button id="fwd" title="step forward">⏭</button>
-    <select id="speed" aria-label="Speed"><option>0.25</option><option selected>1</option><option>4</option><option>16</option></select>
-    <button id="pmiss">◀ miss</button><button id="nmiss">miss ▶</button><button id="nroll">rollback ▶</button><button id="cmp" aria-pressed="false">compare before/after</button>
-    <span id="clock">0.0 ms</span></div>
-  <canvas id="tl" aria-label="Timeline"></canvas>
+<footer class="deckfoot">
+  <div class="ctl"><button class="ghost" id="back" title="step back (←)">⏮</button><button id="play" title="Space">Play</button><button class="ghost" id="fwd" title="step forward (→)">⏭</button>
+    <label class="sr" for="speed">Speed</label><select id="speed"></select>
+    <button class="ghost" id="pmiss">◀ miss</button><button class="ghost" id="nmiss" title="J">miss ▶</button><button class="ghost" id="nroll">rollback ▶</button>
+    <button class="ghost" id="cmp" aria-pressed="false">before / after</button><button class="ghost" id="mode2d" aria-pressed="false" title="2D topology fallback">2D</button>
+    <span id="clock" class="muted small"></span></div>
+  <canvas id="tl" aria-label="Timeline: windows, misses, rollbacks"></canvas>
+  <p class="rule small">AI <b>proposes</b> · a person <b>approves</b> · the QNX target <b>decides</b> · statistics <b>judge</b></p>
 </footer>
 <script type="module" src="flightdeck.js"></script>
 </body></html>

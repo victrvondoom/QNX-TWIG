@@ -37,6 +37,31 @@ def scrub(text: str) -> str:
     return text
 
 
+def modules() -> dict:
+    """What this build offers, read from the code itself (rule tables, catalogues, evidence on disk). Nothing here is typed in a page."""
+    from . import faults, portability, studio
+    src = studio.evidence_sources()
+    by = {}
+    for x in src:
+        by[x["kind"]] = by.get(x["kind"], 0) + 1
+    console = [
+        {"title": "Ask", "blurb": "Type or speak an intent in English, Hindi or Tamil. It becomes a run you can follow step by step."},
+        {"title": "Approvals", "blurb": "The plan, the target and the evidence on one card. Approve or reject with a reason."},
+        {"title": "Cast", "blurb": "Every person, agent and target the journal recorded, the handoffs between them, and a replay of any run."},
+        {"title": "Exchange", "blurb": "Share an experiment as a capsule that carries its own evidence. Edited or relabelled results are refused."},
+        {"title": "Knowledge graph", "blurb": "The facts that are currently valid, filed from the ledgers the target signed."},
+        {"title": "Metrics", "blurb": "Task completion, policy denials and tool use, counted from the journal."},
+    ]
+    return {"console": console, "modules": [
+        {"id": "flightdeck", "title": "Flight Deck", "href": "/flightdeck", "nav": True,
+         "blurb": f"3D replay of a QNX system with its causal chain. {len(src)} replay sources: " + ", ".join(f"{n} {k}" for k, n in sorted(by.items())) + ".",
+         "facts": {"sources": len(src), "by_provenance": by}},
+        {"id": "portability", "title": "Portability Doctor", "blurb": f"{len(portability.RULES)} QNX portability and real-time rules, preprocessor-aware (twig port).",
+         "facts": {"rules": len(portability.RULES)}},
+        {"id": "faults", "title": "Fault laboratory", "blurb": f"{len(faults.CATALOG)} deterministic faults and a model-checked safety supervisor (twig faults).", "facts": {"faults": len(faults.CATALOG)}},
+    ]}
+
+
 class Api:
     def __init__(self, sys):
         self.sys = sys
@@ -54,6 +79,8 @@ class Api:
             if user:
                 hz["devices"] = list(S.devices)
             return 200, hz
+        if path == "/api/modules" and method == "GET":
+            return 200, modules()      # public: names and counts of what this build contains, no data
         if path == "/api/procedures" and method == "GET":
             return 200, cast.procedures()      # public: the shape of each procedure, no arguments
         if not user:

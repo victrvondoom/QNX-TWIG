@@ -24,9 +24,20 @@ const ok = (c, m) => (c ? console.log('ok  ', m) : bad(m));
   for (const v of 'ABCDE') { await page.click(`#views button[data-v=${v}]`); await page.waitForTimeout(250); await page.screenshot({ path: `${SP}/qnx-view-${v}.png` }); }
   await page.click('#cmp'); ok(/before_rollback/.test(await page.textContent('#detail')), 'compare before/after');
   await page.click('#mode2d'); await page.waitForTimeout(300); await page.screenshot({ path: `${SP}/qnx-2d.png` });
+  ok((await page.locator('#topnav a').count()) >= 2 && /Flight Deck/.test(await page.textContent('#topnav')), 'nav is built from /api/modules');
+  ok((await page.locator('#views button').count()) === 5, 'views are built dynamically');
   await go('model:fusion_overrun');
   ok((await page.textContent('#prov')).includes('MODEL'), 'model replay labelled MODEL');
   await page.click('#nmiss'); await page.waitForTimeout(200); await page.click('#views button[data-v=C]'); await page.waitForTimeout(400); await page.screenshot({ path: `${SP}/model-C.png` });
+  // the other two pages share the chrome and list the same modules
+  await page.goto(B); await page.waitForSelector('#inside-list li b a'); 
+  ok(/Flight Deck/.test(await page.textContent('#inside-list')), 'landing lists Flight Deck from /api/modules');
+  ok(!/Loading/.test(await page.textContent('#inside-list')), 'landing list resolved');
+  await page.screenshot({ path: `${SP}/landing.png`, fullPage: true });
+  await page.goto(B + 'console'); await page.waitForSelector('#topnav a[href="/flightdeck"]', { timeout: 10000 });
+  ok(true, 'console nav links to the Flight Deck'); await page.screenshot({ path: `${SP}/console.png` });
+  await page.click('#topnav a[href="/flightdeck"]'); await page.waitForSelector('#views button');
+  ok(page.url().endsWith('/flightdeck'), 'console -> Flight Deck navigation');
   ok(errs.length === 0, 'no console errors ' + errs.join(' | '));
   await br.close();
 })();

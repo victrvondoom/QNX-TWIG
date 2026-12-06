@@ -7,6 +7,7 @@ import { field, ticker, tickerSet } from './viz.js';
 import { startMotion, calm, live, valueOf } from './motion.js';
 import { $, h } from './dom.js';
 import { token, forget, whoIs, toLogin, contrast, setContrast, initContrast } from './session.js';
+import { mountNav } from './shell.js';
 const state = { token: token(), me: null, run: null, es: null, pendingConfirm: null };
 const L = { // spoken / shown phrases, per language
   'en-IN': { succeeded: 'Done.', failed: 'It failed.', waiting_approval: 'Waiting for your approval.', running: 'Working on it.',
@@ -86,7 +87,7 @@ async function boot() {
     return;
   }
   state.me = res.me;
-  $('#app').hidden = false; $('#signout').hidden = false; $('#topnav').hidden = false; $('#palette-btn').hidden = false;
+  $('#app').hidden = false; $('#signout').hidden = false; $('#topnav').hidden = false; mountNav($('#topnav'), null, false); $('#palette-btn').hidden = false;
   $('#who').textContent = `${state.me.name} · ${state.me.roles.join(', ')}`;
   $('#mic').hidden = !state.me.capabilities['ui.voice'];
   $('#show-graph').hidden = !state.me.capabilities['ui.graph'];

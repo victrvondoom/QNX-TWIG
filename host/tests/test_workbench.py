@@ -252,6 +252,12 @@ def test_deck_api_requires_a_token_and_serves_replays(tmp_path):
         assert st == 200 and rep["provenance"] == "model"
         assert get("/api/deck/replay?source=ev:../../..", tok)[0] == 404
         with urllib.request.urlopen(base + "/flightdeck") as x:
-            assert b"FLIGHT DECK" in x.read()
+            page = x.read()
+            assert b"Flight Deck" in page and b'href="app.css"' in page      # same stylesheet as the console
+        st, mods = get("/api/modules")                                       # public, built from the code on disk
+        assert st == 200 and any(m["id"] == "flightdeck" and m["href"] == "/flightdeck" for m in mods["modules"])
+        assert mods["modules"][1]["facts"]["rules"] == len(P.RULES) and len(mods["console"]) == 6
+        with urllib.request.urlopen(base + "/") as x:
+            assert b"<li><b>Ask" not in x.read()                              # the landing list is not typed into the page
     finally:
         srv.shutdown()

@@ -647,3 +647,9 @@ button.waiting{margin-top:14px;background:transparent;color:var(--shared);border
 button.waiting::before{display:none}
 html[data-contrast=more] .loop,html[data-contrast=more] .hand,html[data-contrast=more] .inside li,html[data-contrast=more] .cell,html[data-contrast=more] .lane-h{background:#000}
 .cell.standby{border-style:dashed}
+/* links in the top navigation (modules that have their own page, e.g. Flight Deck) look like the route buttons */
+.topnav a{position:relative;color:var(--muted);padding:8px 10px;border-radius:6px;font:500 11px var(--mono);letter-spacing:.1em;text-decoration:none}
+.topnav a:hover{color:var(--text);background:var(--panel-2)}.topnav a[aria-current=page]{color:var(--text);background:var(--panel-2)}
+.topnav a[aria-current=page]::after{content:"";position:absolute;left:6px;right:6px;bottom:0;height:2px;border-radius:2px;background:var(--qnx-grad)}
+/* landing: live module cards */
+.inside li a{color:inherit;text-decoration:none;display:contents}.inside li .facts{display:block;margin-top:4px;font:11px var(--mono);color:var(--ok)}

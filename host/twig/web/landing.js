@@ -143,3 +143,20 @@ async function loop() {
   }
 }
 loop();
+
+// "Inside": the console's views and this build's modules, listed by the server (/api/modules), never typed here.
+(async () => {
+  const ul = document.getElementById('inside-list'); if (!ul) return;
+  const mods = await fetch('/api/modules').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  ul.textContent = '';
+  if (!mods) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'The server did not answer, so this list is empty rather than guessed.'; ul.append(li); return; }
+  const add = (title, blurb, href) => {
+    const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span');
+    if (href) { const a = document.createElement('a'); a.href = href; a.textContent = title; b.append(a); } else b.textContent = title;
+    sp.textContent = blurb; li.append(b, sp); ul.append(li);
+  };
+  for (const c of mods.console) add(c.title, c.blurb);
+  for (const m of mods.modules) add(m.title, m.blurb, m.href && '/login?next=' + encodeURIComponent(m.href));
+  const nav = document.querySelector('.sitenav');
+  for (const m of mods.modules) if (m.nav && nav) { const a = document.createElement('a'); a.href = '/login?next=' + encodeURIComponent(m.href); a.textContent = m.title; nav.append(a); }
+})();

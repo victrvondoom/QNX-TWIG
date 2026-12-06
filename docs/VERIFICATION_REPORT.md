@@ -9,6 +9,7 @@ QNX image, no target.** Nothing added here was executed on QNX.
 | `pytest host/tests` after changes | PASS | 251 passed in a later full run; an earlier run was 247 passed, 4 skipped (22 new in `test_workbench.py`; doc counts updated; the 4 skips did not skip the second time, cause not investigated) |
 | `scripts/judge.sh --no-browser --no-tests` | PASS | 13 PASS, 0 FAIL, 2 SKIPPED, 1 BLOCKED (real-QNX row, needs SDP) |
 | Flight Deck in headless Chromium (`scripts/flightdeck-check.sh`) | PASS | 10 assertions: QNX badge, ledger chain, miss → causal chain names `twigload`, rollback banner, 5 views, compare, MODEL badge, 0 console errors. Screenshots were inspected; this exposed and fixed a real bug (budget overwritten by a later `client` event) |
+| Shared UI: landing, console and Flight Deck (`flightdeck-check.sh` 16 assertions, `ui-exchange-check.sh`) | PASS | nav/landing list from `/api/modules`; console → Flight Deck; 0 console errors |
 | IPC reconstruction on the committed QNX 8.0 trace | PASS (QNX data, host analysis) | 1360 transactions, 117 nested, 7 unanswered |
 | Portability scanner on `target/` | PASS (static) | 0 errors with `QNXSIM` declared Linux-only; undeclared → low-confidence findings |
 | qcc probe of scanner rules | SKIPPED | no qcc; findings stay `unverified` |

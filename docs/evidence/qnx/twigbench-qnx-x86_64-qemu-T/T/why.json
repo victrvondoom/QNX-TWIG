@@ -1,0 +1,163 @@
+{
+  "trace": {
+    "cycles_per_sec": 3593482827,
+    "cpus": 2,
+    "sysname": "QNX",
+    "release": "8.0.0",
+    "lines": 83474,
+    "events": 83069,
+    "ignored_lines": 1,
+    "ignored_examples": [
+      "TRACEPARSER LIBRARY version 1.02"
+    ],
+    "twig_markers": 4,
+    "span_s": 9.000379
+  },
+  "ledger": {
+    "ok": true,
+    "events": 50,
+    "chains": 1,
+    "head": "d62a4e4fb6db7963b6b19154eff18e02eebe7e521cf0e511d9e219e9365d5aa3",
+    "seq": 49,
+    "anchor": {
+      "seq": 48,
+      "head": "e94c5e1a06622937629f87714699ec2d2c7e94117ee45d1c369c509fa81aa932"
+    },
+    "anchored": true
+  },
+  "misses": [
+    {
+      "app": "ecu_thermal",
+      "win": 6,
+      "cyc": 6,
+      "gen": 2,
+      "dur_ns": 4314059,
+      "budget_ns": 2000000,
+      "cpu": 0,
+      "t_s": 251.770361,
+      "excess_ns": 2314059,
+      "loop": {
+        "pid": 725016,
+        "tid": 1,
+        "name": "ecu_thermal",
+        "thread": null,
+        "prio": 40
+      },
+      "coverage": 1.0,
+      "loop_running_ns": 1276981,
+      "loop_states_ns": {
+        "READY": 3053868
+      },
+      "others": [
+        {
+          "pid": 757785,
+          "tid": 1,
+          "name": "twigload",
+          "thread": null,
+          "prio": 60,
+          "ran_ns": 3020889,
+          "ran_while_loop_ready_ns": 3020889,
+          "share_of_cycle": 0.7
+        },
+        {
+          "pid": 1,
+          "tid": 5,
+          "name": "procnto-smp-instr",
+          "thread": "clock_cpu_0",
+          "prio": 254,
+          "ran_ns": 16189,
+          "ran_while_loop_ready_ns": 16189,
+          "share_of_cycle": 0.004
+        }
+      ],
+      "interrupts_ns": 0,
+      "loop_kernel_calls": {
+        "SCHED_GET": 1
+      },
+      "cause": {
+        "kind": "preemption",
+        "culprit": {
+          "pid": 757785,
+          "tid": 1,
+          "name": "twigload",
+          "prio": 60
+        },
+        "text": "pid 757785 (twigload) tid 1 prio 60 ran 3.02 ms of the 4.31 ms cycle (budget 2.00 ms) while the loop (prio 40) was ready"
+      },
+      "ledger": {
+        "window": {
+          "seq": 11,
+          "h": "f4e162cbf1de3141",
+          "misses": 1,
+          "max_ns": 4314059
+        },
+        "consistent": true,
+        "next_rollback": {
+          "seq": 12,
+          "key": "ctl",
+          "mode": "warmup",
+          "h": "26de91341ee162c6"
+        }
+      }
+    }
+  ],
+  "rollbacks": [
+    {
+      "kind": "rollback",
+      "cpu": 0,
+      "app": "ecu_thermal",
+      "key": "ctl",
+      "from": 1,
+      "to": 0,
+      "mode": "warmup",
+      "win": 6,
+      "gen": 2,
+      "seq": 12,
+      "h": "26de91341ee162c6",
+      "t_s": 251.77056,
+      "ledger": {
+        "match": true,
+        "seq": 12,
+        "h": "26de91341ee162c6",
+        "ev": "rollback"
+      }
+    },
+    {
+      "kind": "rollback",
+      "cpu": 0,
+      "app": "ecu_thermal",
+      "key": "mpc_horizon",
+      "from": 4450,
+      "to": 32,
+      "mode": "warmup",
+      "win": 6,
+      "gen": 2,
+      "seq": 13,
+      "h": "bfd9f3b70c7d51ce",
+      "t_s": 251.770621,
+      "ledger": {
+        "match": true,
+        "seq": 13,
+        "h": "bfd9f3b70c7d51ce",
+        "ev": "rollback"
+      }
+    },
+    {
+      "kind": "applied",
+      "cpu": 0,
+      "app": "ecu_thermal",
+      "gen": 3,
+      "latency_us": 5676,
+      "seq": 15,
+      "h": "c0b82575ddce5aae",
+      "t_s": 251.966468,
+      "ledger": {
+        "match": true,
+        "seq": 15,
+        "h": "c0b82575ddce5aae",
+        "ev": "rollback_applied"
+      }
+    }
+  ],
+  "summary": "1 deadline miss(es) in the trace; first explained: root cause: pid 757785 (twigload) tid 1 prio 60 ran 3.02 ms of the 4.31 ms cycle (budget 2.00 ms) while the loop (prio 40) was ready"
+}

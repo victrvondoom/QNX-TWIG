@@ -1,0 +1,31 @@
+{
+  "trace": {
+    "cycles_per_sec": 3593482827,
+    "cpus": 2,
+    "sysname": "QNX",
+    "release": "8.0.0",
+    "lines": 83474,
+    "events": 83069,
+    "ignored_lines": 1,
+    "ignored_examples": [
+      "TRACEPARSER LIBRARY version 1.02"
+    ],
+    "twig_markers": 0,
+    "span_s": 9.000379
+  },
+  "ledger": {
+    "ok": true,
+    "events": 50,
+    "chains": 1,
+    "head": "d62a4e4fb6db7963b6b19154eff18e02eebe7e521cf0e511d9e219e9365d5aa3",
+    "seq": 49,
+    "anchor": {
+      "seq": 48,
+      "head": "e94c5e1a06622937629f87714699ec2d2c7e94117ee45d1c369c509fa81aa932"
+    },
+    "anchored": true
+  },
+  "misses": [],
+  "rollbacks": [],
+  "summary": "no TWIG deadline-miss marker in this trace"
+}

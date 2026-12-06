@@ -1,0 +1,102 @@
+{
+  "scenario": "T",
+  "title": "Kernel-trace root cause of a deadline miss",
+  "verdict": "FAIL",
+  "platform": "qnx",
+  "twigd_version": "0.2.0",
+  "criteria": [
+    {
+      "criterion": "feature protected",
+      "ok": true,
+      "evidence": "rolled back by the warmup layer"
+    },
+    {
+      "criterion": "kernel trace captured",
+      "ok": true,
+      "evidence": {
+        "events": 83069,
+        "cpus": 2,
+        "cycles_per_sec": 3593482827,
+        "ignored_lines": 1,
+        "twig_markers": 0
+      }
+    },
+    {
+      "criterion": "misses attributed from the trace",
+      "ok": false,
+      "evidence": "no miss marker in the trace; the ledger records 1 misses"
+    },
+    {
+      "criterion": "the interference process is named as the cause",
+      "ok": null,
+      "evidence": "no miss to explain"
+    },
+    {
+      "criterion": "trace markers match the ledger",
+      "ok": false,
+      "evidence": "the ledger has a rollback but the trace has no rollback marker"
+    },
+    {
+      "criterion": "ledger verifies",
+      "ok": true,
+      "evidence": {
+        "ok": true,
+        "events": 50,
+        "chains": 1,
+        "head": "d62a4e4fb6db7963b6b19154eff18e02eebe7e521cf0e511d9e219e9365d5aa3",
+        "seq": 49,
+        "anchor": {
+          "seq": 48,
+          "head": "e94c5e1a06622937629f87714699ec2d2c7e94117ee45d1c369c509fa81aa932"
+        },
+        "anchored": true
+      }
+    }
+  ],
+  "measurements": {
+    "windows": 37,
+    "cycles": 700,
+    "deadline_misses": 1,
+    "max_cycle_us": 4314.059,
+    "p99_window_p99_us": 5242.88,
+    "rollbacks": [
+      {
+        "key": "ctl",
+        "from": 1,
+        "to": 0,
+        "mode": "warmup"
+      },
+      {
+        "key": "mpc_horizon",
+        "from": 4450,
+        "to": 32,
+        "mode": "warmup"
+      }
+    ],
+    "rollback_applied": [
+      {
+        "latency_us": 5676.8,
+        "detect_us": 60.4,
+        "before_first_miss": 0
+      }
+    ],
+    "ledger_events": 50,
+    "app": {
+      "app": "ecu_thermal",
+      "platform": "qnx",
+      "cycles": 700,
+      "mpc_cycles": 6,
+      "safe_point_changes": 2,
+      "published_mid_cycle": 0,
+      "view_changed_mid_cycle": 0,
+      "orphaned": 0,
+      "fallback": {
+        "cycle": 0,
+        "values_are_defaults": -1
+      },
+      "metric_mean": 2.47279,
+      "final_temp_c": 31.139
+    }
+  },
+  "seconds": 9.8
+}

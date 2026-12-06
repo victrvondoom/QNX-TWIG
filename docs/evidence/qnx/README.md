@@ -22,6 +22,7 @@ from commit `321e461` with 0 modified files (`provenance.txt`).
 | [`twigbench-qnx-x86_64-qemu-K-rerun/`](twigbench-qnx-x86_64-qemu-K-rerun/) | scenario K re-run after its QNX fix: **PASS** (another uid's commands refused, as reported by `ConnectClientInfo()`) |
 | [`demo-qnx-aarch64le-qemu/`](demo-qnx-aarch64le-qemu/) | **the same demo built for ARM** (`qcc` `gcc_ntoaarch64le`, 0 warnings) and run on QNX 8.0 aarch64le in QEMU's `virt` board with an **emulated** Cortex-A57: all checks pass, `handler_prio` 50 on all 52 rollbacks. Emulated CPU, so its timings mean nothing for hardware |
 | [`scorecard-aarch64le/`](scorecard-aarch64le/) | the scorecard for the ARM run: **15 PASS, 0 FAIL, 1 SKIPPED (browser), 0 BLOCKED** |
+| [`twigbench-qnx-x86_64-qemu-T/`](twigbench-qnx-x86_64-qemu-T/) | scenario T, **kernel-trace root cause**: the QNX kernel trace names `twigload` (priority 60, 3.02 ms of the 4.31 ms missed cycle) as the cause; **PASS** after a parser fix, FAIL as run (both committed, explained in its README) |
 | [`scorecard/`](scorecard/) | `scripts/judge.sh`'s scorecard for that run (**15 PASS, 0 FAIL, 1 SKIPPED (browser, by `--no-browser`), 0 BLOCKED**) and its logs |
 
 ## What only QNX could show, and what it shows

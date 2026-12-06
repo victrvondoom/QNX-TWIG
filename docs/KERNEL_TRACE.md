@@ -7,13 +7,16 @@ on the loop's CPU instead of the loop, at what priority, for how long, and
 whether the loop was preempted (READY) or blocked (for example in SEND/REPLY,
 which is IPC). The explanation is tied to the ledger line by `seq` and hash.
 
-> **Status, stated plainly.** The target code compiles `-Werror` with gcc and
-> clang on **linux-sim**, where `TraceEvent()` is a no-op stub. The parser
-> and the attribution are tested on **synthetic** traceprinter text written
-> by hand from the QNX documentation. **No real QNX kernel trace has been
-> captured or parsed yet**, and the QNX branch of the C code has **not been
-> compiled with `qcc`** (no SDP was available while it was written). Until
-> scenario T runs on a QNX target, nothing here is QNX evidence.
+> **Status, stated plainly.** Scenario T has run once on **QNX 8.0 x86_64 in
+> a QEMU/KVM virtual machine** (not hardware), built with `qcc`:
+> [`docs/evidence/qnx/twigbench-qnx-x86_64-qemu-T/`](evidence/qnx/twigbench-qnx-x86_64-qemu-T/).
+> The markers were recorded in the real kernel trace, and `twig why` named the
+> cause of the miss: `twigload` (priority 60) ran 3.02 ms of the 4.31 ms cycle
+> while the loop (priority 40) was ready; an independent count over the raw
+> trace gives the same 3.021 ms. The run itself reported FAIL because the
+> parser did not accept the real `USREVENT` line format; after that fix the
+> same files judge PASS, and both verdicts are committed. One run, one VM: the
+> attribution is checked on this case, not on every kind of miss.
 
 ## How it works
 
@@ -110,38 +113,40 @@ traceprinter -n -f /tmp/trace.kev -o /tmp/trace.txt
 ```
 
 Open `trace.kev` in the Momentics IDE System Profiler as an independent check
-of what `twig why` reports: this is the first thing to do with the first
-real trace.
+of what `twig why` reports.
 
 ## Verified, and not verified
 
 | | Status |
 |---|---|
 | Target builds `-Werror` with gcc and clang, and with ASan/UBSan, on linux-sim; `make check` passes, including the marker strings | **verified on host** |
-| QNX branch of the C code (`TraceEvent`, `<sys/trace.h>`, user code range) | **not compiled**: written against the QNX 8.0 docs only; `qcc` was not available |
-| Parser and attribution | **tested on synthetic fixtures** (`host/tests/test_kev.py`): documented example lines, preemption, overrun, IPC blocking, partial coverage, junk lines, 32-bit timestamp wrap, ledger ties |
+| QNX branch of the C code (`TraceEvent`, `<sys/trace.h>`, user code range) | **built with `qcc`** (SDP 8.0.6, x86_64) without errors; the markers are in the real trace, so `TWIG_HAVE_KTRACE` was 1 and codes 410–412 are in the user range |
+| Parser and attribution | tested on synthetic fixtures (`host/tests/test_kev.py`) **and on the real QNX trace** of scenario T, which pins the real line format |
 | Scenario T on linux-sim | runs; **INCONCLUSIVE** by design |
-| Scenario T on QNX, a real `.kev`, real `traceprinter` output | **not done** |
+| Scenario T on QNX 8.0 (x86_64 VM) | **PASS** after the parser fix (as run: FAIL, no markers recognised); attribution confirmed by an independent count |
+| Scenario T on aarch64le, or on hardware | **not done** |
 
-Uncertainties the first QNX run must settle:
-- the numeric user event range (the `_Static_assert` will say at compile time);
-- that user string events are recorded by `tracelogger` in its default mode
-  without extra class setup, and how long a string may be;
-- the exact `traceprinter` text of a user string event in 8.0 (the docs'
-  example is `USREVENT:EVENT:12 STR:"My Event"`), of wide-mode thread events
-  (the docs list `pid, tid, priority, policy` but not their labels; the
-  parser accepts `prio:`, `priority:` or `pri:`, otherwise priority is
-  "unknown" except the loop's own, which its marker carries), and of thread
-  name events;
-- that `-n 0` with `-s 9` logs for 9 s, and whether linear mode drops events
-  with the default 64 buffers on a busy target;
-- that a preempted thread gets a THREADY event (the READY/blocked split
-  relies on it; without state events the report says so);
-- where the SDP keeps `tracelogger`/`traceprinter` for the target, and
-  whether it has a host `traceprinter`;
-- the timestamp base: the parser assumes `t:` is the low 32 bits of
-  `ClockCycles()` (with the high bits from `CONTROL :TIME`) and that
-  `TRACE_CYCLES_PER_SEC` converts it, as for `dur_ns`.
+What the QNX run settled:
+- user string events are recorded by `tracelogger -w` with no extra class
+  setup, and the 100-character markers arrive whole;
+- `traceprinter` prints them as
+  `USREVENT        :EVENT:410          STR:"twig miss ...", d0:0x... d1:...`
+  (padded fields, then the string's 32-bit words), which the parser now
+  accepts;
+- wide-mode thread events read `pid:N tid:N priority:N policy:N`, names come
+  from `PROCCREATE_NAME` and `PROCTHREAD_NAME`, and a preempted thread gets
+  `THREADY` (the loop was READY for 3.05 ms of the missed cycle);
+- `t:` is printed with its high bits (for example `0xd2a641e08c`);
+- `tracelogger` is on the `mkqnximage` image at `/system/bin/tracelogger`;
+  the SDP has it at `target/qnx/x86_64/usr/sbin/` and `traceprinter` at
+  `target/qnx/x86_64/usr/bin/`.
+
+Still open:
+- whether linear mode drops events with the default 64 buffers on a busier
+  target (this run's trace covered the whole missed cycle);
+- whether a host `traceprinter` exists in the SDP (the target's was used);
+- attribution of a loop that migrates between CPUs (T pins it to CPU 0), and
+  of misses caused by IPC blocking rather than preemption, on real traces.
 
 ## Sources (QNX 8.0 documentation, qnx.com/developers/docs/8.0)
 

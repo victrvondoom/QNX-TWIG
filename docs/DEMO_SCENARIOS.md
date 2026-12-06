@@ -51,7 +51,7 @@ Committed results: [`docs/evidence/sim/twigbench-linux-sim/`](evidence/sim/twigb
 `f451fa8` with 0 dirty files. They are
 **SIMULATION, not QNX evidence**.
 
-QNX results: 11 PASS, 0 FAIL, 1 INCONCLUSIVE on QNX 8.0 x86_64 in a QEMU/KVM virtual machine (not hardware), from [`twigbench-qnx-x86_64-qemu/`](evidence/qnx/twigbench-qnx-x86_64-qemu/summary.md), [`twigbench-qnx-x86_64-qemu-K-rerun/`](evidence/qnx/twigbench-qnx-x86_64-qemu-K-rerun/summary.md). Each scenario below shows the latest QNX run that contains it.
+QNX results: 12 PASS, 0 FAIL, 1 INCONCLUSIVE on QNX 8.0 x86_64 in a QEMU/KVM virtual machine (not hardware), from [`twigbench-qnx-x86_64-qemu/`](evidence/qnx/twigbench-qnx-x86_64-qemu/summary.md), [`twigbench-qnx-x86_64-qemu-K-rerun/`](evidence/qnx/twigbench-qnx-x86_64-qemu-K-rerun/summary.md), [`twigbench-qnx-x86_64-qemu-T/`](evidence/qnx/twigbench-qnx-x86_64-qemu-T/summary.md). Each scenario below shows the latest QNX run that contains it.
 
 ## A. Normal operation
 
@@ -304,4 +304,4 @@ QNX results: 11 PASS, 0 FAIL, 1 INCONCLUSIVE on QNX 8.0 x86_64 in a QEMU/KVM vir
 
 **Command.** `python3 -m twig bench run T [--target HOST]`
 
-**QNX result:** not run.
+**QNX 8.0 (x86_64 VM) result: PASS.** 37 windows, 1 misses, max cycle 4314 µs, rollbacks: ctl by warmup, mpc_horizon by warmup. Re-judged on the host from the run's own files after a parser fix; as run it was FAIL ([why](evidence/qnx/twigbench-qnx-x86_64-qemu-T/README.md)). Commit `82e532d`. Evidence: [`T/`](evidence/qnx/twigbench-qnx-x86_64-qemu-T/T/verdict.json)

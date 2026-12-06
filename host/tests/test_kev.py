@@ -7,6 +7,12 @@ captured on QNX, and the fixtures say so in their own header
 (TRACE_SYSNAME:: synthetic-fixture). They test the parser and the
 attribution arithmetic, not QNX behaviour. The one run of scenario T here is
 on the Linux simulation build, where it must be INCONCLUSIVE.
+
+The exception is the last test, marked REAL: it reads the committed QNX 8.0
+evidence of scenario T (docs/evidence/qnx/twigbench-qnx-x86_64-qemu-T), a
+trace captured with tracelogger on a QNX 8.0 virtual machine. It pins the
+real traceprinter line format, which the documented example did not show
+(padded class and event fields, and d0..dN words after a user STR).
 """
 import json
 import os
@@ -359,3 +365,24 @@ def test_scenario_t_script_runs_its_trace_path_but_a_simulation_never_passes(tmp
     assert v["platform"] == "linux-sim" and v["verdict"] != "PASS"
     trace_crit = [c for c in v["criteria"] if c["criterion"] not in ("feature protected", "ledger verifies")]
     assert all(c["ok"] is None and "needs QNX" in c["evidence"] for c in trace_crit), trace_crit
+
+
+REAL_T = ROOT / "docs" / "evidence" / "qnx" / "twigbench-qnx-x86_64-qemu-T" / "T"
+
+
+@pytest.mark.skipif(not (REAL_T / "trace.txt.gz").exists(), reason="committed QNX evidence of scenario T not present")
+def test_REAL_qnx_trace_markers_parse_and_the_miss_is_attributed_to_the_interference():
+    # the real line: t:0x... CPU:00 USREVENT        :EVENT:410          STR:"twig miss ...", d0:0x... d1:0x...
+    events = [json.loads(l) for l in (REAL_T / "events.jsonl").read_text().splitlines()]
+    lv = ledger.verify((REAL_T / "events.jsonl").read_text().splitlines())
+    with kev.open_text(REAL_T / "trace.txt.gz") as f:
+        r = kev.analyze(f, events, lv, kev.read_names(REAL_T / "pids.txt"))
+    assert len(r["misses"]) == 1
+    m = r["misses"][0]
+    top = m["others"][0]
+    assert top["name"] == "twigload" and top["prio"] == 60
+    assert abs(top["ran_while_loop_ready_ns"] / 1e6 - 3.02) < 0.01   # of the 4.31 ms cycle
+    assert m["loop"]["name"] == "ecu_thermal" and m["loop"]["prio"] == 40
+    assert [x["ledger"]["match"] for x in r["rollbacks"]] == [True, True, True]
+    v = bench.judge(SCENARIOS["T"], bench.collect(REAL_T))
+    assert v["platform"] == "qnx" and v["verdict"] == "PASS"

@@ -9,6 +9,11 @@ and when a rollback is decided or completes (target/include/twig/trace.h):
 
     t:0x4f854140 CPU:00 USREVENT:EVENT:410 STR:"twig miss app=ecu_thermal win=12 cyc=7 gen=5 dur_ns=6213000 ..."
 
+and, as QNX 8.0's traceprinter really prints it (padded fields, then the
+string's words):
+
+    t:0xd2a641e08c CPU:00 USREVENT        :EVENT:410          STR:"twig miss ...", d0:0x67697774 d1:...
+
 For every miss marker this module takes the window the missed cycle ran in,
 [t - dur_ns, t] on the CPU that wrote the marker (the loop thread wrote it,
 so the thread running there at t is the loop), rebuilds who ran on that CPU
@@ -37,12 +42,14 @@ Line format, from the QNX 8.0 documentation (qnx.com/developers/docs/8.0):
 The parser is tolerant: lines it does not understand are counted and
 ignored, never guessed at. This module reads text; it never claims where the
 text came from. The tests feed it SYNTHETIC fixtures written from the format
-above; no real QNX trace has been parsed by it yet (docs/KERNEL_TRACE.md).
+above, and one real QNX 8.0 trace: the committed evidence of scenario T
+(docs/evidence/qnx/twigbench-qnx-x86_64-qemu-T, docs/KERNEL_TRACE.md).
 """
 from __future__ import annotations
 
 import argparse
 import bisect
+import gzip
 import json
 import pathlib
 import re
@@ -56,7 +63,7 @@ IPC_STATES = {"SEND", "REPLY", "RECEIVE"}
 
 _HDR = re.compile(r"^\s*(TRACE_[A-Z0-9_]+)::\s*(.*?)\s*$")
 _LINE = re.compile(r"^t:0x([0-9a-fA-F]+)\s+CPU:\s*(\d+)\s+(.*?)\s*$")
-_USR_STR = re.compile(r'^USREVENT\s*:\s*EVENT:\s*(\d+)\s*,?\s*STR:\s*"(.*)"$')
+_USR_STR = re.compile(r'^USREVENT\s*:\s*EVENT:\s*(\d+)\s*,?\s*STR:\s*"([^"]*)"(?:\s*,.*)?$')
 _CLASS = re.compile(r"^([A-Z][A-Z_]*)\s*:\s*(\S+)\s*(.*)$")
 _KV = re.compile(r'([A-Za-z_][\w()]*):("[^"]*"|\S+)')
 _MSB = re.compile(r"msb:0x([0-9a-fA-F]+)")
@@ -126,6 +133,13 @@ class _Clock:
             t += 1 << 32
         self.last = t
         return t
+
+
+def open_text(path):
+    """traceprinter text, plain or gzipped (committed evidence keeps trace.txt.gz)."""
+    if str(path).endswith(".gz"):
+        return gzip.open(path, "rt", encoding="utf-8", errors="replace")
+    return open(path, encoding="utf-8", errors="replace")
 
 
 def parse(lines) -> Trace:
@@ -463,7 +477,7 @@ def analyze(lines, events: list[dict] | None = None, ledger_check: dict | None =
 def analyze_path(trace_txt, events_path=None, names_path=None) -> dict:
     evs, chk = load_ledger(events_path) if events_path and pathlib.Path(events_path).exists() else (None, None)
     names = read_names(names_path) if names_path else {}
-    with open(trace_txt, encoding="utf-8", errors="replace") as f:
+    with open_text(trace_txt) as f:
         return analyze(f, evs, chk, names)
 
 

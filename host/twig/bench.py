@@ -156,8 +156,9 @@ def collect(d: pathlib.Path) -> Evidence:
         # the anchor names one line: the event with that seq must carry that h
         lv["anchored"] = any(e.get("seq") == anchor.get("seq") and e.get("h") == anchor["head"] for e in events)
     trace = None
-    if (d / "trace.txt").exists():           # scenario T on QNX: traceprinter's text of the kernel trace
-        with open(d / "trace.txt", encoding="utf-8", errors="replace") as f:
+    tt = d / "trace.txt"                     # scenario T on QNX: traceprinter's text of the kernel trace
+    if tt.exists() or tt.with_suffix(".txt.gz").exists():   # committed evidence keeps it gzipped
+        with kev.open_text(tt if tt.exists() else tt.with_suffix(".txt.gz")) as f:
             trace = kev.analyze(f, events, lv, kev.read_names(d / "pids.txt"))
     return Evidence(events, app, ctl, files, lv, trace)
 

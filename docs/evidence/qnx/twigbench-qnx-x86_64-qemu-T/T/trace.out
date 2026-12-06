@@ -1,0 +1,3 @@
+tracelogger: /system/bin/tracelogger
+tracelogger exit 0
+traceprinter: /tmp/twigbench/bin/traceprinter exit 0
